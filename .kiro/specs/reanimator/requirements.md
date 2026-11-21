@@ -50,7 +50,9 @@ Each requirement carries a priority label directly under its heading. Implementa
 - **Overall_Timeout**: The maximum time for one Sandbox execution, 30 seconds.
 - **Output_Size_Cap**: The maximum number of bytes of output captured from a Sandbox child process, 1 MiB.
 - **Equivalence_Report**: The output of the Prover and report generator containing the verdict, properties, Cases, per-entry-point results, and disclaimer.
-- **Verdict**: The value "pass" or "fail" in the Equivalence_Report.
+- **Verdict**: The value "pass", "fail", or "inconclusive" in the Equivalence_Report.
+- **Functions_Total**: The number of exported functions in the Behavior_Spec.
+- **Functions_Compared**: The number of functions compared, which is Functions_Total minus the number of Non_Deterministic_Functions.
 - **Disclaimer**: The statement "Random testing is evidence of equivalence, not formal proof."
 - **CLI**: The command-line interface of Reanimator.
 - **Dashboard**: The dark Halloween web interface of Reanimator.
@@ -194,7 +196,7 @@ Each requirement carries a priority label directly under its heading. Implementa
 #### Acceptance Criteria
 
 1. WHEN the Prove step completes, THE Equivalence_Report generator SHALL produce an Equivalence_Report that contains the package name, package version, Pinned_Seed, number of Cases per Property_Test, and, for each property, the property name, the number of Cases run, the number of Mismatches, the number of Timeout_Cases, and a pass or fail result.
-2. THE Equivalence_Report SHALL set the Verdict to "pass" only when the number of Mismatches is zero and the number of Timeout_Cases is zero across all compared functions and both entry points of the Patched_Version.
+2. THE Equivalence_Report SHALL set the Verdict to "pass" only when the number of Mismatches is zero, the number of Timeout_Cases is zero across all compared functions and both entry points of the Patched_Version, and Functions_Compared is at least 1.
 3. IF the number of Mismatches is greater than zero or the number of Timeout_Cases is greater than zero, THEN THE Equivalence_Report SHALL set the Verdict to "fail".
 4. THE Equivalence_Report SHALL record the results separately for the CJS_Entry_Point and for the ESM_Entry_Point.
 5. IF a Mismatch or Timeout_Case occurs in either entry point, THEN THE Equivalence_Report SHALL set the Verdict to "fail".
@@ -203,6 +205,8 @@ Each requirement carries a priority label directly under its heading. Implementa
 8. THE Equivalence_Report generator SHALL write the Equivalence_Report as a JSON file and as a Markdown file.
 9. FOR ALL valid Equivalence_Report objects, serializing to JSON and then parsing the JSON SHALL produce an object equal to the original Equivalence_Report (round-trip property).
 10. IF the Resurrection_Job stops before the Prove step completes, THEN THE Equivalence_Report generator SHALL produce a report with Verdict "fail" that names the step that stopped and the reason, and includes the Disclaimer.
+11. THE Equivalence_Report SHALL record Functions_Total and Functions_Compared and display them as "Functions compared: N of M" in the Markdown output, where N is Functions_Compared and M is Functions_Total.
+12. IF no Mismatch exists, no Timeout_Case exists, the Resurrection_Job did not stop, and Functions_Compared is zero, THEN THE Equivalence_Report SHALL set the Verdict to "inconclusive" and add a warning that no functions were compared.
 
 ### Requirement 9: Command-Line Interface
 
@@ -227,6 +231,7 @@ Each requirement carries a priority label directly under its heading. Implementa
 13. IF the user supplies an unknown command, an unknown option, or an invalid option value, THEN THE CLI SHALL print a usage message and exit with code 2.
 14. IF an internal error stops a command, THEN THE CLI SHALL print the error message to standard error and exit with code 3.
 15. WHEN the user runs the CLI with the --help option, THE CLI SHALL print the usage of each command and exit with code 0.
+16. WHEN a "resurrect" command completes with Verdict "inconclusive", THE CLI SHALL exit with code 1.
 
 ### Requirement 10: Dashboard Theme and Shell
 
@@ -274,6 +279,8 @@ Each requirement carries a priority label directly under its heading. Implementa
 4. THE Report_View SHALL display the properties, the number of Cases, the number of Mismatches, the number of Timeout_Cases, the results for the CJS_Entry_Point and the ESM_Entry_Point, and the Non_Deterministic_Functions with reasons.
 5. THE Report_View SHALL display the Disclaimer for every Verdict.
 6. THE Report_View SHALL provide links to download the Equivalence_Report as JSON and as Markdown.
+7. WHEN the Verdict is "inconclusive", THE Report_View SHALL display the Verdict text "INCONCLUSIVE" in amber.
+8. THE Report_View SHALL display the "Functions compared: N of M" coverage line, where N is Functions_Compared and M is Functions_Total.
 
 ### Requirement 13: Scope Constraints
 

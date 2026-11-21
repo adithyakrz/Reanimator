@@ -11,7 +11,7 @@ Two front ends drive the same library code: the **CLI** (MVP) and a local web **
 
 Random testing is evidence, not proof. The Disclaimer is part of the `EquivalenceReport` type, is written into every output format, and is checked by a property test.
 
-**Requirements change needed.** This design adds a third verdict, `inconclusive`, which extends Requirement 8. The Verdict glossary entry in `requirements.md` currently says "pass" or "fail", and Requirement 8.2, 8.3, and 8.5 define the verdict only by Mismatch and Timeout_Case counts. `requirements.md` needs a matching update (glossary, a criterion for `inconclusive` when zero functions are compared, and the CLI exit code criteria in Requirement 9). This design document does not change `requirements.md`.
+The Verdict has three values: `pass`, `fail`, and `inconclusive`. A `pass` requires at least one compared function (Requirement 8.2). The report records `functionsTotal` and `functionsCompared` and displays "Functions compared: N of M" (Requirement 8.11). When no function was compared and nothing failed, the verdict is `inconclusive` with a warning (Requirement 8.12).
 
 ### Design Decisions
 
@@ -28,7 +28,7 @@ Random testing is evidence, not proof. The Disclaimer is part of the `Equivalenc
 | Dashboard front end | Static HTML, CSS, and one TypeScript module compiled to JS, no framework | Stretch scope. Keeps the dependency surface small. |
 | Package acquisition | `npm install --ignore-scripts --omit=dev` into a job directory | The package needs its runtime dependencies to run. `npm pack` alone would not provide them. |
 | Dual-package detection | Root `exports` map has both an `import` and a `require` condition | Simple, deterministic, and testable. |
-| No comparable functions | Verdict `inconclusive` when zero functions are compared (for example, every function was flaky), plus a `warnings` entry | A `pass` with nothing compared would be misleading. The report records `functionsTotal` and `functionsCompared` so coverage is visible. This extends Requirement 8, whose Verdict glossary entry says only "pass" or "fail", so `requirements.md` needs a matching update. |
+| No comparable functions | Verdict `inconclusive` when zero functions are compared (for example, every function was flaky), plus a `warnings` entry | A `pass` with nothing compared would be misleading. The report records `functionsTotal` and `functionsCompared` so coverage is visible. This implements Requirements 8.2, 8.11, and 8.12. |
 | Non-npm package source | CLI exit code 2 (invalid option value) with a message saying only npm is supported | Requirement 13.3 requires a message. Exit code 2 follows Requirement 9.13. |
 
 ### Research Findings
@@ -866,7 +866,7 @@ Example (abridged). One of two functions (`uuid`) was excluded as flaky, so `fun
 
 *For any* set of functions in which the Original_Version run A and run B outcomes differ for some case, the Prover excludes exactly those functions: each appears in `excludedFunctions` with a non-empty reason, no `PropertyResult` exists for it, and it contributes zero mismatches and zero timeouts. Every function whose two runs agree is not excluded. When the list is non-empty, `excludedNote` is non-empty and states that the listed functions were excluded from the equivalence comparison. In the resulting report, `functionsCompared` equals `functionsTotal` minus the number of excluded functions.
 
-**Validates: Requirements 6.9, 6.10, 8.6**
+**Validates: Requirements 6.9, 6.10, 8.6, 8.11**
 
 ### Property 8: Case accounting and timeouts do not stop the run
 
@@ -884,7 +884,7 @@ Example (abridged). One of two functions (`uuid`) was excluded as flaky, so `fun
 
 *For any* report content, `computeVerdict` returns `'fail'` if and only if `stoppedAt` is non-null or any property has a mismatch or timeout in the `cjs` or `esm` entry point. It returns `'inconclusive'` if and only if the result is not `'fail'` and `functionsCompared` is 0. It returns `'pass'` otherwise. Therefore `'pass'` implies `functionsCompared` is at least 1, with zero mismatches and zero timeouts. For non-stopped reports, `functionsCompared` equals `functionsTotal - excludedFunctions.length` and equals `properties.length`.
 
-**Validates: Requirements 8.2, 8.3, 8.5, 8.6**
+**Validates: Requirements 8.2, 8.3, 8.5, 8.6, 8.12**
 
 ### Property 11: Stopped jobs produce a fail report
 
@@ -992,7 +992,7 @@ Example (abridged). One of two functions (`uuid`) was excluded as flaky, so `fun
 
 *For any* `ScanResult`, a successful `scan` exits 0 if `flaggedCount` is zero and 1 otherwise. *For any* `EquivalenceReport`, a successful `resurrect` exits 0 for `pass` and 1 for `fail` or `inconclusive`. *For any* argument list that is not a valid command and option combination, `runCli` writes usage to standard error and returns exit code 2 without calling any dependency. *For any* error thrown by a dependency, `runCli` writes the error message to standard error and returns exit code 3.
 
-**Validates: Requirements 9.9, 9.10, 9.11, 9.12, 9.13, 9.14**
+**Validates: Requirements 9.9, 9.10, 9.11, 9.12, 9.13, 9.14, 9.16**
 
 ### Property 29: CLI options reach the components
 
@@ -1022,7 +1022,7 @@ Example (abridged). One of two functions (`uuid`) was excluded as flaky, so `fun
 
 *For any* `ScanResult`, `tombstonesFrom` returns one tombstone per entry with `deprecated` or `stale` status, in order, each with the name, version, last publish date, and reasons of that entry. *For any* `EquivalenceReport`, `reportView` returns `PASS` with `verdict-pass` if the verdict is `pass`, `FAIL` with `verdict-fail` if the verdict is `fail`, and `INCONCLUSIVE` with `verdict-inconclusive` if the verdict is `inconclusive`. Its `coverage` text equals "Functions compared: N of M" built from the report's `functionsCompared` and `functionsTotal`. It has one row per property carrying its case, mismatch, and timeout counts and its `cjs` and `esm` results, and one `excluded` item per excluded function with its reason.
 
-**Validates: Requirements 11.1, 11.2, 12.1, 12.2, 12.3, 12.4**
+**Validates: Requirements 11.1, 11.2, 12.1, 12.2, 12.3, 12.4, 12.7, 12.8**
 
 ### Reflection on the Prework Analysis
 
@@ -1113,7 +1113,7 @@ Unit tests cover specific scenarios that properties do not:
 - A property file emitted by the Test_Generator contains only the repeatability assertion (4.5). A deliberately broken generated file stops the job with the file name and message (4.6).
 - Child process id differs from the parent id (7.1). The CLI prints the Sandbox warning (7.8). The README contains the warning (7.8).
 - End-to-end `resurrect` on `cjs-pure` writes `equivalence-report.json` and `.md` with verdict `pass`, and `--help` exits 0 (8.8, 9.15). A second end-to-end run on the same fixture with the same seed produces identical `properties` sections (6.13).
-- End-to-end `resurrect` on a package whose only function is flaky produces verdict `inconclusive`, `functionsCompared` 0, a `warnings` entry, and CLI exit code 1. The Markdown output contains "Functions compared: 0 of 1".
+- End-to-end `resurrect` on a package whose only function is flaky produces verdict `inconclusive`, `functionsCompared` 0, a `warnings` entry, and CLI exit code 1. The Markdown output contains "Functions compared: 0 of 1" (8.11, 8.12, 9.16).
 - Dashboard: page title contains "Reanimator", navigation links exist, the empty Graveyard message appears, download links exist, the unreachable-server banner appears when `fetch` fails, the Report_View shows the coverage line under the badge, and the reduced-motion media query wraps all animations (10.1, 10.2, 10.4, 10.6, 11.3, 12.6).
 - CSS contrast: every text and background color pair defined in the stylesheet, including the amber `inconclusive` badge on the panel color, has a ratio of at least 4.5:1 (10.3).
 - Server: `POST /api/jobs` starts one pipeline job, `GET /api/jobs/:id/events` delivers a step event less than 1 second after the pipeline emits it, and a second concurrent job gets 409 (11.4, 11.6, 11.8, 10.5).
