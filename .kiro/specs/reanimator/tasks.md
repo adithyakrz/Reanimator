@@ -15,7 +15,8 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
 ### Phase 1: MVP
 
 - [ ] 1. Set up the project
-  - Create `package.json` (ESM-agnostic Node 18+ TypeScript project), `tsconfig.json`, and a Vitest config with a default group and a `slow` group for real child-process tests
+  - Create `package.json` (ESM-agnostic Node 20+ TypeScript project), `tsconfig.json`, and a Vitest config with a default group and a `slow` group for real child-process tests
+  - Set `"engines": { "node": ">=20" }` in `package.json`
   - Add dependencies: `typescript`, `fast-check`, `vitest`, `semver`, `@types/node`, `@types/semver`
   - Create the module layout from the design: `src/{wire,sandbox,package,analyzer,testgen,patcher,prover,report,pipeline,scanner,cli,server,web}` and `test/{fixtures}`
   - Add npm scripts for build, `test` (`vitest --run`), and `test:slow`
@@ -227,7 +228,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
 
   - [ ] 9.6 Write property test for the Disclaimer
     - **Property 13: Disclaimer is always present**
-    - Cover `report.disclaimer`, `toJson`, and `toMarkdown`. The `reportView` assertion is added in task 18.2
+    - Cover `report.disclaimer`, `toJson`, and `toMarkdown`. The `reportView` assertion is added in task 19.2
     - **Validates: Requirements 8.7, 8.10**
 
   - [ ]* 9.7 Write unit tests for the report generator
@@ -252,7 +253,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `cjs-pure` (add, pad, reverse), `cjs-flaky` (only `Math.random()`), `cjs-hang` (infinite loop for some inputs, a never-resolving promise), `cjs-exit` (`process.exit(7)` for some inputs), `cjs-noisy` (over 1 MiB to stdout), `dual` (already dual), `cjs-broken-patch` (computed runtime export names that the wrapper misses)
     - _Requirements: 5.6, 5.7, 6.9, 6.11, 7.3, 7.4, 7.6_
 
-  - [ ]* 10.5 Write end-to-end test for `cjs-pure`
+  - [ ] 10.5 Write end-to-end test for `cjs-pure`
     - Verdict `pass`, JSON and Markdown reports written, and a second run with the same seed produces identical `properties` sections
     - _Requirements: 6.13, 8.2, 8.8_
 
@@ -287,7 +288,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.13, 9.15, 9.16, 13.3_
 
   - [ ] 11.2 Implement `runCli` in `src/cli/cli.ts` with the `resurrect` handler
-    - Pass `--seed`, `--runs`, and `--out` to `runResurrection`, print the Sandbox warning and progress lines to stderr, print a human summary or exactly one JSON document with `--json`, return exit codes 0, 1, 2, and 3, and leave the `scan` handler as a stub until task 14.1
+    - Pass `--seed`, `--runs`, and `--out` to `runResurrection`, print the Sandbox warning and progress lines to stderr, print a human summary or exactly one JSON document with `--json`, return exit codes 0, 1, 2, and 3, and leave the `scan` handler as a stub until task 15.1
     - _Requirements: 9.2, 9.4, 9.5, 9.6, 9.7, 9.8, 9.11, 9.12, 9.13, 9.14, 9.15, 9.16, 13.4, 13.5_
 
   - [ ] 11.3 Add the executable entry point and the README warning
@@ -302,128 +303,134 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `cli` and `server` import `runResurrection` and `scan` from the same modules and import no step module directly
     - _Requirements: 13.4, 13.5_
 
-- [ ] 12. Checkpoint - MVP complete
+- [ ] 12. Run resurrect on three real abandoned npm packages that fit the tool, record outcomes in docs/benchmark.md
+  - Pick three real npm packages that are deprecated or unpublished for over 730 days, CommonJS-only (not already dual), and export mostly pure functions
+  - Run `reanimator resurrect <name>@<version> --seed <fixed seed> --json` for each package inside a disposable container or VM (the Sandbox is not a security boundary)
+  - Record in `docs/benchmark.md` for each package: name, version, why it was chosen, seed, runs, verdict (pass, fail, or inconclusive), functions compared N of M, mismatches, timeouts, excluded flaky functions, and any stopped step with its reason
+  - Add a note in `docs/benchmark.md` that random testing is evidence, not formal proof
+  - _Requirements: 3.1, 5.2, 6.1, 6.5, 6.10, 7.8, 8.7, 8.11, 9.2, 9.4, 9.7_
+- [ ] 13. Checkpoint - MVP complete
   - Ensure all tests pass, ask the user if questions arise.
 
 ### Phase 2: Simple
 
-- [ ] 13. Implement the Scanner
-  - [ ] 13.1 Implement manifest parsing in `src/scanner/manifest.ts`
+- [ ] 14. Implement the Scanner
+  - [ ] 14.1 Implement manifest parsing in `src/scanner/manifest.ts`
     - `parseManifest` for `package.json` (three dependency fields) and `package-lock.json` (lockfileVersion 1, 2, 3), de-duplicate by `name@version`, `ManifestError` (`missing`, `invalid-json`, `unsupported-name`), accept only the base names `package.json` and `package-lock.json`
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.8_
 
-  - [ ]* 13.2 Write property test for manifest extraction
+  - [ ]* 14.2 Write property test for manifest extraction
     - **Property 22: Manifest extraction and de-duplication**
     - **Validates: Requirements 1.1, 1.2, 1.3, 1.6, 2.8**
 
-  - [ ]* 13.3 Write property test for manifest rejection
+  - [ ]* 14.3 Write property test for manifest rejection
     - **Property 23: Invalid manifests are rejected with the path**
     - **Validates: Requirements 1.4, 1.5, 1.7**
 
-  - [ ] 13.4 Implement `classify` in `src/scanner/scanner.ts`
+  - [ ] 14.4 Implement `classify` in `src/scanner/scanner.ts`
     - Constants `DEFAULT_STALENESS_DAYS` (730) and `REGISTRY_TIMEOUT_MS` (10 000), `deprecated` and `stale` reasons (stale only when strictly more than the threshold), `lastPublish` from per-version `time` entries
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.7, 2.9_
 
-  - [ ]* 13.5 Write property test for classification
+  - [ ]* 14.5 Write property test for classification
     - **Property 24: Staleness and deprecation classification**
     - **Validates: Requirements 2.1, 2.2, 2.3, 2.4, 2.7, 2.9**
 
-  - [ ] 13.6 Implement the registry client and `Scanner.scan` in `src/scanner/registry.ts` and `src/scanner/scanner.ts`
+  - [ ] 14.6 Implement the registry client and `Scanner.scan` in `src/scanner/registry.ts` and `src/scanner/scanner.ts`
     - Full packument fetch with `AbortController` and a 10 s timeout, concurrency limit 8, per-name cache, `semver.maxSatisfying` for ranges, `unknown` with `unknownReason` on timeout, HTTP error, network error, parse failure, or unresolvable version, and `flaggedCount`
     - _Requirements: 1.1, 2.5, 2.6, 2.8, 2.9_
 
-  - [ ]* 13.7 Write property test for registry failures
+  - [ ]* 14.7 Write property test for registry failures
     - **Property 25: Registry failures yield unknown and scanning continues**
     - Use `FakeRegistryClient`
     - **Validates: Requirements 2.5, 2.6**
 
-  - [ ]* 13.8 Write unit tests for the Scanner
+  - [ ]* 14.8 Write unit tests for the Scanner
     - Defaults (730 days, 10 s timeout), user threshold overrides the default, a manifest with no recognized fields reports zero dependencies
     - _Requirements: 1.6, 2.3, 2.4_
 
-- [ ] 14. Wire the CLI scan command
-  - [ ] 14.1 Implement the `scan` handler in `src/cli/cli.ts`
+- [ ] 15. Wire the CLI scan command
+  - [ ] 15.1 Implement the `scan` handler in `src/cli/cli.ts`
     - Pass `--threshold` to `Scanner.scan`, output a human summary or one JSON document with `--json`, exit 0 with no Flagged_Package and 1 otherwise, map `ManifestError` kinds to exit codes 3 (missing, invalid JSON) and 2 (unsupported name)
     - _Requirements: 9.1, 9.3, 9.7, 9.9, 9.10, 9.13, 9.14_
 
-  - [ ]* 14.2 Write property test for CLI exit codes
+  - [ ]* 15.2 Write property test for CLI exit codes
     - **Property 28: CLI exit codes**
     - Cover both `scan` and `resurrect` using `FakeCliDeps`
     - **Validates: Requirements 9.9, 9.10, 9.11, 9.12, 9.13, 9.14, 9.16**
 
-  - [ ]* 14.3 Write property test for CLI option pass-through
+  - [ ]* 15.3 Write property test for CLI option pass-through
     - **Property 29: CLI options reach the components**
     - **Validates: Requirements 9.3, 9.4, 9.5, 9.6**
 
-  - [ ]* 14.4 Write property test for CLI output channels
+  - [ ]* 15.4 Write property test for CLI output channels
     - **Property 30: CLI output channels**
     - **Validates: Requirements 9.7, 9.8**
 
-  - [ ]* 14.5 Write unit tests for the CLI scan path
+  - [ ]* 15.5 Write unit tests for the CLI scan path
     - Scan of a fixture manifest with no flagged packages exits 0, with one deprecated package exits 1, a missing manifest exits 3 and names the path
     - _Requirements: 1.4, 9.9, 9.10_
 
-- [ ] 15. Checkpoint - Simple phase complete
+- [ ] 16. Checkpoint - Simple phase complete
   - Ensure all tests pass, ask the user if questions arise.
 
 ### Phase 3: Stretch
 
-- [ ] 16. Implement the local web server
-  - [ ] 16.1 Implement `startServer` in `src/server/server.ts`, `src/server/jobs.ts`, and `src/server/sse.ts`
+- [ ] 17. Implement the local web server
+  - [ ] 17.1 Implement `startServer` in `src/server/server.ts`, `src/server/jobs.ts`, and `src/server/sse.ts`
     - Bind to `127.0.0.1`, routes `GET /`, `/api/health`, `POST /api/scan`, `POST /api/jobs` (202, 409 when a job runs, 400 for non-npm sources), `GET /api/jobs/:id`, `GET /api/jobs/:id/events` (SSE with increasing ids, `Last-Event-ID` replay, 15 s keep-alive), and report downloads with `Content-Disposition: attachment`
     - Call only `runResurrection` and `Scanner.scan`, with no step module imports
     - _Requirements: 10.5, 11.4, 11.6, 11.8, 12.6, 13.4, 13.5_
 
-  - [ ]* 16.2 Write server tests
+  - [ ]* 17.2 Write server tests
     - `POST /api/jobs` starts one pipeline job, an SSE event arrives less than 1 second after the pipeline emits it, a second concurrent job gets 409, reconnect with `Last-Event-ID` receives missed events
     - _Requirements: 10.5, 11.4, 11.6, 11.8_
 
-- [ ] 17. Wire the CLI serve command
+- [ ] 18. Wire the CLI serve command
   - Add the `serve` command with `--port` to `src/cli/args.ts` and `src/cli/cli.ts`, start `startServer` with the real scanner and `runResurrection`, and update the usage text
   - _Requirements: 10.5, 9.13, 9.15_
 
-- [ ] 18. Implement the Dashboard
-  - [ ] 18.1 Implement the view-model functions in `src/web/view-models.ts`
+- [ ] 19. Implement the Dashboard
+  - [ ] 19.1 Implement the view-model functions in `src/web/view-models.ts`
     - `tombstonesFrom`, `progressReducer`, `reportView` (verdict text and class for `pass`, `fail`, `inconclusive`, coverage line, rows, excluded items, disclaimer, downloads)
     - _Requirements: 11.1, 11.2, 11.5, 11.7, 12.1, 12.2, 12.3, 12.4, 12.5, 12.7, 12.8_
 
-  - [ ] 18.2 Extend the Property 13 test to `reportView`
+  - [ ] 19.2 Extend the Property 13 test to `reportView`
     - **Property 13: Disclaimer is always present**
     - Assert `reportView(report).disclaimer` equals the Disclaimer for every verdict
     - **Validates: Requirements 12.5**
 
-  - [ ] 18.3 Create `src/web/index.html` and `src/web/styles.css`
+  - [ ] 19.3 Create `src/web/index.html` and `src/web/styles.css`
     - Dark Halloween theme with the CSS custom properties from the design, page title containing "Reanimator", fixed navigation to Graveyard, Progress_View, and Report_View, animations only inside `@media (prefers-reduced-motion: no-preference)`
     - _Requirements: 10.1, 10.2, 10.3, 10.4_
 
-  - [ ] 18.4 Implement `src/web/app.ts`
+  - [ ] 19.4 Implement `src/web/app.ts`
     - Hash routing (`#/graveyard`, `#/progress/:jobId`, `#/report/:jobId`), Graveyard with tombstones, "Resurrect" buttons, and the "No dead packages were found." message, Progress_View driven by `EventSource` and `progressReducer` with failure reasons, Report_View with the verdict badge (green, red, amber), coverage line under the badge, properties table, excluded functions, seed, Disclaimer, and JSON and Markdown download links, plus the "The Reanimator server is unreachable." banner with a health poll
     - _Requirements: 10.2, 10.6, 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8_
 
-  - [ ]* 18.5 Write Dashboard DOM example tests
+  - [ ]* 19.5 Write Dashboard DOM example tests
     - Page title contains "Reanimator", navigation links exist, empty Graveyard message, download links, unreachable-server banner when `fetch` fails, coverage line under the badge, all animations wrapped in the reduced-motion media query
     - _Requirements: 10.1, 10.2, 10.4, 10.6, 11.3, 12.6, 12.8_
 
-  - [ ]* 18.6 Write the CSS contrast test
+  - [ ]* 19.6 Write the CSS contrast test
     - Compute ratios for every text and background pair in the stylesheet, including the amber `inconclusive` badge on the panel color, and assert at least 4.5:1
     - _Requirements: 10.3_
 
-  - [ ]* 18.7 Write property test for the progress reducer
+  - [ ]* 19.7 Write property test for the progress reducer
     - **Property 32: Progress reducer keeps four consistent steps**
     - **Validates: Requirements 11.5, 11.7**
 
-  - [ ]* 18.8 Write property test for Graveyard and report view models
+  - [ ]* 19.8 Write property test for Graveyard and report view models
     - **Property 33: Graveyard and report view models show all required data**
     - **Validates: Requirements 11.1, 11.2, 12.1, 12.2, 12.3, 12.4, 12.7, 12.8**
 
-- [ ] 19. Final checkpoint - Ensure all tests pass
+- [ ] 20. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes
 
 - Tasks marked with `*` are optional and can be skipped for a faster MVP. Required property tests (1, 3, 5, 6, 7, 10, 12, 13, 17, 18, 19, 20, 26) are not optional.
-- Property 3 and Property 13 are each implemented in two steps because their halves depend on components built in different tasks (6.3 with 8.6, and 9.6 with 18.2).
-- Properties 28 to 30 cover both `scan` and `resurrect`, so they are placed after the `scan` handler is wired (tasks 14.2 to 14.4).
+- Property 3 and Property 13 are each implemented in two steps because their halves depend on components built in different tasks (6.3 with 8.6, and 9.6 with 19.2).
+- Properties 28 to 30 cover both `scan` and `resurrect`, so they are placed after the `scan` handler is wired (tasks 15.2 to 15.4).
 - Each task references specific requirements for traceability. Checkpoints ensure incremental validation.
 - Property tests validate universal correctness properties. Unit and end-to-end tests validate specific examples and edge cases.
 - The Sandbox is not a security boundary. Run Reanimator on untrusted packages only inside a disposable environment such as a container or a virtual machine.
@@ -460,21 +467,22 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     { "id": 24, "tasks": ["11.3"] },
     { "id": 25, "tasks": ["11.4", "11.5"] },
     { "id": 26, "tasks": ["12"] },
-    { "id": 27, "tasks": ["13.1"] },
-    { "id": 28, "tasks": ["13.2", "13.3", "13.4"] },
-    { "id": 29, "tasks": ["13.5", "13.6"] },
-    { "id": 30, "tasks": ["13.7", "13.8"] },
-    { "id": 31, "tasks": ["14.1"] },
-    { "id": 32, "tasks": ["14.2", "14.3", "14.4", "14.5"] },
-    { "id": 33, "tasks": ["15"] },
-    { "id": 34, "tasks": ["16.1"] },
-    { "id": 35, "tasks": ["16.2", "17"] },
-    { "id": 36, "tasks": ["18.1"] },
-    { "id": 37, "tasks": ["18.2", "18.3"] },
-    { "id": 38, "tasks": ["18.4"] },
-    { "id": 39, "tasks": ["18.5", "18.6"] },
-    { "id": 40, "tasks": ["18.7", "18.8"] },
-    { "id": 41, "tasks": ["19"] }
+    { "id": 27, "tasks": ["13"] },
+    { "id": 28, "tasks": ["14.1"] },
+    { "id": 29, "tasks": ["14.2", "14.3", "14.4"] },
+    { "id": 30, "tasks": ["14.5", "14.6"] },
+    { "id": 31, "tasks": ["14.7", "14.8"] },
+    { "id": 32, "tasks": ["15.1"] },
+    { "id": 33, "tasks": ["15.2", "15.3", "15.4", "15.5"] },
+    { "id": 34, "tasks": ["16"] },
+    { "id": 35, "tasks": ["17.1"] },
+    { "id": 36, "tasks": ["17.2", "18"] },
+    { "id": 37, "tasks": ["19.1"] },
+    { "id": 38, "tasks": ["19.2", "19.3"] },
+    { "id": 39, "tasks": ["19.4"] },
+    { "id": 40, "tasks": ["19.5", "19.6"] },
+    { "id": 41, "tasks": ["19.7", "19.8"] },
+    { "id": 42, "tasks": ["20"] }
   ]
 }
 ```
