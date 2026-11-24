@@ -76,21 +76,21 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `TypeDescriptor`, `TypedSlot`, `ExportedFunctionSpec`, `BehaviorSpec`, plus write and parse helpers for `behavior-spec.json`
     - _Requirements: 3.3, 3.8_
 
-  - [ ] 5.2 Implement `analyzeSource` and `Analyzer.analyze` in `src/analyzer/analyzer.ts`
+  - [x] 5.2 Implement `analyzeSource` and `Analyzer.analyze` in `src/analyzer/analyzer.ts`
     - Use the TypeScript compiler API on `types`/`typings` files and sources reachable from `main`, plus `Sandbox.listExports` for runtime exports
     - Map declared types to `TypeDescriptor`, infer from defaults and JSDoc with `provenance: 'inferred'`, otherwise `unknown`
     - Throw `PackageNotFoundError` and `NoTestableExportsError`, and write `behavior-spec.json` to the job output directory
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
 
-  - [ ]* 5.3 Write property test for behavior spec completeness
+  - [ ] 5.3 Write property test for behavior spec completeness
     - **Property 14: Behavior spec completeness**
     - **Validates: Requirements 3.3, 3.4, 3.5**
 
-  - [ ]* 5.4 Write property test for behavior spec round-trip
+  - [ ] 5.4 Write property test for behavior spec round-trip
     - **Property 15: Behavior spec round-trip**
     - **Validates: Requirements 3.8**
 
-  - [ ]* 5.5 Write unit tests for the Analyzer
+  - [ ] 5.5 Write unit tests for the Analyzer
     - Reads the `types` and `typings` fields, package-not-found and no-exports fixtures produce the right errors
     - _Requirements: 3.2, 3.6, 3.7_
 
