@@ -11,6 +11,10 @@
     "3.4 Write property test for Sandbox termination of runaway calls": {
       "status": "passed",
       "lastRunTimestamp": 1795501739683
+    },
+    "4.2 Write property test for package source parsing": {
+      "status": "passed",
+      "lastRunTimestamp": 1795503217824
     }
   },
   "executionHistory": {
@@ -141,6 +145,18 @@
         "executionId": "afd7990a-1e1d-4422-8e3f-cfd84083d890",
         "chatSessionId": "sess_ee9a4f73-1b60-40ce-8d6f-29d1c2f08648",
         "timestamp": 1795502325921
+      }
+    ],
+    "4.2 Write property test for package source parsing": [
+      {
+        "executionId": "1a51c69d-1c0e-4382-9d8d-7b5ddbb2477d",
+        "chatSessionId": "sess_55a136d0-066a-4c53-a267-1ae03c16ad44",
+        "timestamp": 1795503106205
+      },
+      {
+        "executionId": "1a51c69d-1c0e-4382-9d8d-7b5ddbb2477d",
+        "chatSessionId": "sess_55a136d0-066a-4c53-a267-1ae03c16ad44",
+        "timestamp": 1795503225710
       }
     ]
   }

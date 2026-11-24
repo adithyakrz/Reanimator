@@ -63,11 +63,11 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Add a `FixturePackageSource` in `test/` that copies a local fixture directory instead of calling npm
     - _Requirements: 3.1, 3.6, 7.5, 13.2, 13.3_
 
-  - [ ]* 4.2 Write property test for package source parsing
+  - [x] 4.2 Write property test for package source parsing
     - **Property 31: Only npm package sources are accepted**
     - **Validates: Requirements 13.3**
 
-  - [ ]* 4.3 Write unit tests for PackageSource
+  - [ ] 4.3 Write unit tests for PackageSource
     - Install arguments always include `--ignore-scripts`, `E404` maps to `NpmPackageNotFoundError`
     - _Requirements: 3.1, 3.6, 7.5_
 
