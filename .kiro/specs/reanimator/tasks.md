@@ -82,7 +82,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Throw `PackageNotFoundError` and `NoTestableExportsError`, and write `behavior-spec.json` to the job output directory
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
 
-  - [ ] 5.3 Write property test for behavior spec completeness
+  - [x] 5.3 Write property test for behavior spec completeness
     - **Property 14: Behavior spec completeness**
     - **Validates: Requirements 3.3, 3.4, 3.5**
 
