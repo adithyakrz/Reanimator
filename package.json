@@ -13,13 +13,13 @@
     "test:slow": "vitest --run --config vitest.slow.config.mts"
   },
   "dependencies": {
-    "semver": "^7.8.6"
+    "semver": "^7.8.6",
+    "typescript": "^6.0.3"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/semver": "^7.8.0",
     "fast-check": "^4.11.0",
-    "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }
 }
