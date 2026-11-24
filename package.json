@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').copyFileSync('src/sandbox/runner.cjs','dist/sandbox/runner.cjs')\"",
     "test": "vitest --run",
     "test:slow": "vitest --run --config vitest.slow.config.mts"
   },

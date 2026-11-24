@@ -40,7 +40,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 27: Output cap**
     - **Validates: Requirements 7.4**
 
-  - [ ] 3.3 Implement `Sandbox` in `src/sandbox/sandbox.ts` and `src/sandbox/runner.cjs`
+  - [x] 3.3 Implement `Sandbox` in `src/sandbox/sandbox.ts` and `src/sandbox/runner.cjs`
     - Define `SandboxLimits`, `DEFAULT_LIMITS` (30 s, 5 s, 1 MiB), `ModuleTarget`, `CallOutcome`, `SandboxRunResult`, `ExportListing`, `NpmResult`
     - Implement `runCalls` with `child_process.fork`, IPC `start`/`done` messages, per-call watchdog with `SIGKILL` and respawn at `startIndex = i + 1`, crash outcomes, `load-error` outcomes, and the overall timeout that records remaining cases as `timeout/overall`
     - Support `cjs` (`require`) and `esm` (`import(pathToFileURL(...))`) targets, awaiting returned promises

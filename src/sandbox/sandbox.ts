@@ -1,0 +1,318 @@
+/**
+ * Sandbox: runs package code in child processes with time and output limits.
+ *
+ * NOT A SECURITY BOUNDARY. Child processes share the host's filesystem, network and environment.
+ * The Sandbox only guarantees: code runs in a separate process, each call has a time limit, the batch has
+ * an overall time limit, captured output is capped, and a misbehaving child never takes down the host.
+ * Run Reanimator on untrusted packages only inside a disposable environment (container or VM).
+ */
+import { fork, spawn, spawnSync, type ChildProcess } from "node:child_process";
+import path from "node:path";
+import { CappedCollector } from "./capped-collector.js";
+import type { Wire } from "../wire/codec.js";
+
+export interface SandboxLimits {
+  overallTimeoutMs: number;
+  perCallTimeoutMs: number;
+  outputCapBytes: number;
+}
+
+export const DEFAULT_LIMITS: SandboxLimits = {
+  overallTimeoutMs: 30_000,
+  perCallTimeoutMs: 5_000,
+  outputCapBytes: 1_048_576,
+};
+
+export type ModuleTarget = { kind: "cjs"; entryPath: string } | { kind: "esm"; entryPath: string };
+
+export type CallOutcome =
+  | { kind: "return"; value: Wire }
+  | { kind: "throw"; name: string; message: string }
+  | { kind: "timeout"; reason: "per-call" | "overall" }
+  | { kind: "crash"; exitCode: number | null; signal: string | null }
+  | { kind: "load-error"; message: string };
+
+export interface SandboxRunResult {
+  outcomes: CallOutcome[];
+  stdout: string;
+  stderr: string;
+  outputTruncated: boolean;
+  terminatedBy: "completed" | "overall-timeout";
+}
+
+export interface ExportListing {
+  names: string[];
+  functionNames: string[];
+  hasDefault: boolean;
+  defaultIsFunction: boolean;
+}
+
+export interface NpmResult {
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  terminatedBy: "completed" | "overall-timeout";
+}
+
+export interface Sandbox {
+  runCalls(
+    target: ModuleTarget,
+    fnName: string,
+    inputs: Wire[][],
+    limits?: Partial<SandboxLimits>,
+  ): Promise<SandboxRunResult>;
+  listExports(target: ModuleTarget, limits?: Partial<SandboxLimits>): Promise<ExportListing>;
+  runNpm(args: string[], cwd: string, limits?: Partial<SandboxLimits>): Promise<NpmResult>;
+}
+
+export function buildInstallArgs(name: string, version: string): string[] {
+  return ["install", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund", `${name}@${version}`];
+}
+
+const RUNNER_PATH = path.join(__dirname, "runner.cjs");
+const EXIT_GRACE_MS = 200;
+const FINISH_GRACE_MS = 1_000;
+/** Extra time for the first call after a spawn, covering child startup and module load. */
+const STARTUP_GRACE_MS = 5_000;
+
+type Exit = { code: number | null; signal: string | null };
+type RunnerRequest = {
+  mode: "calls" | "list";
+  target: ModuleTarget;
+  fn: string;
+  inputs: Wire[][];
+  startIndex: number;
+};
+type RunnerMessage = {
+  type: string;
+  i?: number;
+  outcome?: CallOutcome;
+  message?: string;
+  listing?: ExportListing;
+};
+
+interface Collectors {
+  out: CappedCollector;
+  err: CappedCollector;
+}
+
+interface Spawned {
+  child: ChildProcess;
+  closed: Promise<Exit>;
+}
+
+function newCollectors(limits: SandboxLimits): Collectors {
+  return { out: new CappedCollector(limits.outputCapBytes), err: new CappedCollector(limits.outputCapBytes) };
+}
+
+/** Resolves when the child has exited and its output streams are drained (or a short grace has passed). */
+function watchClose(child: ChildProcess): Promise<Exit> {
+  return new Promise((resolve) => {
+    let exit: Exit | undefined;
+    const done = () => resolve(exit ?? { code: null, signal: null });
+    child.once("error", () => {
+      exit ??= { code: null, signal: null };
+      done();
+    });
+    child.once("exit", (code, signal) => {
+      exit = { code, signal };
+      setTimeout(done, EXIT_GRACE_MS).unref();
+    });
+    child.once("close", done);
+  });
+}
+
+function spawnRunner(
+  request: RunnerRequest,
+  onMessage: (m: RunnerMessage) => void,
+  collectors: Collectors,
+): Spawned {
+  const child = fork(RUNNER_PATH, [], { silent: true });
+  child.stdout?.on("data", (c: Buffer) => collectors.out.push(c));
+  child.stderr?.on("data", (c: Buffer) => collectors.err.push(c));
+  child.on("message", (m) => onMessage(m as RunnerMessage));
+  const closed = watchClose(child);
+  child.send(request, () => undefined);
+  return { child, closed };
+}
+
+function kill(child: ChildProcess): void {
+  try {
+    child.kill("SIGKILL");
+  } catch {
+    // already gone
+  }
+}
+
+interface BatchState {
+  outcomes: CallOutcome[];
+  total: number;
+  overall: boolean;
+  active?: ChildProcess;
+}
+
+/** Runs one child from `startIndex` until it finishes, crashes, or is killed by a watchdog. */
+function runSegment(
+  state: BatchState,
+  base: Omit<RunnerRequest, "startIndex">,
+  limits: SandboxLimits,
+  collectors: Collectors,
+): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let watchdog: NodeJS.Timeout | undefined;
+    const settle = () => {
+      settled = true;
+      clearTimeout(watchdog);
+    };
+    const arm = (extraMs = 0) => {
+      clearTimeout(watchdog);
+      if (state.outcomes.length >= state.total) return;
+      watchdog = setTimeout(() => {
+        if (settled || state.overall) return;
+        settle();
+        state.outcomes.push({ kind: "timeout", reason: "per-call" });
+        kill(spawned.child);
+      }, limits.perCallTimeoutMs + extraMs);
+    };
+    const onMessage = (m: RunnerMessage) => {
+      if (settled) return;
+      if (m.type === "start") arm();
+      else if (m.type === "done" && m.outcome) {
+        state.outcomes.push(m.outcome);
+        arm();
+      } else if (m.type === "load-error") {
+        settle();
+        while (state.outcomes.length < state.total) {
+          state.outcomes.push({ kind: "load-error", message: m.message ?? "" });
+        }
+        setTimeout(() => kill(spawned.child), FINISH_GRACE_MS).unref();
+      } else if (m.type === "finished") {
+        settle();
+        setTimeout(() => kill(spawned.child), FINISH_GRACE_MS).unref();
+      }
+    };
+    const spawned = spawnRunner({ ...base, startIndex: state.outcomes.length }, onMessage, collectors);
+    state.active = spawned.child;
+    arm(STARTUP_GRACE_MS);
+    void spawned.closed.then((exit) => {
+      if (!settled && !state.overall) {
+        state.outcomes.push({ kind: "crash", exitCode: exit.code, signal: exit.signal });
+      }
+      settle();
+      resolve();
+    });
+  });
+}
+
+async function runBatch(
+  target: ModuleTarget,
+  fn: string,
+  inputs: Wire[][],
+  limits: SandboxLimits,
+  collectors: Collectors,
+): Promise<{ outcomes: CallOutcome[]; terminatedBy: "completed" | "overall-timeout" }> {
+  const state: BatchState = { outcomes: [], total: inputs.length, overall: false };
+  const overallTimer = setTimeout(() => {
+    state.overall = true;
+    if (state.active) kill(state.active);
+  }, limits.overallTimeoutMs);
+  try {
+    const base = { mode: "calls" as const, target, fn, inputs };
+    while (state.outcomes.length < state.total && !state.overall) {
+      await runSegment(state, base, limits, collectors);
+    }
+  } finally {
+    clearTimeout(overallTimer);
+  }
+  const terminated = state.overall && state.outcomes.length < state.total;
+  while (state.outcomes.length < state.total) state.outcomes.push({ kind: "timeout", reason: "overall" });
+  return { outcomes: state.outcomes, terminatedBy: terminated ? "overall-timeout" : "completed" };
+}
+
+async function runCalls(
+  target: ModuleTarget,
+  fnName: string,
+  inputs: Wire[][],
+  limits?: Partial<SandboxLimits>,
+): Promise<SandboxRunResult> {
+  const lim = { ...DEFAULT_LIMITS, ...limits };
+  const collectors = newCollectors(lim);
+  const { outcomes, terminatedBy } = await runBatch(target, fnName, inputs, lim, collectors);
+  return {
+    outcomes,
+    stdout: collectors.out.toString(),
+    stderr: collectors.err.toString(),
+    outputTruncated: collectors.out.truncated || collectors.err.truncated,
+    terminatedBy,
+  };
+}
+
+async function listExports(target: ModuleTarget, limits?: Partial<SandboxLimits>): Promise<ExportListing> {
+  const lim = { ...DEFAULT_LIMITS, ...limits };
+  let result: { listing?: ExportListing; error?: string } = {};
+  const request: RunnerRequest = { mode: "list", target, fn: "", inputs: [], startIndex: 0 };
+  const spawned = spawnRunner(
+    request,
+    (m) => {
+      if (m.type === "exports") result = { listing: m.listing };
+      else if (m.type === "load-error") result = { error: m.message ?? "load error" };
+    },
+    newCollectors(lim),
+  );
+  const timer = setTimeout(() => kill(spawned.child), lim.overallTimeoutMs);
+  const exit = await spawned.closed;
+  clearTimeout(timer);
+  kill(spawned.child);
+  if (result.listing) return result.listing;
+  throw new Error(result.error ?? `could not list exports (exit ${exit.code}, signal ${exit.signal})`);
+}
+
+const INSTALL_COMMANDS = new Set(["install", "i", "add", "ci", "install-test", "it"]);
+const SAFE_ARG = /^[\w@./=:^~+-]+$/;
+
+function withIgnoreScripts(args: string[]): string[] {
+  const installing = args.length > 0 && INSTALL_COMMANDS.has(args[0]);
+  return installing && !args.includes("--ignore-scripts") ? [...args, "--ignore-scripts"] : args;
+}
+
+function killTree(child: ChildProcess): void {
+  if (process.platform === "win32" && child.pid !== undefined) {
+    spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+  }
+  kill(child);
+}
+
+async function runNpm(args: string[], cwd: string, limits?: Partial<SandboxLimits>): Promise<NpmResult> {
+  const lim = { ...DEFAULT_LIMITS, ...limits };
+  const finalArgs = withIgnoreScripts(args);
+  const windows = process.platform === "win32";
+  // On Windows npm is a .cmd file and needs a shell, so arguments are restricted to a safe character set.
+  if (windows && !finalArgs.every((a) => SAFE_ARG.test(a))) {
+    return { exitCode: null, stdout: "", stderr: "npm argument contains unsupported characters", terminatedBy: "completed" };
+  }
+  const collectors = newCollectors(lim);
+  const child = spawn(windows ? "npm.cmd" : "npm", finalArgs, { cwd, shell: windows, stdio: "pipe" });
+  child.stdout?.on("data", (c: Buffer) => collectors.out.push(c));
+  child.stderr?.on("data", (c: Buffer) => collectors.err.push(c));
+  const closed = watchClose(child);
+  let overall = false;
+  const timer = setTimeout(() => {
+    overall = true;
+    killTree(child);
+  }, lim.overallTimeoutMs);
+  const exit = await closed;
+  clearTimeout(timer);
+  return {
+    exitCode: exit.code,
+    stdout: collectors.out.toString(),
+    stderr: collectors.err.toString(),
+    terminatedBy: overall ? "overall-timeout" : "completed",
+  };
+}
+
+export const sandbox: Sandbox = { runCalls, listExports, runNpm };
+
+export function createSandbox(): Sandbox {
+  return sandbox;
+}
