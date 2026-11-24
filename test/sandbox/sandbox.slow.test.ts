@@ -21,6 +21,17 @@ describe("Sandbox (real child processes)", () => {
     expect(buildInstallArgs("a", "1.0.0")).toEqual(["install", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund", "a@1.0.0"]);
   });
 
+  it("runs package code in a child process with a different pid (Req 7.4)", async () => {
+    const target = fixture("m.cjs", "exports.f = () => process.pid;");
+    const r = await sandbox.runCalls(target, "f", args(0), limits);
+    const outcome = r.outcomes[0];
+    expect(outcome.kind).toBe("return");
+    if (outcome.kind === "return") {
+      expect(typeof outcome.value).toBe("number");
+      expect(outcome.value).not.toBe(process.pid);
+    }
+  });
+
   it("handles return, throw, hang, never-resolving promise and exit, then continues", async () => {
     const target = fixture(
       "m.cjs",

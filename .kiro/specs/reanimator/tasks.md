@@ -53,7 +53,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Use real child processes, scaled-down limits (100 ms per call), at most 6 calls, in the `slow` group
     - **Validates: Requirements 7.2, 7.3, 7.6**
 
-  - [ ]* 3.5 Write unit tests for the Sandbox
+  - [x] 3.5 Write unit tests for the Sandbox
     - Default constants (30 s, 5 s, 1 MiB), `buildInstallArgs` contains `--ignore-scripts`, child pid differs from the host pid, no Sandbox filesystem-isolation claim in exported docs
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.7_
 
