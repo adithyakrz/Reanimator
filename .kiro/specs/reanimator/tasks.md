@@ -86,7 +86,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 14: Behavior spec completeness**
     - **Validates: Requirements 3.3, 3.4, 3.5**
 
-  - [ ] 5.4 Write property test for behavior spec round-trip
+  - [x] 5.4 Write property test for behavior spec round-trip
     - **Property 15: Behavior spec round-trip**
     - **Validates: Requirements 3.8**
 

@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   parseBehaviorSpec,
   serializeBehaviorSpec,
@@ -22,7 +22,8 @@ const typeArb: fc.Arbitrary<TypeDescriptor> = fc.letrec<{ t: TypeDescriptor }>((
     fc.array(tie("t"), { maxLength: 3 }).map((members): TypeDescriptor => ({ kind: "union", members })),
     fc
       .dictionary(fc.oneof(fc.string(), fc.constant("__proto__")), tie("t"), { maxKeys: 3 })
-      .map((properties): TypeDescriptor => ({ kind: "object", properties })),
+      // fc.dictionary yields null-prototype objects; normalize to plain objects (fromEntries keeps "__proto__" as an own key).
+      .map((properties): TypeDescriptor => ({ kind: "object", properties: Object.fromEntries(Object.entries(properties)) })),
   ),
 })).t;
 
@@ -49,12 +50,12 @@ const specArb: fc.Arbitrary<BehaviorSpec> = fc.record({
 
 describe("Property 15: behavior spec round-trip", () => {
   it("parse(serialize(spec)) deep-equals spec", () => {
+    // Feature: reanimator, Property 15: Behavior spec round-trip
     // **Validates: Requirements 3.8**
     fc.assert(
       fc.property(specArb, (spec) => {
         const parsed = parseBehaviorSpec(serializeBehaviorSpec(spec));
-        // toEqual-style deep compare via JSON-safe structure; __proto__ keys are own props on both sides.
-        return JSON.stringify(parsed) === JSON.stringify(spec);
+        expect(parsed).toEqual(spec);
       }),
       { numRuns: 100 },
     );
