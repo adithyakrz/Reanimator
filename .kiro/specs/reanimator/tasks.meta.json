@@ -12,6 +12,18 @@
         "chatSessionId": "sess_8e088c21-f5a6-42e4-8dd2-a33f7ca4b479",
         "timestamp": 1795489370457
       }
+    ],
+    "2.1 Implement `encode` and `decode` in `src/wire/codec.ts`": [
+      {
+        "executionId": "ce380b39-b8f3-4059-a1f5-4db7f01c4feb",
+        "chatSessionId": "sess_561a05f7-4a7b-4bc7-b8c3-3ca013f849d2",
+        "timestamp": 1795489826326
+      },
+      {
+        "executionId": "ce380b39-b8f3-4059-a1f5-4db7f01c4feb",
+        "chatSessionId": "sess_561a05f7-4a7b-4bc7-b8c3-3ca013f849d2",
+        "timestamp": 1795489971182
+      }
     ]
   }
 }
