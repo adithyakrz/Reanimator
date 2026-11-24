@@ -14,7 +14,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
 
 ### Phase 1: MVP
 
-- [ ] 1. Set up the project
+- [x] 1. Set up the project
   - Create `package.json` (ESM-agnostic Node 20+ TypeScript project), `tsconfig.json`, and a Vitest config with a default group and a `slow` group for real child-process tests
   - Set `"engines": { "node": ">=20" }` in `package.json`
   - Add dependencies: `typescript`, `fast-check`, `vitest`, `semver`, `@types/node`, `@types/semver`
