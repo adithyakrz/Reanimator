@@ -3,6 +3,10 @@
     "2.2 Write property test for the wire codec": {
       "status": "passed",
       "lastRunTimestamp": 1795490286600
+    },
+    "3.2 Write property test for the output cap": {
+      "status": "passed",
+      "lastRunTimestamp": 1795491205094
     }
   },
   "executionHistory": {
@@ -59,6 +63,18 @@
         "executionId": "f6fb71bf-8e39-42f9-a6a7-309974a78b70",
         "chatSessionId": "sess_88a3fd35-c417-4199-88f4-724afd3521f6",
         "timestamp": 1795490663460
+      }
+    ],
+    "3.2 Write property test for the output cap": [
+      {
+        "executionId": "b344d94e-5f88-4f9f-b9ad-45dc5536a86b",
+        "chatSessionId": "sess_7fa61d5d-c097-43f5-b56e-f18cb2bbfaa1",
+        "timestamp": 1795491121367
+      },
+      {
+        "executionId": "b344d94e-5f88-4f9f-b9ad-45dc5536a86b",
+        "chatSessionId": "sess_7fa61d5d-c097-43f5-b56e-f18cb2bbfaa1",
+        "timestamp": 1795491217165
       }
     ]
   }

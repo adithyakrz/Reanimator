@@ -36,7 +36,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Retain at most `cap` bytes, discard the rest, expose `bytes` and `truncated`
     - _Requirements: 7.4_
 
-  - [ ]* 3.2 Write property test for the output cap
+  - [x] 3.2 Write property test for the output cap
     - **Property 27: Output cap**
     - **Validates: Requirements 7.4**
 
