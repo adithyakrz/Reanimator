@@ -22,12 +22,12 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
   - Add npm scripts for build, `test` (`vitest --run`), and `test:slow`
   - _Requirements: 13.1, 13.2_
 
-- [ ] 2. Implement the wire codec
+- [x] 2. Implement the wire codec
   - [x] 2.1 Implement `encode` and `decode` in `src/wire/codec.ts`
     - Define the `Wire` type and the tagged forms for `undefined`, `NaN`, `Infinity`, `-Infinity`, `-0`, `bigint`, `$t` key escaping, `unserializable`, and `oversize` (64 KiB limit)
     - _Requirements: 6.7, 6.8, 6.12_
 
-  - [ ] 2.2 Write property test for the wire codec
+  - [x] 2.2 Write property test for the wire codec
     - **Property 1: Wire codec round-trip**
     - **Validates: Requirements 6.7, 6.8, 6.12**
 

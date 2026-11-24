@@ -1,5 +1,10 @@
 {
-  "pbtResults": {},
+  "pbtResults": {
+    "2.2 Write property test for the wire codec": {
+      "status": "passed",
+      "lastRunTimestamp": 1795490286600
+    }
+  },
   "executionHistory": {
     "1. Set up the project": [
       {
@@ -23,6 +28,25 @@
         "executionId": "ce380b39-b8f3-4059-a1f5-4db7f01c4feb",
         "chatSessionId": "sess_561a05f7-4a7b-4bc7-b8c3-3ca013f849d2",
         "timestamp": 1795489971182
+      }
+    ],
+    "2.2 Write property test for the wire codec": [
+      {
+        "executionId": "917a0dee-78e4-4521-be09-e5a3c6f58074",
+        "chatSessionId": "sess_a910cc35-de19-4df2-9b69-70446070b488",
+        "timestamp": 1795490193842
+      },
+      {
+        "executionId": "917a0dee-78e4-4521-be09-e5a3c6f58074",
+        "chatSessionId": "sess_a910cc35-de19-4df2-9b69-70446070b488",
+        "timestamp": 1795490300102
+      }
+    ],
+    "2. Implement the wire codec": [
+      {
+        "executionId": "917a0dee-78e4-4521-be09-e5a3c6f58074",
+        "chatSessionId": "sess_a910cc35-de19-4df2-9b69-70446070b488",
+        "timestamp": 1795490300217
       }
     ]
   }
