@@ -32,7 +32,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Validates: Requirements 6.7, 6.8, 6.12**
 
 - [ ] 3. Implement the Sandbox
-  - [ ] 3.1 Implement `CappedCollector` in `src/sandbox/capped-collector.ts`
+  - [x] 3.1 Implement `CappedCollector` in `src/sandbox/capped-collector.ts`
     - Retain at most `cap` bytes, discard the rest, expose `bytes` and `truncated`
     - _Requirements: 7.4_
 

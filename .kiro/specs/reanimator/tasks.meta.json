@@ -48,6 +48,18 @@
         "chatSessionId": "sess_a910cc35-de19-4df2-9b69-70446070b488",
         "timestamp": 1795490300217
       }
+    ],
+    "3.1 Implement `CappedCollector` in `src/sandbox/capped-collector.ts`": [
+      {
+        "executionId": "f6fb71bf-8e39-42f9-a6a7-309974a78b70",
+        "chatSessionId": "sess_88a3fd35-c417-4199-88f4-724afd3521f6",
+        "timestamp": 1795490621605
+      },
+      {
+        "executionId": "f6fb71bf-8e39-42f9-a6a7-309974a78b70",
+        "chatSessionId": "sess_88a3fd35-c417-4199-88f4-724afd3521f6",
+        "timestamp": 1795490663460
+      }
     ]
   }
 }
