@@ -71,7 +71,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Install arguments always include `--ignore-scripts`, `E404` maps to `NpmPackageNotFoundError`
     - _Requirements: 3.1, 3.6, 7.5_
 
-- [ ] 5. Implement the Analyzer
+- [x] 5. Implement the Analyzer
   - [x] 5.1 Define BehaviorSpec data models and serializer in `src/analyzer/behavior-spec.ts`
     - `TypeDescriptor`, `TypedSlot`, `ExportedFunctionSpec`, `BehaviorSpec`, plus write and parse helpers for `behavior-spec.json`
     - _Requirements: 3.3, 3.8_
@@ -90,7 +90,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 15: Behavior spec round-trip**
     - **Validates: Requirements 3.8**
 
-  - [ ] 5.5 Write unit tests for the Analyzer
+  - [x] 5.5 Write unit tests for the Analyzer
     - Reads the `types` and `typings` fields, package-not-found and no-exports fixtures produce the right errors
     - _Requirements: 3.2, 3.6, 3.7_
 
