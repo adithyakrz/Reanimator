@@ -31,7 +31,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 1: Wire codec round-trip**
     - **Validates: Requirements 6.7, 6.8, 6.12**
 
-- [ ] 3. Implement the Sandbox
+- [x] 3. Implement the Sandbox
   - [x] 3.1 Implement `CappedCollector` in `src/sandbox/capped-collector.ts`
     - Retain at most `cap` bytes, discard the rest, expose `bytes` and `truncated`
     - _Requirements: 7.4_
@@ -48,7 +48,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Implement `listExports` and `runNpm`, and `buildInstallArgs` (always includes `--ignore-scripts`)
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
 
-  - [ ] 3.4 Write property test for Sandbox termination of runaway calls
+  - [x] 3.4 Write property test for Sandbox termination of runaway calls
     - **Property 26: Sandbox terminates runaway calls and the host continues**
     - Use real child processes, scaled-down limits (100 ms per call), at most 6 calls, in the `slow` group
     - **Validates: Requirements 7.2, 7.3, 7.6**

@@ -7,6 +7,10 @@
     "3.2 Write property test for the output cap": {
       "status": "passed",
       "lastRunTimestamp": 1795491205094
+    },
+    "3.4 Write property test for Sandbox termination of runaway calls": {
+      "status": "passed",
+      "lastRunTimestamp": 1795501739683
     }
   },
   "executionHistory": {
@@ -87,6 +91,25 @@
         "executionId": "13885d70-5360-435b-bc86-42136350d0a2",
         "chatSessionId": "sess_c6d85876-5bad-41a1-8f15-5bfd7cb76831",
         "timestamp": 1795499561624
+      }
+    ],
+    "3.4 Write property test for Sandbox termination of runaway calls": [
+      {
+        "executionId": "af4252b6-a03d-4533-bd84-a0ecbc8e64cc",
+        "chatSessionId": "sess_1680ee0b-12ef-467b-ac5e-e24982db6879",
+        "timestamp": 1795501570084
+      },
+      {
+        "executionId": "af4252b6-a03d-4533-bd84-a0ecbc8e64cc",
+        "chatSessionId": "sess_1680ee0b-12ef-467b-ac5e-e24982db6879",
+        "timestamp": 1795501750321
+      }
+    ],
+    "3. Implement the Sandbox": [
+      {
+        "executionId": "af4252b6-a03d-4533-bd84-a0ecbc8e64cc",
+        "chatSessionId": "sess_1680ee0b-12ef-467b-ac5e-e24982db6879",
+        "timestamp": 1795501750469
       }
     ]
   }
