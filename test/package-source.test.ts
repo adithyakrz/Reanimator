@@ -1,0 +1,79 @@
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  createPackageSource,
+  NpmPackageNotFoundError,
+  packageDirFor,
+} from "../src/package/package-source.js";
+import { buildInstallArgs, type NpmResult, type Sandbox } from "../src/sandbox/sandbox.js";
+
+/** Fake Sandbox: records runNpm calls and returns a canned result. No package code runs. */
+function fakeSandbox(result: NpmResult, onRun?: (args: string[], cwd: string) => Promise<void>) {
+  const calls: { args: string[]; cwd: string }[] = [];
+  const sandbox: Sandbox = {
+    async runCalls() {
+      throw new Error("not used");
+    },
+    async listExports() {
+      throw new Error("not used");
+    },
+    async runNpm(args, cwd) {
+      calls.push({ args, cwd });
+      await onRun?.(args, cwd);
+      return result;
+    },
+  };
+  return { sandbox, calls };
+}
+
+describe("PackageSource", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "pkgsrc-"));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("buildInstallArgs includes --ignore-scripts", () => {
+    expect(buildInstallArgs("left-pad", "1.0.0")).toContain("--ignore-scripts");
+    expect(buildInstallArgs("@scope/x", "latest")).toContain("--ignore-scripts");
+  });
+
+  it("acquire passes --ignore-scripts to Sandbox.runNpm", async () => {
+    const { sandbox, calls } = fakeSandbox(
+      { exitCode: 0, stdout: "", stderr: "", terminatedBy: "completed" },
+      async (_args, cwd) => {
+        const pkgDir = packageDirFor(cwd, "left-pad");
+        await mkdir(pkgDir, { recursive: true });
+        await writeFile(path.join(pkgDir, "package.json"), JSON.stringify({ name: "left-pad", version: "1.3.0" }));
+      },
+    );
+    const acquired = await createPackageSource(sandbox).acquire({ name: "left-pad", version: "1.3.0" }, dir);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args).toContain("--ignore-scripts");
+    expect(calls[0].args).toContain("left-pad@1.3.0");
+    expect(acquired.version).toBe("1.3.0");
+  });
+
+  it("maps E404 npm failure to NpmPackageNotFoundError", async () => {
+    const { sandbox } = fakeSandbox({
+      exitCode: 1,
+      stdout: "",
+      stderr: "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/nope",
+      terminatedBy: "completed",
+    });
+    await expect(createPackageSource(sandbox).acquire({ name: "nope" }, dir)).rejects.toBeInstanceOf(
+      NpmPackageNotFoundError,
+    );
+  });
+
+  it("other npm failures are not reported as not-found", async () => {
+    const { sandbox } = fakeSandbox({ exitCode: 1, stdout: "", stderr: "ECONNRESET", terminatedBy: "completed" });
+    const err = await createPackageSource(sandbox).acquire({ name: "x" }, dir).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(NpmPackageNotFoundError);
+  });
+});

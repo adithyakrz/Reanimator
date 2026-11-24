@@ -67,7 +67,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 31: Only npm package sources are accepted**
     - **Validates: Requirements 13.3**
 
-  - [ ] 4.3 Write unit tests for PackageSource
+  - [x] 4.3 Write unit tests for PackageSource
     - Install arguments always include `--ignore-scripts`, `E404` maps to `NpmPackageNotFoundError`
     - _Requirements: 3.1, 3.6, 7.5_
 
