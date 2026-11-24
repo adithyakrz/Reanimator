@@ -57,8 +57,8 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Default constants (30 s, 5 s, 1 MiB), `buildInstallArgs` contains `--ignore-scripts`, child pid differs from the host pid, no Sandbox filesystem-isolation claim in exported docs
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.7_
 
-- [ ] 4. Implement PackageSource
-  - [ ] 4.1 Implement `PackageSource` in `src/package/package-source.ts`
+- [x] 4. Implement PackageSource
+  - [x] 4.1 Implement `PackageSource` in `src/package/package-source.ts`
     - `parsePackageSpec`, `formatPackageSpec`, `UnsupportedSourceError` (message states only npm is supported), `NpmPackageNotFoundError`, and `acquire` using `Sandbox.runNpm` with `buildInstallArgs`
     - Add a `FixturePackageSource` in `test/` that copies a local fixture directory instead of calling npm
     - _Requirements: 3.1, 3.6, 7.5, 13.2, 13.3_
