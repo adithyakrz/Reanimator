@@ -72,7 +72,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - _Requirements: 3.1, 3.6, 7.5_
 
 - [ ] 5. Implement the Analyzer
-  - [ ] 5.1 Define BehaviorSpec data models and serializer in `src/analyzer/behavior-spec.ts`
+  - [x] 5.1 Define BehaviorSpec data models and serializer in `src/analyzer/behavior-spec.ts`
     - `TypeDescriptor`, `TypedSlot`, `ExportedFunctionSpec`, `BehaviorSpec`, plus write and parse helpers for `behavior-spec.json`
     - _Requirements: 3.3, 3.8_
 

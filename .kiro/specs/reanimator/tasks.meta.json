@@ -170,6 +170,18 @@
         "chatSessionId": "sess_9a033057-80d0-4d26-af0c-e47226a804a2",
         "timestamp": 1795503316584
       }
+    ],
+    "5.1 Define BehaviorSpec data models and serializer in `src/analyzer/behavior-spec.ts`": [
+      {
+        "executionId": "a31d9fc1-e923-4115-a00f-c7c656144893",
+        "chatSessionId": "sess_9ade02af-ab31-4c01-98de-5289ca8c978d",
+        "timestamp": 1795504707350
+      },
+      {
+        "executionId": "a31d9fc1-e923-4115-a00f-c7c656144893",
+        "chatSessionId": "sess_9ade02af-ab31-4c01-98de-5289ca8c978d",
+        "timestamp": 1795504887062
+      }
     ]
   }
 }
