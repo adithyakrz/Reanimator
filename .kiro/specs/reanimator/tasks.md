@@ -122,7 +122,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - _Requirements: 4.5, 4.6_
 
 - [ ] 7. Implement the Patcher
-  - [ ] 7.1 Implement the pure patch functions in `src/patcher/patcher.ts` and `src/patcher/esm-wrapper.ts`
+  - [x] 7.1 Implement the pure patch functions in `src/patcher/patcher.ts` and `src/patcher/esm-wrapper.ts`
     - `isDualPackage`, `patchPackageJson` (adds `exports` with `import` and `require`, `./package.json`, and `./*`, changes no dependency field), `generateEsmWrapper`, `diffExportNames`
     - _Requirements: 5.2, 5.3, 5.4, 5.6, 5.7_
 
