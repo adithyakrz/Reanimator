@@ -59,6 +59,22 @@
     "8.6 Extend the Property 3 test to Prover input encoding": {
       "status": "passed",
       "lastRunTimestamp": 1795628436888
+    },
+    "8.7 Write property test for identical inputs across executions": {
+      "status": "passed",
+      "lastRunTimestamp": 1795628681158
+    },
+    "8.8 Write property test for flaky function exclusion": {
+      "status": "passed",
+      "lastRunTimestamp": 1795628800682
+    },
+    "8.9 Write property test for case accounting": {
+      "status": "passed",
+      "lastRunTimestamp": 1795628935643
+    },
+    "8.10 Write property test for fault attribution": {
+      "status": "passed",
+      "lastRunTimestamp": 1795629179718
     }
   },
   "executionHistory": {
@@ -546,6 +562,61 @@
         "executionId": "384ab8d3-259a-4136-91eb-7e33bf16af2e",
         "chatSessionId": "sess_f5b2be6a-0414-41fa-86d6-06f9eac5a513",
         "timestamp": 1795628449823
+      }
+    ],
+    "8.7 Write property test for identical inputs across executions": [
+      {
+        "executionId": "f5c6ad86-4fc0-4778-8a6c-97c10a0c4d6a",
+        "chatSessionId": "sess_18c725e9-ea31-41d5-8858-ac0993b67f7f",
+        "timestamp": 1795628568107
+      },
+      {
+        "executionId": "f5c6ad86-4fc0-4778-8a6c-97c10a0c4d6a",
+        "chatSessionId": "sess_18c725e9-ea31-41d5-8858-ac0993b67f7f",
+        "timestamp": 1795628689918
+      }
+    ],
+    "8.8 Write property test for flaky function exclusion": [
+      {
+        "executionId": "45e4d69d-c85b-406e-9e05-9389f243e1c5",
+        "chatSessionId": "sess_faa21710-6c12-4481-b217-7f83e6316609",
+        "timestamp": 1795628700368
+      },
+      {
+        "executionId": "45e4d69d-c85b-406e-9e05-9389f243e1c5",
+        "chatSessionId": "sess_faa21710-6c12-4481-b217-7f83e6316609",
+        "timestamp": 1795628812012
+      }
+    ],
+    "8.9 Write property test for case accounting": [
+      {
+        "executionId": "553cf39b-0127-4d62-b25d-13c897945a40",
+        "chatSessionId": "sess_f4ef0d73-d840-461d-b44c-9cb8999f3744",
+        "timestamp": 1795628824823
+      },
+      {
+        "executionId": "553cf39b-0127-4d62-b25d-13c897945a40",
+        "chatSessionId": "sess_f4ef0d73-d840-461d-b44c-9cb8999f3744",
+        "timestamp": 1795628945805
+      }
+    ],
+    "8.10 Write property test for fault attribution": [
+      {
+        "executionId": "23b50abd-b404-4d72-bc19-ddd37e305c2b",
+        "chatSessionId": "sess_cc929311-a591-46fa-bb4f-ddf7e734988d",
+        "timestamp": 1795628957952
+      },
+      {
+        "executionId": "23b50abd-b404-4d72-bc19-ddd37e305c2b",
+        "chatSessionId": "sess_cc929311-a591-46fa-bb4f-ddf7e734988d",
+        "timestamp": 1795629189948
+      }
+    ],
+    "8. Implement the Prover": [
+      {
+        "executionId": "23b50abd-b404-4d72-bc19-ddd37e305c2b",
+        "chatSessionId": "sess_cc929311-a591-46fa-bb4f-ddf7e734988d",
+        "timestamp": 1795629190174
       }
     ]
   }
