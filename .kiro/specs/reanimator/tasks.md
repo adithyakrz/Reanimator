@@ -138,11 +138,11 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 19: No new dependencies**
     - **Validates: Requirements 5.4**
 
-  - [ ] 7.5 Implement `hashTree` and `diffTrees` in `src/patcher/tree-diff.ts`
+  - [x] 7.5 Implement `hashTree` and `diffTrees` in `src/patcher/tree-diff.ts`
     - `FileHashMap` (sha256 per relative path) and `PatchSummary` with `added`, `modified`, `removed`
     - _Requirements: 5.5, 5.8_
 
-  - [ ]* 7.6 Write property test for patch summary accuracy
+  - [x] 7.6 Write property test for patch summary accuracy
     - **Property 21: Patch summary matches the actual change**
     - **Validates: Requirements 5.5**
 
