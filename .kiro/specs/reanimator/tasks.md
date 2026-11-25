@@ -94,7 +94,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Reads the `types` and `typings` fields, package-not-found and no-exports fixtures produce the right errors
     - _Requirements: 3.2, 3.6, 3.7_
 
-- [ ] 6. Implement the Test_Generator
+- [x] 6. Implement the Test_Generator
   - [x] 6.1 Implement `arbitraryFor`, `typeKey`, and `sampleInputs` in `src/testgen/arbitraries.ts`
     - `unknown` maps to `fc.jsonValue()`, sampling uses `fc.sample(arbitrary, { seed, numRuns })`
     - _Requirements: 4.2, 4.3, 6.1, 6.13_
@@ -113,11 +113,11 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Run `ts.createProgram` diagnostics and report file name and message on failure
     - _Requirements: 4.1, 4.2, 4.4, 4.5, 4.6, 4.7_
 
-  - [ ] 6.5 Write property test for test artifact completeness
+  - [x] 6.5 Write property test for test artifact completeness
     - **Property 16: Test artifact completeness**
     - **Validates: Requirements 4.1, 4.2, 4.4, 4.7**
 
-  - [ ] 6.6 Write unit tests for the Test_Generator
+  - [x] 6.6 Write unit tests for the Test_Generator
     - A property file contains only the repeatability assertion, a deliberately broken generated file reports the file name and compiler message
     - _Requirements: 4.5, 4.6_
 

@@ -57,6 +57,52 @@ describe("FileTestGenerator", () => {
   });
 });
 
+describe("generated property file content (Req 4.5)", () => {
+  it("contains only the repeatability assertion and the supplied seed", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "reanimator-content-"));
+    const out = await new FileTestGenerator().generate(spec, dir, { seed: 99, numRuns: 5 });
+    expect(path.basename(out.propertyFiles[0].file)).toBe("default.property.ts");
+    const text = await readFile(out.propertyFiles[0].file, "utf8");
+
+    expect(text).toContain("export const seed = 99;");
+    expect(text.match(/fc\.assert\(/g)).toHaveLength(1);
+    expect(text.match(/fc\.asyncProperty\(/g)).toHaveLength(1);
+    // Same input is called twice and compared with sameOutcome; no other expectation exists.
+    expect(text.match(/await call\(input\)/g)).toHaveLength(2);
+    expect(text).toContain("return sameOutcome(first, second);");
+    expect(text).not.toMatch(/expect\(|assert\.|toEqual|toBe\(|describe\(|\bit\(/);
+    expect(text).toContain("{ seed, numRuns: 5 }");
+  });
+
+  it("uses the same seed in every property file", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "reanimator-seed-"));
+    const out = await new FileTestGenerator().generate(spec, dir, { seed: 7 });
+    for (const p of out.propertyFiles) {
+      expect(await readFile(p.file, "utf8")).toContain("export const seed = 7;");
+    }
+  });
+});
+
+describe("broken generated file (Req 4.6)", () => {
+  it("reports the file name and compiler message after a generated file is corrupted", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "reanimator-broken-"));
+    const out = await new FileTestGenerator().generate(spec, dir, { seed: 1 });
+    expect(out.compileDiagnostics).toEqual([]);
+
+    const target = out.propertyFiles[1].file;
+    const text = await readFile(target, "utf8");
+    await writeFile(target, text + "\nexport const broken: number = 'nope';\n", "utf8");
+
+    const diags = checkCompiles([out.generatorsFile, ...out.propertyFiles.map((p) => p.file)]);
+    expect(diags.length).toBeGreaterThan(0);
+    const d = diags.find((x) => x.file.endsWith("noArgs.property.ts"));
+    expect(d).toBeDefined();
+    expect(d!.message.length).toBeGreaterThan(0);
+    expect(d!.message).toContain("string");
+    expect(d!.line).toBeGreaterThan(0);
+  });
+});
+
 describe("checkCompiles", () => {
   it("reports file name, line and message for a broken file", async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "reanimator-bad-"));
