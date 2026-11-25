@@ -161,7 +161,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - _Requirements: 5.5, 5.6, 5.7_
 
 - [ ] 8. Implement the Prover
-  - [ ] 8.1 Define report data models in `src/report/report.ts`
+  - [x] 8.1 Define report data models in `src/report/report.ts`
     - `EquivalenceReport`, `PropertyResult`, `EntryPointResult`, `MismatchRecord`, `TimeoutRecord`, `FlakyExclusion`, `Verdict`, and the `DISCLAIMER` constant
     - _Requirements: 8.1, 8.4, 8.6, 8.7, 8.11_
 
@@ -195,11 +195,11 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 7: Flaky functions are excluded and recorded**
     - **Validates: Requirements 6.9, 6.10, 8.6, 8.11**
 
-  - [ ]* 8.9 Write property test for case accounting
+  - [ ] 8.9 Write property test for case accounting
     - **Property 8: Case accounting and timeouts do not stop the run**
     - **Validates: Requirements 6.3, 6.6, 6.11, 8.1**
 
-  - [ ]* 8.10 Write property test for fault attribution
+  - [ ] 8.10 Write property test for fault attribution
     - **Property 9: Faults are attributed to the correct entry point and recorded**
     - **Validates: Requirements 6.12, 8.4**
 

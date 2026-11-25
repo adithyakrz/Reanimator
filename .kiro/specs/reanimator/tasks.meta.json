@@ -467,6 +467,18 @@
         "chatSessionId": "sess_dae9759d-8a93-4a3d-9fdb-dcd0a22ccaea",
         "timestamp": 1795625553733
       }
+    ],
+    "8.1 Define report data models in `src/report/report.ts`": [
+      {
+        "executionId": "5ed3d5d9-4144-46d4-8b0d-155a79329c78",
+        "chatSessionId": "sess_811baae6-f299-4cae-9871-47c46bbe57fa",
+        "timestamp": 1795626117516
+      },
+      {
+        "executionId": "5ed3d5d9-4144-46d4-8b0d-155a79329c78",
+        "chatSessionId": "sess_811baae6-f299-4cae-9871-47c46bbe57fa",
+        "timestamp": 1795626306930
+      }
     ]
   }
 }
