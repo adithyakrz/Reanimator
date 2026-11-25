@@ -108,16 +108,16 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Cover `sampleInputs` here. The Prover input-encoding half is added in task 8.6
     - **Validates: Requirements 6.1, 6.13**
 
-  - [ ] 6.4 Implement `TestGenerator.generate` and `checkCompiles` in `src/testgen/test-generator.ts` and `src/testgen/compile-check.ts`
+  - [x] 6.4 Implement `TestGenerator.generate` and `checkCompiles` in `src/testgen/test-generator.ts` and `src/testgen/compile-check.ts`
     - Emit `tests/generators.ts` (one export per distinct `typeKey`) and `tests/<function>.property.ts` per function containing only the repeatability assertion and the supplied seed
     - Run `ts.createProgram` diagnostics and report file name and message on failure
     - _Requirements: 4.1, 4.2, 4.4, 4.5, 4.6, 4.7_
 
-  - [ ]* 6.5 Write property test for test artifact completeness
+  - [ ] 6.5 Write property test for test artifact completeness
     - **Property 16: Test artifact completeness**
     - **Validates: Requirements 4.1, 4.2, 4.4, 4.7**
 
-  - [ ]* 6.6 Write unit tests for the Test_Generator
+  - [ ] 6.6 Write unit tests for the Test_Generator
     - A property file contains only the repeatability assertion, a deliberately broken generated file reports the file name and compiler message
     - _Requirements: 4.5, 4.6_
 
