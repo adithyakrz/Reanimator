@@ -134,7 +134,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 18: Patched package.json is a Dual_Package, and patching is idempotent in effect**
     - **Validates: Requirements 5.2, 5.6**
 
-  - [ ] 7.4 Write property test for no new dependencies
+  - [x] 7.4 Write property test for no new dependencies
     - **Property 19: No new dependencies**
     - **Validates: Requirements 5.4**
 
