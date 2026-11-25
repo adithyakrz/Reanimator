@@ -55,6 +55,10 @@
     "8.4 Write property test for outcome comparison": {
       "status": "passed",
       "lastRunTimestamp": 1795627023626
+    },
+    "8.6 Extend the Property 3 test to Prover input encoding": {
+      "status": "passed",
+      "lastRunTimestamp": 1795628436888
     }
   },
   "executionHistory": {
@@ -518,6 +522,30 @@
         "executionId": "b3ab257c-249f-4ea7-b382-ab8b723ae39c",
         "chatSessionId": "sess_be05d953-5ab8-4b34-8770-c89e230e6a15",
         "timestamp": 1795627032818
+      }
+    ],
+    "8.5 Implement `Prover.prove` in `src/prover/prover.ts`": [
+      {
+        "executionId": "44dd7924-ea90-43ae-aef7-301cbe1187be",
+        "chatSessionId": "sess_fc4b46eb-d882-43fa-82ed-4b831e057ae6",
+        "timestamp": 1795628041322
+      },
+      {
+        "executionId": "44dd7924-ea90-43ae-aef7-301cbe1187be",
+        "chatSessionId": "sess_fc4b46eb-d882-43fa-82ed-4b831e057ae6",
+        "timestamp": 1795628218364
+      }
+    ],
+    "8.6 Extend the Property 3 test to Prover input encoding": [
+      {
+        "executionId": "384ab8d3-259a-4136-91eb-7e33bf16af2e",
+        "chatSessionId": "sess_f5b2be6a-0414-41fa-86d6-06f9eac5a513",
+        "timestamp": 1795628231980
+      },
+      {
+        "executionId": "384ab8d3-259a-4136-91eb-7e33bf16af2e",
+        "chatSessionId": "sess_f5b2be6a-0414-41fa-86d6-06f9eac5a513",
+        "timestamp": 1795628449823
       }
     ]
   }

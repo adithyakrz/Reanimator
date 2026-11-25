@@ -177,12 +177,12 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 6: Outcome comparison semantics**
     - **Validates: Requirements 6.6, 6.7, 6.8**
 
-  - [ ] 8.5 Implement `Prover.prove` in `src/prover/prover.ts`
+  - [x] 8.5 Implement `Prover.prove` in `src/prover/prover.ts`
     - Sample inputs once per function, run the Original_Version twice (A then B) before any patched run, exclude flaky functions with a reason naming the first differing case, run patched CJS (`require`) and patched ESM (`import`) with the same inputs, count each case once as match, Mismatch, or Timeout_Case, cap detail records at 20, and emit progress
     - Default 100 runs, user-supplied runs, and `functionsCompared` equal to `functionsTotal` minus exclusions
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11, 6.12, 6.13, 6.14_
 
-  - [ ] 8.6 Extend the Property 3 test to Prover input encoding
+  - [x] 8.6 Extend the Property 3 test to Prover input encoding
     - **Property 3: Seed determinism**
     - Assert the encoded inputs sent to `FakeSandbox` in two independent proves with the same seed, version, and run count are identical
     - **Validates: Requirements 6.1, 6.13**
