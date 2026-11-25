@@ -95,7 +95,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - _Requirements: 3.2, 3.6, 3.7_
 
 - [ ] 6. Implement the Test_Generator
-  - [ ] 6.1 Implement `arbitraryFor`, `typeKey`, and `sampleInputs` in `src/testgen/arbitraries.ts`
+  - [x] 6.1 Implement `arbitraryFor`, `typeKey`, and `sampleInputs` in `src/testgen/arbitraries.ts`
     - `unknown` maps to `fc.jsonValue()`, sampling uses `fc.sample(arbitrary, { seed, numRuns })`
     - _Requirements: 4.2, 4.3, 6.1, 6.13_
 

@@ -245,6 +245,18 @@
         "chatSessionId": "sess_4ce62325-d852-42ff-9adb-58ab53579ffb",
         "timestamp": 1795506113547
       }
+    ],
+    "6.1 Implement `arbitraryFor`, `typeKey`, and `sampleInputs` in `src/testgen/arbitraries.ts`": [
+      {
+        "executionId": "3a552701-af2c-4f1e-9092-f4a5f8fe3506",
+        "chatSessionId": "sess_c970cc91-45cb-461c-b074-97fea423a710",
+        "timestamp": 1795617230967
+      },
+      {
+        "executionId": "3a552701-af2c-4f1e-9092-f4a5f8fe3506",
+        "chatSessionId": "sess_c970cc91-45cb-461c-b074-97fea423a710",
+        "timestamp": 1795617286691
+      }
     ]
   }
 }
