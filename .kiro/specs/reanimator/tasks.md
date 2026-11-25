@@ -103,7 +103,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 2: Generated inputs conform to the declared type**
     - **Validates: Requirements 4.2, 4.3**
 
-  - [ ] 6.3 Write property test for seed determinism of input sampling
+  - [x] 6.3 Write property test for seed determinism of input sampling
     - **Property 3: Seed determinism**
     - Cover `sampleInputs` here. The Prover input-encoding half is added in task 8.6
     - **Validates: Requirements 6.1, 6.13**
