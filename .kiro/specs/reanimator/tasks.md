@@ -126,11 +126,11 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `isDualPackage`, `patchPackageJson` (adds `exports` with `import` and `require`, `./package.json`, and `./*`, changes no dependency field), `generateEsmWrapper`, `diffExportNames`
     - _Requirements: 5.2, 5.3, 5.4, 5.6, 5.7_
 
-  - [ ] 7.2 Write property test for export name preservation
+  - [x] 7.2 Write property test for export name preservation
     - **Property 17: Public export names are preserved**
     - **Validates: Requirements 5.3, 5.7**
 
-  - [ ] 7.3 Write property test for the Dual_Package result
+  - [x] 7.3 Write property test for the Dual_Package result
     - **Property 18: Patched package.json is a Dual_Package, and patching is idempotent in effect**
     - **Validates: Requirements 5.2, 5.6**
 
