@@ -23,6 +23,10 @@
     "5.4 Write property test for behavior spec round-trip": {
       "status": "passed",
       "lastRunTimestamp": 1795505964565
+    },
+    "6.2 Write property test for generated input types": {
+      "status": "passed",
+      "lastRunTimestamp": 1795617381842
     }
   },
   "executionHistory": {
@@ -256,6 +260,18 @@
         "executionId": "3a552701-af2c-4f1e-9092-f4a5f8fe3506",
         "chatSessionId": "sess_c970cc91-45cb-461c-b074-97fea423a710",
         "timestamp": 1795617286691
+      }
+    ],
+    "6.2 Write property test for generated input types": [
+      {
+        "executionId": "d6e86d76-bfba-415a-af4e-45a62538174a",
+        "chatSessionId": "sess_f9e3b5e5-6ef4-4866-bd8f-22f2f9b9b145",
+        "timestamp": 1795617343250
+      },
+      {
+        "executionId": "d6e86d76-bfba-415a-af4e-45a62538174a",
+        "chatSessionId": "sess_f9e3b5e5-6ef4-4866-bd8f-22f2f9b9b145",
+        "timestamp": 1795617390768
       }
     ]
   }

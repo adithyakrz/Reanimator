@@ -99,7 +99,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `unknown` maps to `fc.jsonValue()`, sampling uses `fc.sample(arbitrary, { seed, numRuns })`
     - _Requirements: 4.2, 4.3, 6.1, 6.13_
 
-  - [ ]* 6.2 Write property test for generated input types
+  - [x] 6.2 Write property test for generated input types
     - **Property 2: Generated inputs conform to the declared type**
     - **Validates: Requirements 4.2, 4.3**
 
