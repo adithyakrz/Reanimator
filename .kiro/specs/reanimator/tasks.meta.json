@@ -51,6 +51,10 @@
     "7.8 Write property test that the Original_Version is unchanged": {
       "status": "passed",
       "lastRunTimestamp": 1795625431384
+    },
+    "8.4 Write property test for outcome comparison": {
+      "status": "passed",
+      "lastRunTimestamp": 1795627023626
     }
   },
   "executionHistory": {
@@ -490,6 +494,30 @@
         "executionId": "b9a4d51e-7169-47ef-b44c-fc7c2d5ba67f",
         "chatSessionId": "sess_94b8da57-84d6-40ea-ace6-c5633d467dd3",
         "timestamp": 1795626624859
+      }
+    ],
+    "8.3 Implement `compareOutcomes` and `selectSeed` in `src/prover/compare.ts`": [
+      {
+        "executionId": "67ec3185-fe31-4497-acb3-ccbc0564917f",
+        "chatSessionId": "sess_d9394293-fb72-4486-9cb6-d75978742b8e",
+        "timestamp": 1795626701678
+      },
+      {
+        "executionId": "67ec3185-fe31-4497-acb3-ccbc0564917f",
+        "chatSessionId": "sess_d9394293-fb72-4486-9cb6-d75978742b8e",
+        "timestamp": 1795626859309
+      }
+    ],
+    "8.4 Write property test for outcome comparison": [
+      {
+        "executionId": "b3ab257c-249f-4ea7-b382-ab8b723ae39c",
+        "chatSessionId": "sess_be05d953-5ab8-4b34-8770-c89e230e6a15",
+        "timestamp": 1795626874850
+      },
+      {
+        "executionId": "b3ab257c-249f-4ea7-b382-ab8b723ae39c",
+        "chatSessionId": "sess_be05d953-5ab8-4b34-8770-c89e230e6a15",
+        "timestamp": 1795627032818
       }
     ]
   }

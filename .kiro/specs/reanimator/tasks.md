@@ -169,11 +169,11 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Record every `(target kind, function, inputs)` call and return scripted `CallOutcome` lists
     - _Requirements: 6.4, 6.5, 6.9_
 
-  - [ ] 8.3 Implement `compareOutcomes` and `selectSeed` in `src/prover/compare.ts`
+  - [x] 8.3 Implement `compareOutcomes` and `selectSeed` in `src/prover/compare.ts`
     - Follow the comparison table in the design (`isDeepStrictEqual` on decoded values, error name and message, crash vs crash, load-error vs load-error)
     - _Requirements: 6.6, 6.7, 6.8, 6.14_
 
-  - [ ] 8.4 Write property test for outcome comparison
+  - [x] 8.4 Write property test for outcome comparison
     - **Property 6: Outcome comparison semantics**
     - **Validates: Requirements 6.6, 6.7, 6.8**
 
