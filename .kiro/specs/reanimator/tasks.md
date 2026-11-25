@@ -121,7 +121,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - A property file contains only the repeatability assertion, a deliberately broken generated file reports the file name and compiler message
     - _Requirements: 4.5, 4.6_
 
-- [ ] 7. Implement the Patcher
+- [x] 7. Implement the Patcher
   - [x] 7.1 Implement the pure patch functions in `src/patcher/patcher.ts` and `src/patcher/esm-wrapper.ts`
     - `isDualPackage`, `patchPackageJson` (adds `exports` with `import` and `require`, `./package.json`, and `./*`, changes no dependency field), `generateEsmWrapper`, `diffExportNames`
     - _Requirements: 5.2, 5.3, 5.4, 5.6, 5.7_
@@ -146,17 +146,17 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 21: Patch summary matches the actual change**
     - **Validates: Requirements 5.5**
 
-  - [ ] 7.7 Implement `Patcher.patch`
+  - [x] 7.7 Implement `Patcher.patch`
     - Copy `installRoot` to `<jobDir>/patched`, return `no-patch` for dual packages, `unsupported-format` for ESM-only packages, write `esm/index.mjs`, update `package.json`, load the ESM entry through `Sandbox.listExports`, fail with missing names when `diffExportNames` is non-empty, and write `patch-summary.json`
     - Record `hashTree(original)` before and after, and abort with an internal error if it changed
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8_
 
-  - [ ] 7.8 Write property test that the Original_Version is unchanged
+  - [x] 7.8 Write property test that the Original_Version is unchanged
     - **Property 20: Original is unchanged**
     - Use temporary directories, cover both successful and failed patches
     - **Validates: Requirements 5.1, 5.8**
 
-  - [ ]* 7.9 Write unit tests for the Patcher
+  - [x] 7.9 Write unit tests for the Patcher
     - Already-dual report reason, ESM-only `unsupported-format`, patch summary file is written
     - _Requirements: 5.5, 5.6, 5.7_
 

@@ -1,5 +1,10 @@
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { diffExportNames, generateEsmWrapper, isDualPackage, patchPackageJson } from "../../src/patcher/patcher.js";
+import { sandbox } from "../../src/sandbox/sandbox.js";
+import { hashTree } from "../../src/patcher/tree-diff.js";
+import { createPatcher, diffExportNames, generateEsmWrapper, isDualPackage, patchPackageJson } from "../../src/patcher/patcher.js";
 
 describe("patcher pure functions", () => {
   it("detects dual packages", () => {
@@ -33,5 +38,34 @@ describe("patcher pure functions", () => {
 
   it("diffs export names", () => {
     expect(diffExportNames(["a", "b", "c"], ["b"])).toEqual(["a", "c"]);
+  });
+});
+
+describe("createPatcher", () => {
+  async function fixture(pkg: object, files: Record<string, string>) {
+    const job = await mkdtemp(join(tmpdir(), "patch-"));
+    const root = join(job, "original");
+    const dir = join(root, "node_modules", "fx");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "package.json"), JSON.stringify({ name: "fx", version: "1.0.0", ...pkg }));
+    for (const [f, c] of Object.entries(files)) await writeFile(join(dir, f), c);
+    return { job, original: { name: "fx", version: "1.0.0", installRoot: root, packageDir: dir } };
+  }
+
+  it("patches a CommonJS package and leaves the original untouched", async () => {
+    const { job, original } = await fixture({ main: "index.js" }, { "index.js": "exports.add=(a,b)=>a+b;" });
+    const before = await hashTree(original.installRoot);
+    const r = await createPatcher().patch(original, job, sandbox);
+    expect(r.status).toBe("patched");
+    if (r.status === "patched") expect(r.summary.added).toContain("node_modules/fx/esm/index.mjs");
+    expect(await hashTree(original.installRoot)).toEqual(before);
+    expect(JSON.parse(await readFile(join(job, "patch-summary.json"), "utf8")).modified).toContain("node_modules/fx/package.json");
+  });
+
+  it("returns no-patch for dual packages and unsupported-format for ESM-only", async () => {
+    const dual = await fixture({ exports: { import: "./a.mjs", require: "./a.js" } }, {});
+    expect(await createPatcher().patch(dual.original, dual.job, sandbox)).toEqual({ status: "no-patch", reason: "already-dual" });
+    const esm = await fixture({ type: "module" }, {});
+    expect(await createPatcher().patch(esm.original, esm.job, sandbox)).toMatchObject({ status: "failed", reason: "unsupported-format" });
   });
 });

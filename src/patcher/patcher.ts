@@ -1,6 +1,13 @@
-/** Pure package.json patch functions for the Patcher. */
+/** Patcher: pure package.json patch functions plus `createPatcher`, which builds the patched Working_Copy. */
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { detectModuleFormat, resolveFile } from "../analyzer/analyzer.js";
+import { packageDirFor, type AcquiredPackage } from "../package/package-source.js";
+import type { ModuleTarget, Sandbox } from "../sandbox/sandbox.js";
+import { diffExportNames, generateEsmWrapper } from "./esm-wrapper.js";
+import { diffTrees, hashTree, type FileHashMap, type PatchSummary } from "./tree-diff.js";
 
-export { generateEsmWrapper, diffExportNames } from "./esm-wrapper.js";
+export { generateEsmWrapper, diffExportNames };
 
 export interface PackageJson {
   name?: string;
@@ -44,6 +51,110 @@ export function patchPackageJson(pkgJson: PackageJson, mainFile: string): Packag
       ".": { import: "./esm/index.mjs", require: `./${main}` },
       "./package.json": "./package.json",
       "./*": "./*",
+    },
+  };
+}
+
+export type PatchResult =
+  | { status: "patched"; patched: AcquiredPackage; summary: PatchSummary }
+  | { status: "no-patch"; reason: "already-dual" }
+  | { status: "failed"; reason: "missing-exports"; missingNames: string[] }
+  | { status: "failed"; reason: "unsupported-format"; detail: string };
+
+export interface Patcher {
+  patch(original: AcquiredPackage, jobDir: string, sandbox: Sandbox): Promise<PatchResult>;
+}
+
+/** The Original_Version changed while patching. This is a Reanimator bug, not a package problem. */
+export class OriginalModifiedError extends Error {
+  constructor(public readonly changed: PatchSummary) {
+    super("Internal error: the Original_Version was modified during patching");
+    this.name = "OriginalModifiedError";
+  }
+}
+
+const PATCHED_DIR = "patched";
+const SUMMARY_FILE = "patch-summary.json";
+
+const toPosix = (p: string): string => p.split(path.sep).join("/");
+
+const isEmptyDiff = (d: PatchSummary): boolean => d.added.length + d.modified.length + d.removed.length === 0;
+
+async function readPackageJson(packageDir: string): Promise<PackageJson> {
+  return JSON.parse(await readFile(path.join(packageDir, "package.json"), "utf8")) as PackageJson;
+}
+
+/** Decides whether a package can be patched; returns an early result when it cannot. */
+export function classifyForPatch(pkgJson: PackageJson): PatchResult | undefined {
+  if (isDualPackage(pkgJson)) return { status: "no-patch", reason: "already-dual" };
+  if (detectModuleFormat(pkgJson) === "esm") {
+    return {
+      status: "failed",
+      reason: "unsupported-format",
+      detail: "package is ESM-only; the patch covers CommonJS-only packages",
+    };
+  }
+  return undefined;
+}
+
+async function writePatchedFiles(
+  patchedDir: string,
+  pkgJson: PackageJson,
+  entry: string,
+  exportNames: string[],
+): Promise<void> {
+  const esmDir = path.join(patchedDir, "esm");
+  await mkdir(esmDir, { recursive: true });
+  const wrapper = generateEsmWrapper(exportNames, toPosix(path.relative(esmDir, entry)));
+  await writeFile(path.join(esmDir, "index.mjs"), wrapper);
+  const patched = patchPackageJson(pkgJson, toPosix(path.relative(patchedDir, entry)));
+  await writeFile(path.join(patchedDir, "package.json"), JSON.stringify(patched, null, 2) + "\n");
+}
+
+async function patchCopy(
+  original: AcquiredPackage,
+  jobDir: string,
+  sandbox: Sandbox,
+  pkgJson: PackageJson,
+  before: FileHashMap,
+): Promise<PatchResult> {
+  const patchedRoot = path.join(jobDir, PATCHED_DIR);
+  await rm(patchedRoot, { recursive: true, force: true });
+  await cp(original.installRoot, patchedRoot, { recursive: true });
+  const patchedDir = packageDirFor(patchedRoot, original.name);
+
+  const entryBase = path.resolve(original.packageDir, pkgJson.main ?? "index.js");
+  const originalEntry = (await resolveFile(entryBase)) ?? entryBase;
+  const relEntry = path.relative(original.packageDir, originalEntry);
+  const originalTarget: ModuleTarget = { kind: "cjs", entryPath: originalEntry };
+  const originalExports = await sandbox.listExports(originalTarget);
+
+  await writePatchedFiles(patchedDir, pkgJson, path.join(patchedDir, relEntry), originalExports.names);
+
+  const esmTarget: ModuleTarget = { kind: "esm", entryPath: path.join(patchedDir, "esm", "index.mjs") };
+  const esmExports = await sandbox.listExports(esmTarget);
+  const missingNames = diffExportNames(originalExports.names, esmExports.names);
+  if (missingNames.length > 0) return { status: "failed", reason: "missing-exports", missingNames };
+
+  const summary = diffTrees(before, await hashTree(patchedRoot));
+  await writeFile(path.join(jobDir, SUMMARY_FILE), JSON.stringify(summary, null, 2) + "\n");
+  const patched: AcquiredPackage = { ...original, installRoot: patchedRoot, packageDir: patchedDir };
+  return { status: "patched", patched, summary };
+}
+
+export function createPatcher(): Patcher {
+  return {
+    async patch(original, jobDir, sandbox) {
+      const pkgJson = await readPackageJson(original.packageDir);
+      const early = classifyForPatch(pkgJson);
+      if (early) return early;
+
+      const before = await hashTree(original.installRoot);
+      await mkdir(jobDir, { recursive: true });
+      const result = await patchCopy(original, jobDir, sandbox, pkgJson, before);
+      const changed = diffTrees(before, await hashTree(original.installRoot));
+      if (!isEmptyDiff(changed)) throw new OriginalModifiedError(changed);
+      return result;
     },
   };
 }

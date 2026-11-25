@@ -397,7 +397,7 @@ export function detectModuleFormat(pkg: PackageJsonFields): ModuleFormat {
 
 const CANDIDATE_SUFFIXES = ["", ".js", ".cjs", ".mjs", ".ts", "/index.js", "/index.cjs", "/index.mjs"];
 
-async function resolveFile(base: string): Promise<string | undefined> {
+export async function resolveFile(base: string): Promise<string | undefined> {
   for (const suffix of CANDIDATE_SUFFIXES) {
     const candidate = base + suffix;
     const text = await readText(candidate);
