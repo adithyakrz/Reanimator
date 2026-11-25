@@ -165,7 +165,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `EquivalenceReport`, `PropertyResult`, `EntryPointResult`, `MismatchRecord`, `TimeoutRecord`, `FlakyExclusion`, `Verdict`, and the `DISCLAIMER` constant
     - _Requirements: 8.1, 8.4, 8.6, 8.7, 8.11_
 
-  - [ ] 8.2 Create the `FakeSandbox` test double in `test/doubles/fake-sandbox.ts`
+  - [x] 8.2 Create the `FakeSandbox` test double in `test/doubles/fake-sandbox.ts`
     - Record every `(target kind, function, inputs)` call and return scripted `CallOutcome` lists
     - _Requirements: 6.4, 6.5, 6.9_
 

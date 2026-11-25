@@ -479,6 +479,18 @@
         "chatSessionId": "sess_811baae6-f299-4cae-9871-47c46bbe57fa",
         "timestamp": 1795626306930
       }
+    ],
+    "8.2 Create the `FakeSandbox` test double in `test/doubles/fake-sandbox.ts`": [
+      {
+        "executionId": "b9a4d51e-7169-47ef-b44c-fc7c2d5ba67f",
+        "chatSessionId": "sess_94b8da57-84d6-40ea-ace6-c5633d467dd3",
+        "timestamp": 1795626349233
+      },
+      {
+        "executionId": "b9a4d51e-7169-47ef-b44c-fc7c2d5ba67f",
+        "chatSessionId": "sess_94b8da57-84d6-40ea-ace6-c5633d467dd3",
+        "timestamp": 1795626624859
+      }
     ]
   }
 }
