@@ -17,9 +17,10 @@ function add(a, b) {
  */
 function pad(str, length, ch) {
   const fill = ch === undefined || ch === '' ? ' ' : String(ch)[0];
-  let out = String(str);
-  while (out.length < length) out = fill + out;
-  return out;
+  const out = String(str);
+  // Cap the target length so random inputs (e.g. 1e9) finish quickly.
+  const target = Math.min(Number(length) || 0, 256);
+  return target > out.length ? fill.repeat(target - out.length) + out : out;
 }
 
 /**

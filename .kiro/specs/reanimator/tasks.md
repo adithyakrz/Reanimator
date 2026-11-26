@@ -253,23 +253,23 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `cjs-pure` (add, pad, reverse), `cjs-flaky` (only `Math.random()`), `cjs-hang` (infinite loop for some inputs, a never-resolving promise), `cjs-exit` (`process.exit(7)` for some inputs), `cjs-noisy` (over 1 MiB to stdout), `dual` (already dual), `cjs-broken-patch` (computed runtime export names that the wrapper misses)
     - _Requirements: 5.6, 5.7, 6.9, 6.11, 7.3, 7.4, 7.6_
 
-  - [ ] 10.5 Write end-to-end test for `cjs-pure`
+  - [x] 10.5 Write end-to-end test for `cjs-pure`
     - Verdict `pass`, JSON and Markdown reports written, and a second run with the same seed produces identical `properties` sections
     - _Requirements: 6.13, 8.2, 8.8_
 
-  - [ ] 10.6 Write end-to-end test for `cjs-flaky`
+  - [x] 10.6 Write end-to-end test for `cjs-flaky`
     - Function is excluded, verdict `inconclusive`, `functionsCompared` 0, a `warnings` entry, Markdown contains "Functions compared: 0 of 1"
     - _Requirements: 6.10, 8.6, 8.11, 8.12_
 
-  - [ ] 10.7 Write end-to-end test for `cjs-hang`
+  - [x] 10.7 Write end-to-end test for `cjs-hang`
     - Hanging and never-resolving calls become Timeout_Cases, the run continues, verdict `fail`
     - _Requirements: 6.11, 7.3, 8.3_
 
-  - [ ] 10.8 Write end-to-end test for `cjs-exit`
+  - [x] 10.8 Write end-to-end test for `cjs-exit`
     - Calls that exit with code 7 are recorded as crash outcomes, the host keeps running
     - _Requirements: 7.6_
 
-  - [ ] 10.9 Write end-to-end test for `cjs-noisy`
+  - [x] 10.9 Write end-to-end test for `cjs-noisy`
     - Captured output is capped at 1 MiB, `outputTruncated` is set, and the job completes
     - _Requirements: 7.4_
 

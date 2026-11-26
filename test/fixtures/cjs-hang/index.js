@@ -16,7 +16,7 @@ function spin(n) {
 
 /**
  * Returns a promise that never settles when s is "never".
- * @param {string} s
+ * @param {"never"|"ok"} s
  * @returns {Promise<string>}
  */
 function wait(s) {
