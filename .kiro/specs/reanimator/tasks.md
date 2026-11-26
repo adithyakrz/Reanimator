@@ -218,20 +218,20 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 11: Stopped jobs produce a fail report**
     - **Validates: Requirements 8.10**
 
-  - [ ] 9.4 Implement `toJson`, `fromJson`, and `toMarkdown` in `src/report/report.ts` and `src/report/markdown.ts`
+  - [x] 9.4 Implement `toJson`, `fromJson`, and `toMarkdown` in `src/report/report.ts` and `src/report/markdown.ts`
     - Markdown shows "Functions compared: N of M" near the verdict, lists excluded functions with the exclusion note, and always ends with the Disclaimer
     - _Requirements: 8.4, 8.6, 8.7, 8.8, 8.11_
 
-  - [ ] 9.5 Write property test for the report JSON round-trip
+  - [x] 9.5 Write property test for the report JSON round-trip
     - **Property 12: Equivalence report JSON round-trip**
     - **Validates: Requirements 8.9**
 
-  - [ ] 9.6 Write property test for the Disclaimer
+  - [x] 9.6 Write property test for the Disclaimer
     - **Property 13: Disclaimer is always present**
     - Cover `report.disclaimer`, `toJson`, and `toMarkdown`. The `reportView` assertion is added in task 19.2
     - **Validates: Requirements 8.7, 8.10**
 
-  - [ ]* 9.7 Write unit tests for the report generator
+  - [ ] 9.7 Write unit tests for the report generator
     - Markdown contains "Functions compared: 0 of 1" for an inconclusive report, the example report from the design parses with `fromJson`
     - _Requirements: 8.8, 8.11, 8.12_
 

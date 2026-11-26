@@ -79,6 +79,10 @@
     "9.2 Write property test for the verdict rule": {
       "status": "passed",
       "lastRunTimestamp": 1795665404467
+    },
+    "9.5 Write property test for the report JSON round-trip": {
+      "status": "passed",
+      "lastRunTimestamp": 1795667067206
     }
   },
   "executionHistory": {
@@ -657,6 +661,42 @@
         "executionId": "21dd484b-9768-4927-8832-5d088a9d75f1",
         "chatSessionId": "sess_6ad8cab5-1246-45f7-b3f8-8b3cfd443546",
         "timestamp": 1795665627302
+      }
+    ],
+    "9.4 Implement `toJson`, `fromJson`, and `toMarkdown` in `src/report/report.ts` and `src/report/markdown.ts`": [
+      {
+        "executionId": "24c1ce5f-d759-4ac1-856b-f58e03f1a046",
+        "chatSessionId": "sess_47d347fc-9cc9-456b-a0e0-e0a33f70c89b",
+        "timestamp": 1795666548183
+      },
+      {
+        "executionId": "24c1ce5f-d759-4ac1-856b-f58e03f1a046",
+        "chatSessionId": "sess_47d347fc-9cc9-456b-a0e0-e0a33f70c89b",
+        "timestamp": 1795666787692
+      }
+    ],
+    "9.5 Write property test for the report JSON round-trip": [
+      {
+        "executionId": "066b7afc-bb09-4d98-94fd-4fb2d48c4403",
+        "chatSessionId": "sess_108a1c72-3a41-4258-9b29-2a0f37a3c871",
+        "timestamp": 1795666803321
+      },
+      {
+        "executionId": "066b7afc-bb09-4d98-94fd-4fb2d48c4403",
+        "chatSessionId": "sess_108a1c72-3a41-4258-9b29-2a0f37a3c871",
+        "timestamp": 1795667077484
+      }
+    ],
+    "9.6 Write property test for the Disclaimer": [
+      {
+        "executionId": "1a33474b-004a-4a52-bad8-6b9189c43a59",
+        "chatSessionId": "sess_433bcd43-31df-4ff7-b2a3-b547c075bccf",
+        "timestamp": 1795667093102
+      },
+      {
+        "executionId": "1a33474b-004a-4a52-bad8-6b9189c43a59",
+        "chatSessionId": "sess_433bcd43-31df-4ff7-b2a3-b547c075bccf",
+        "timestamp": 1795667306736
       }
     ]
   }

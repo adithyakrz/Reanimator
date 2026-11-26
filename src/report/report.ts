@@ -10,6 +10,25 @@ export { computeVerdict };
 
 export const DISCLAIMER = "Random testing is evidence of equivalence, not formal proof.";
 
+// Re-exported so callers import the whole report API from one module. The use is at call time only.
+export { toMarkdown } from "./markdown.js";
+
+export function toJson(report: EquivalenceReport): string {
+  return JSON.stringify(report, null, 2);
+}
+
+export function fromJson(text: string): EquivalenceReport {
+  const value: unknown = JSON.parse(text);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Invalid equivalence report: expected a JSON object.");
+  }
+  const r = value as Partial<EquivalenceReport>;
+  if (r.schemaVersion !== 1 || !Array.isArray(r.properties) || typeof r.verdict !== "string") {
+    throw new Error("Invalid equivalence report: missing or unsupported fields.");
+  }
+  return value as EquivalenceReport;
+}
+
 /** Maximum number of mismatch or timeout records kept per entry point. Counts stay exact beyond this. */
 export const MAX_DETAIL_RECORDS = 20;
 
