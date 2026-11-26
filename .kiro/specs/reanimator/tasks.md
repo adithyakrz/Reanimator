@@ -321,6 +321,16 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
   - Do not commit the mutated copies and do not change the product code to make a mutation detectable
   - _Requirements: 6.1, 8.7, 8.8, 9.2_
 
+- [x] 13.2 Bias generators toward useful inputs, then rerun 13.1
+  - In `docs/benchmark.md`, replace the claim that left-pad is the strongest result with a short note that the 13.1 mutation check missed a padding-side mutation, so the left-pad pass says little about its padding code, linking to `docs/mutation-check.md`. Change nothing else there at this step
+  - Change only generator code in `src/testgen` and its tests: `number` becomes `fc.oneof` of small integers (about -5..50), boundary values (0, -1, 1, NaN, Infinity) and the existing full-range `fc.double()`; `string` adds short strings with mixed case, spaces, punctuation and digits alongside the existing generator; `unknown` becomes `fc.oneof` of the new number and string generators and `fc.jsonValue()`. Keep seeds deterministic. Add a fixed-seed test showing the number generator yields some integers in 0..50
+  - Do not touch the Prover verdict logic, the Sandbox, the CLI or other product code
+  - Commit the mutation driver as `scripts/mutation-check.mjs` (args: original dir, mutated dir; seed 12345, 100 runs) with a short note on the Docker command used
+  - Rerun in Docker (same setup as the benchmark) with seed 12345 and 100 runs: the same three mutations, and the three unmodified benchmark packages, which must still pass
+  - In `docs/mutation-check.md` keep the original table and add a table "After generator fix (task 13.2)"; state plainly whether left-pad is now detected and why not if it is still missed. If benchmark numbers changed, update the benchmark table and note that the generators changed
+  - Run `npm test` and fix failures
+  - _Requirements: 4.5, 4.6, 6.1, 8.7, 8.8_
+
 ### Phase 2: Simple
 
 - [ ] 14. Implement the Scanner
@@ -476,22 +486,23 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     { "id": 24, "tasks": ["11.3"] },
     { "id": 25, "tasks": ["11.4", "11.5"] },
     { "id": 26, "tasks": ["12"] },
-    { "id": 27, "tasks": ["13"] },
-    { "id": 28, "tasks": ["14.1"] },
-    { "id": 29, "tasks": ["14.2", "14.3", "14.4"] },
-    { "id": 30, "tasks": ["14.5", "14.6"] },
-    { "id": 31, "tasks": ["14.7", "14.8"] },
-    { "id": 32, "tasks": ["15.1"] },
-    { "id": 33, "tasks": ["15.2", "15.3", "15.4", "15.5"] },
-    { "id": 34, "tasks": ["16"] },
-    { "id": 35, "tasks": ["17.1"] },
-    { "id": 36, "tasks": ["17.2", "18"] },
-    { "id": 37, "tasks": ["19.1"] },
-    { "id": 38, "tasks": ["19.2", "19.3"] },
-    { "id": 39, "tasks": ["19.4"] },
-    { "id": 40, "tasks": ["19.5", "19.6"] },
-    { "id": 41, "tasks": ["19.7", "19.8"] },
-    { "id": 42, "tasks": ["20"] }
+    { "id": 27, "tasks": ["13.1"] },
+    { "id": 28, "tasks": ["13.2"] },
+    { "id": 29, "tasks": ["14.1"] },
+    { "id": 30, "tasks": ["14.2", "14.3", "14.4"] },
+    { "id": 31, "tasks": ["14.5", "14.6"] },
+    { "id": 32, "tasks": ["14.7", "14.8"] },
+    { "id": 33, "tasks": ["15.1"] },
+    { "id": 34, "tasks": ["15.2", "15.3", "15.4", "15.5"] },
+    { "id": 35, "tasks": ["16"] },
+    { "id": 36, "tasks": ["17.1"] },
+    { "id": 37, "tasks": ["17.2", "18"] },
+    { "id": 38, "tasks": ["19.1"] },
+    { "id": 39, "tasks": ["19.2", "19.3"] },
+    { "id": 40, "tasks": ["19.4"] },
+    { "id": 41, "tasks": ["19.5", "19.6"] },
+    { "id": 42, "tasks": ["19.7", "19.8"] },
+    { "id": 43, "tasks": ["20"] }
   ]
 }
 ```
