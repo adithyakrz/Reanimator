@@ -309,8 +309,17 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
   - Record in `docs/benchmark.md` for each package: name, version, why it was chosen, seed, runs, verdict (pass, fail, or inconclusive), functions compared N of M, mismatches, timeouts, excluded flaky functions, and any stopped step with its reason
   - Add a note in `docs/benchmark.md` that random testing is evidence, not formal proof
   - _Requirements: 3.1, 5.2, 6.1, 6.5, 6.10, 7.8, 8.7, 8.11, 9.2, 9.4, 9.7_
-- [ ] 13. Checkpoint - MVP complete
+- [x] 13. Checkpoint - MVP complete
   - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 13.1 Mutation check: prove the Prover catches a deliberately broken patch, record outcome in docs/mutation-check.md
+  - For each of the three benchmark packages (left-pad@1.3.0, dashify@2.0.0, ordinal@1.0.3), take the patched copy and introduce one small deliberate behavior change (for example change a return value or drop a branch), keeping the change minimal and described in the doc
+  - Run the Prover on the original versus the mutated patched copy with the same fixed seed (12345) and runs (100), inside a disposable container (the Sandbox is not a security boundary). Do not require() package code in the main process
+  - Expect verdict `fail` with at least one mismatch for each mutation. If a mutation is not detected, record it as a finding and do not hide it
+  - Record in `docs/mutation-check.md` for each package: the mutation applied, seed, runs, verdict, mismatches found, and a first example mismatch (input, original output, mutated output)
+  - Add a note in `docs/mutation-check.md` that random testing is evidence, not formal proof, and that a detected mutation shows the Prover can catch that kind of change, not that every change would be caught
+  - Do not commit the mutated copies and do not change the product code to make a mutation detectable
+  - _Requirements: 6.1, 8.7, 8.8, 9.2_
 
 ### Phase 2: Simple
 

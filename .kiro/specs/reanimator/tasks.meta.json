@@ -935,6 +935,30 @@
         "chatSessionId": "sess_610e9b1e-bfd6-4d09-adfb-45a8d651e262",
         "timestamp": 1795686583414
       }
+    ],
+    "13. Checkpoint - MVP complete": [
+      {
+        "executionId": "a5ab5af9-9ce4-43c2-84d9-c8afbbb88dc8",
+        "chatSessionId": "sess_1d18ded6-9f4a-4045-acb9-860e08d73509",
+        "timestamp": 1795687635170
+      },
+      {
+        "executionId": "a5ab5af9-9ce4-43c2-84d9-c8afbbb88dc8",
+        "chatSessionId": "sess_1d18ded6-9f4a-4045-acb9-860e08d73509",
+        "timestamp": 1795687869851
+      }
+    ],
+    "13.1 Mutation check: prove the Prover catches a deliberately broken patch, record outcome in docs/mutation-check.md": [
+      {
+        "executionId": "e2eee241-b4a8-47c5-97fb-b1ddc3dcdc86",
+        "chatSessionId": "sess_1d18ded6-9f4a-4045-acb9-860e08d73509",
+        "timestamp": 1795688305402
+      },
+      {
+        "executionId": "e2eee241-b4a8-47c5-97fb-b1ddc3dcdc86",
+        "chatSessionId": "sess_1d18ded6-9f4a-4045-acb9-860e08d73509",
+        "timestamp": 1795688925731
+      }
     ]
   }
 }
