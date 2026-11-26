@@ -23,7 +23,16 @@ docker run --rm --read-only --tmpfs /tmp --user node -e HOME=/tmp \
 
 No product code was changed. The mutated copies, the driver and all job directories were deleted after the results below were recorded.
 
-## Results
+The driver is now committed as [`scripts/mutation-check.mjs`](../scripts/mutation-check.mjs) (task 13.2). Its arguments are the job directory and the mutated copy, and it always uses seed `12345` and 100 runs. The task 13.2 reruns used the same container flags, plus `-e npm_config_cache=/tmp/npmcache` as in the benchmark, and ran the committed script:
+
+```
+docker run --rm --read-only --tmpfs /tmp --user node -e HOME=/tmp -e npm_config_cache=/tmp/npmcache \
+  --cap-drop ALL --security-opt no-new-privileges \
+  -v <repo>:/app:ro -v <repo>/.tmp-mutation:/out -w /tmp \
+  node:20-slim node /app/scripts/mutation-check.mjs /out/<name>/<name>-<version> /out/<name>/<name>-<version>/mutated-<id>
+```
+
+## Results (task 13.1, original generators)
 
 | Package | Mutation | Seed | Runs | Verdict | Functions compared | Mismatches (CJS + ESM) | Timeouts | Detected |
 |---|---|---|---|---|---|---|---|---|
@@ -84,3 +93,68 @@ For `default`, only number inputs reach `indicator`. Every other input throws th
 - The Prover reported `fail` with concrete mismatch records for 2 of 3 mutations (dashify, ordinal), on both the CJS and ESM entry points. A behavior change that reaches the sampled inputs does show up in the report.
 - The left-pad mutation was missed. With seed 12345 and 100 runs, the generated `number` lengths never produced padding, so a `pass` for left-pad says nothing about the padding loop. This also weakens the benchmark's description of left-pad as the strongest result: its declared types are correct, but the generated values for `len` rarely fall inside the domain where the function pads.
 - Detection depends on whether random inputs reach the changed code. Generators that sample from the full `number` range or from `fc.jsonValue()` spend most cases on paths that throw or return early.
+
+## After generator fix (task 13.2)
+
+Run date: 2026-11-26, Reanimator 0.1.0 rebuilt with `npm run build`. Only the Test_Generator's input generators changed (`src/testgen/arbitraries.ts`). The Prover, Sandbox, CLI and verdict logic are unchanged.
+
+- `number` now draws from small integers (-5..50), the boundary values 0, -1, 1, NaN and Infinity, and the previous full-range `fc.double()`.
+- `string` now draws from the previous `fc.string()` and from short strings (up to 12 characters) of mixed-case letters, digits, spaces and punctuation.
+- `unknown` now draws from numbers, the new strings, and `fc.jsonValue()`. The numbers for `unknown` leave out NaN, Infinity and -0, because Requirement 4.3 requires JSON-compatible values for `unknown`.
+
+Each step was repeated from scratch in Docker: the normal pipeline for all three packages, a fresh copy of `patched/` per mutation, the same one-line text edit, then the committed driver with seed `12345` and 100 runs.
+
+| Package | Mutation | Seed | Runs | Verdict | Functions compared | Mismatches (CJS + ESM) | Timeouts | Detected |
+|---|---|---|---|---|---|---|---|---|
+| left-pad@1.3.0 | `index.js`: `return pad + str;` changed to `return str + pad;` | 12345 | 100 | fail | 1 of 1 | 30 (15 + 15) | 0 | **yes** |
+| dashify@2.0.0 | `index.js`: removed the final `.toLowerCase()` call | 12345 | 100 | fail | 1 of 1 | 42 (21 + 21) | 0 | yes |
+| ordinal@1.0.3 | `indicator.js`: final `return 'th'` changed to `return 'TH'` | 12345 | 100 | fail | 2 of 2 | 224 (`indicator` 100 + 100, `default` 12 + 12) | 0 | yes |
+
+**left-pad is now detected.** First mismatch (CJS, case 2): input `[50, 47, "?_Z?"]`. The original returns 45 copies of `"?_Z?"` followed by `"50"`, and the mutated copy returns `"50"` followed by the same 45 copies. The small-integer branch of the `number` generator supplied the length 47.
+
+Other first mismatches: dashify, CJS case 1, input `"_Y2q-;"` (the second argument was a JSON array), original `"_y2q"`, mutated `"_Y2q"`. ordinal `default`, CJS case 6, input `[49]`, original `"49th"`, mutated `"49TH"`. `indicator` still receives no arguments (see below), so its 100 mismatches are one repeated call.
+
+No function was excluded as flaky and no report had warnings.
+
+### Unmodified packages
+
+The pipeline runs that produced the original and patched copies are also the benchmark rerun with the new generators. All three still pass with the same counts as in the [benchmark](benchmark.md): left-pad and dashify 1 of 1 functions compared, ordinal 2 of 2. Every entry point ran 100 cases with 0 mismatches and 0 timeouts. Exit code was 0, `stoppedAt` was null, and there were no excluded functions and no warnings. The benchmark tables needed no changes.
+
+### Extra mutations (two more per package)
+
+| Package | Mutation | Verdict | Mismatches (CJS + ESM) | Detected |
+|---|---|---|---|---|
+| left-pad@1.3.0 | `return cache[len] + str;` changed to `return cache[len - 1] + str;` (space cache one short) | pass | 0 | no |
+| left-pad@1.3.0 | `if (!ch && ch !== 0) ch = ' ';` changed to `if (!ch) ch = ' ';` (`0` pads with spaces) | pass | 0 | no |
+| dashify@2.0.0 | `.replace(/^-+\|-+$/g, '')` changed to `.replace(/^-+/g, '')` (trailing dashes kept) | fail | 24 (12 + 12) | yes |
+| dashify@2.0.0 | `options && options.condense ? '-' : m` changed to `'-'` (always condense) | fail | 10 (5 + 5) | yes |
+| ordinal@1.0.3 | `if (dec === 1) return 'st'` changed to `return 'ST'` | fail | 34 (`default` 17 + 17) | yes |
+| ordinal@1.0.3 | `i = Math.abs(i)` changed to `i = i` (negative numbers) | fail | 18 (`default` 9 + 9) | yes |
+
+Across all nine mutations after the generator fix, **7 of 9 were detected**: the three original mutations plus 4 of the 6 extra ones. Seed `12345`, 100 runs, 0 timeouts in every run.
+
+Why the two left-pad extras were missed, found by sampling the generator for left-pad's `behavior-spec.json` and evaluating the branch conditions with plain arithmetic, without running left-pad:
+
+- **Space cache (`cache[len - 1]`).** The cache path needs a falsy or `' '` fill character and a needed pad length from 1 to 9. In the 100 cases, 7 had a falsy fill character (`""` or `NaN`), but none of those needed padding (`len - str.length` was negative or NaN). No case had `ch === ' '`. So no case reached the cache line.
+- **`ch === 0`.** 8 cases had `ch === 0`, and only one needed padding. Its `len` was `Infinity`, which the loop's 32-bit operations turn into a pad length of 0, so both versions returned `str` unchanged.
+
+Both misses come from combinations of parameters, such as a short positive pad length paired with a space or zero fill character, that independent per-parameter sampling rarely produces in 100 cases.
+
+### What changed
+
+- The padding-side mutation that task 13.1 missed is now detected, so the left-pad `pass` in the benchmark now covers left-pad's main padding loop on small lengths. It still does not cover the space-cache path or the zero fill character, as the two missed extra mutations show.
+- Detection still depends on whether the sampled inputs reach the changed code. Random testing is evidence, not formal proof.
+- `ordinal.indicator` is still called with no arguments, because the Analyzer records zero parameters for it. Its mutations are visible only through `default`. Using the runtime `fn.length` when the static parse finds no parameters would fix this, but that is an Analyzer change and outside the scope of task 13.2.
+
+## How the mutations and generators relate
+
+The generators were tuned after the task 13.1 miss. The three original mutations (left-pad, dashify, ordinal) drove the fix. The six extra mutations were added after the fix, so they did not shape it. Score after the fix: **7 of 9 detected**.
+
+## Known limitations
+
+These come from the task 13.2 rerun. The causes are inferred from analysis of the generated inputs and the branch conditions, not observed by running left-pad.
+
+- **left-pad space-cache line (`cache[len - 1]`) is not covered.** Reaching it needs a blank fill character together with a pad length of 1 to 9. No sampled case had both.
+- **left-pad `ch === 0` mutation is not covered.** The only sampled case with `ch === 0` that needed padding had length `Infinity`, which the loop turns into a pad length of 0, so both versions returned the string unchanged.
+- **The `unknown` and untyped generators leave out NaN, Infinity and -0 on purpose.** Requirement 4.3 and Property 2 require JSON-compatible values there. Plain `number` parameters do get NaN and Infinity.
+- **`ordinal.indicator` is still called with no arguments.** Using the runtime `fn.length` when the static parse finds zero parameters is a suggested Analyzer change. It has not been done.
