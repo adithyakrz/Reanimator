@@ -717,6 +717,42 @@
         "chatSessionId": "sess_f7bc9a3a-175c-4904-804c-87c6c1c77913",
         "timestamp": 1795667756097
       }
+    ],
+    "10.1 Implement `runResurrection` in `src/pipeline/pipeline.ts` and `src/pipeline/events.ts`": [
+      {
+        "executionId": "e286aa35-4a13-4b65-b326-3092cc61ee35",
+        "chatSessionId": "sess_058bd67f-f7a1-4fe6-b1bc-5ce0af923071",
+        "timestamp": 1795670342128
+      },
+      {
+        "executionId": "e286aa35-4a13-4b65-b326-3092cc61ee35",
+        "chatSessionId": "sess_058bd67f-f7a1-4fe6-b1bc-5ce0af923071",
+        "timestamp": 1795670519591
+      }
+    ],
+    "10.2 Write property test for seed selection and recording": [
+      {
+        "executionId": "3bb98676-b953-4850-83e6-60fdfe356de2",
+        "chatSessionId": "sess_458f1b5e-5384-415f-9f1c-fd7ea15a914c",
+        "timestamp": 1795670538792
+      },
+      {
+        "executionId": "3bb98676-b953-4850-83e6-60fdfe356de2",
+        "chatSessionId": "sess_458f1b5e-5384-415f-9f1c-fd7ea15a914c",
+        "timestamp": 1795670890221
+      }
+    ],
+    "10.3 Write unit tests for stopped pipeline paths": [
+      {
+        "executionId": "f036e04f-917c-4376-94d7-820a0abd15c3",
+        "chatSessionId": "sess_320e6678-b8e9-44e6-81e4-bf623a41fe16",
+        "timestamp": 1795670904993
+      },
+      {
+        "executionId": "f036e04f-917c-4376-94d7-820a0abd15c3",
+        "chatSessionId": "sess_320e6678-b8e9-44e6-81e4-bf623a41fe16",
+        "timestamp": 1795671020367
+      }
     ]
   }
 }

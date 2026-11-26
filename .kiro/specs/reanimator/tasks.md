@@ -236,16 +236,16 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - _Requirements: 8.8, 8.11, 8.12_
 
 - [ ] 10. Implement the Resurrection_Pipeline and end-to-end fixtures
-  - [ ] 10.1 Implement `runResurrection` in `src/pipeline/pipeline.ts` and `src/pipeline/events.ts`
+  - [x] 10.1 Implement `runResurrection` in `src/pipeline/pipeline.ts` and `src/pipeline/events.ts`
     - Define `StepName`, `StepStatus`, `JobEvent`, `ResurrectOptions`, `ResurrectResult`, `PipelineDeps`
     - Sequence Analyze, Test, Patch, Prove, emit `running` then `succeeded`/`failed` per step, convert every stop path into `buildStoppedReport`, write `equivalence-report.json` and `.md` plus the job directory layout, emit the final `done` event (`inconclusive` when nothing was compared), and rethrow unexpected errors after a best-effort `error` event
     - _Requirements: 3.6, 3.7, 4.6, 5.6, 5.7, 8.8, 8.10, 13.5_
 
-  - [ ] 10.2 Write property test for seed selection and recording
+  - [x] 10.2 Write property test for seed selection and recording
     - **Property 4: Seed selection and recording**
     - **Validates: Requirements 6.14, 8.1**
 
-  - [ ] 10.3 Write unit tests for stopped pipeline paths
+  - [x] 10.3 Write unit tests for stopped pipeline paths
     - Package not found, no exports, compile error, already-dual, and missing-export stops each write JSON and Markdown reports with verdict `fail` and the Disclaimer
     - _Requirements: 3.6, 3.7, 4.6, 5.6, 5.7, 8.10_
 
@@ -257,27 +257,27 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Verdict `pass`, JSON and Markdown reports written, and a second run with the same seed produces identical `properties` sections
     - _Requirements: 6.13, 8.2, 8.8_
 
-  - [ ]* 10.6 Write end-to-end test for `cjs-flaky`
+  - [ ] 10.6 Write end-to-end test for `cjs-flaky`
     - Function is excluded, verdict `inconclusive`, `functionsCompared` 0, a `warnings` entry, Markdown contains "Functions compared: 0 of 1"
     - _Requirements: 6.10, 8.6, 8.11, 8.12_
 
-  - [ ]* 10.7 Write end-to-end test for `cjs-hang`
+  - [ ] 10.7 Write end-to-end test for `cjs-hang`
     - Hanging and never-resolving calls become Timeout_Cases, the run continues, verdict `fail`
     - _Requirements: 6.11, 7.3, 8.3_
 
-  - [ ]* 10.8 Write end-to-end test for `cjs-exit`
+  - [ ] 10.8 Write end-to-end test for `cjs-exit`
     - Calls that exit with code 7 are recorded as crash outcomes, the host keeps running
     - _Requirements: 7.6_
 
-  - [ ]* 10.9 Write end-to-end test for `cjs-noisy`
+  - [ ] 10.9 Write end-to-end test for `cjs-noisy`
     - Captured output is capped at 1 MiB, `outputTruncated` is set, and the job completes
     - _Requirements: 7.4_
 
-  - [ ]* 10.10 Write end-to-end test for `dual`
+  - [ ] 10.10 Write end-to-end test for `dual`
     - Stopped report at step `patch` with the already-dual reason, verdict `fail`
     - _Requirements: 5.6, 8.10_
 
-  - [ ]* 10.11 Write end-to-end test for `cjs-broken-patch`
+  - [ ] 10.11 Write end-to-end test for `cjs-broken-patch`
     - Stopped report at step `patch` listing the missing export name
     - _Requirements: 5.7, 8.10_
 
