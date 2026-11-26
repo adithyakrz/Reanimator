@@ -923,6 +923,18 @@
         "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
         "timestamp": 1795679728202
       }
+    ],
+    "12. Run resurrect on three real abandoned npm packages that fit the tool, record outcomes in docs/benchmark.md": [
+      {
+        "executionId": "97d293a0-5fe2-450a-99ee-2fce37e6d670",
+        "chatSessionId": "sess_610e9b1e-bfd6-4d09-adfb-45a8d651e262",
+        "timestamp": 1795684398724
+      },
+      {
+        "executionId": "97f275a2-4f8f-4493-bec0-9b377e3f1bf8",
+        "chatSessionId": "sess_610e9b1e-bfd6-4d09-adfb-45a8d651e262",
+        "timestamp": 1795686583414
+      }
     ]
   }
 }

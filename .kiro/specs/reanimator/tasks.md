@@ -303,7 +303,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `cli` and `server` import `runResurrection` and `scan` from the same modules and import no step module directly
     - _Requirements: 13.4, 13.5_
 
-- [ ] 12. Run resurrect on three real abandoned npm packages that fit the tool, record outcomes in docs/benchmark.md
+- [x] 12. Run resurrect on three real abandoned npm packages that fit the tool, record outcomes in docs/benchmark.md
   - Pick three real npm packages that are deprecated or no new version published in over 730 days, CommonJS-only (not already dual), and export mostly pure functions
   - Run `reanimator resurrect <name>@<version> --seed <fixed seed> --json` for each package inside a disposable container or VM (the Sandbox is not a security boundary)
   - Record in `docs/benchmark.md` for each package: name, version, why it was chosen, seed, runs, verdict (pass, fail, or inconclusive), functions compared N of M, mismatches, timeouts, excluded flaky functions, and any stopped step with its reason
