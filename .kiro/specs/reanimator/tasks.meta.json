@@ -825,6 +825,37 @@
         "chatSessionId": "sess_484c4486-b3b3-4743-94bb-716f06f9e546",
         "timestamp": 1795676444691
       }
+    ],
+    "10.10 Write end-to-end test for `dual`": [
+      {
+        "executionId": "730a08bd-667c-423e-b984-70f070416eae",
+        "chatSessionId": "sess_a7fe1a03-9063-4c1b-b390-b6e617767018",
+        "timestamp": 1795678140710
+      },
+      {
+        "executionId": "730a08bd-667c-423e-b984-70f070416eae",
+        "chatSessionId": "sess_a7fe1a03-9063-4c1b-b390-b6e617767018",
+        "timestamp": 1795678374115
+      }
+    ],
+    "10.11 Write end-to-end test for `cjs-broken-patch`": [
+      {
+        "executionId": "f67ab945-57b8-49ee-981f-64d44b4bc042",
+        "chatSessionId": "sess_e664cbf9-c34c-44af-b6ed-d8ecffd84f90",
+        "timestamp": 1795678389475
+      },
+      {
+        "executionId": "f67ab945-57b8-49ee-981f-64d44b4bc042",
+        "chatSessionId": "sess_e664cbf9-c34c-44af-b6ed-d8ecffd84f90",
+        "timestamp": 1795678546998
+      }
+    ],
+    "10. Implement the Resurrection_Pipeline and end-to-end fixtures": [
+      {
+        "executionId": "f67ab945-57b8-49ee-981f-64d44b4bc042",
+        "chatSessionId": "sess_e664cbf9-c34c-44af-b6ed-d8ecffd84f90",
+        "timestamp": 1795678547224
+      }
     ]
   }
 }

@@ -235,7 +235,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Markdown contains "Functions compared: 0 of 1" for an inconclusive report, the example report from the design parses with `fromJson`
     - _Requirements: 8.8, 8.11, 8.12_
 
-- [ ] 10. Implement the Resurrection_Pipeline and end-to-end fixtures
+- [x] 10. Implement the Resurrection_Pipeline and end-to-end fixtures
   - [x] 10.1 Implement `runResurrection` in `src/pipeline/pipeline.ts` and `src/pipeline/events.ts`
     - Define `StepName`, `StepStatus`, `JobEvent`, `ResurrectOptions`, `ResurrectResult`, `PipelineDeps`
     - Sequence Analyze, Test, Patch, Prove, emit `running` then `succeeded`/`failed` per step, convert every stop path into `buildStoppedReport`, write `equivalence-report.json` and `.md` plus the job directory layout, emit the final `done` event (`inconclusive` when nothing was compared), and rethrow unexpected errors after a best-effort `error` event
@@ -273,11 +273,11 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Captured output is capped at 1 MiB, `outputTruncated` is set, and the job completes
     - _Requirements: 7.4_
 
-  - [ ] 10.10 Write end-to-end test for `dual`
+  - [x] 10.10 Write end-to-end test for `dual`
     - Stopped report at step `patch` with the already-dual reason, verdict `fail`
     - _Requirements: 5.6, 8.10_
 
-  - [ ] 10.11 Write end-to-end test for `cjs-broken-patch`
+  - [x] 10.11 Write end-to-end test for `cjs-broken-patch`
     - Stopped report at step `patch` listing the missing export name
     - _Requirements: 5.7, 8.10_
 
@@ -295,11 +295,11 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Add `bin` to `package.json` with a `src/cli/main.ts` that wires real dependencies, and add the "Sandbox is not a security boundary" warning to `README.md`
     - _Requirements: 7.8_
 
-  - [ ]* 11.4 Write unit and end-to-end tests for the CLI resurrect path
+  - [ ] 11.4 Write unit and end-to-end tests for the CLI resurrect path
     - `--help` exits 0, the CLI prints the Sandbox warning, README contains the warning, `resurrect` on `cjs-pure` writes the reports and exits 0, `resurrect` on `cjs-flaky` exits 1, unknown option exits 2
     - _Requirements: 7.8, 8.8, 9.8, 9.11, 9.13, 9.15, 9.16_
 
-  - [ ]* 11.5 Write an architecture test for shared implementation
+  - [ ] 11.5 Write an architecture test for shared implementation
     - `cli` and `server` import `runResurrection` and `scan` from the same modules and import no step module directly
     - _Requirements: 13.4, 13.5_
 
