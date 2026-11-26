@@ -75,6 +75,10 @@
     "8.10 Write property test for fault attribution": {
       "status": "passed",
       "lastRunTimestamp": 1795629179718
+    },
+    "9.2 Write property test for the verdict rule": {
+      "status": "passed",
+      "lastRunTimestamp": 1795665404467
     }
   },
   "executionHistory": {
@@ -617,6 +621,42 @@
         "executionId": "23b50abd-b404-4d72-bc19-ddd37e305c2b",
         "chatSessionId": "sess_cc929311-a591-46fa-bb4f-ddf7e734988d",
         "timestamp": 1795629190174
+      }
+    ],
+    "9.1 Implement `computeVerdict`, `buildReport`, and `buildStoppedReport` in `src/report/verdict.ts` and `src/report/report.ts`": [
+      {
+        "executionId": "d5879c50-a55c-4b39-9ba5-63053f8ea105",
+        "chatSessionId": "sess_7bb4b9de-698b-419f-a852-da8ab1c15cef",
+        "timestamp": 1795663282699
+      },
+      {
+        "executionId": "d5879c50-a55c-4b39-9ba5-63053f8ea105",
+        "chatSessionId": "sess_7bb4b9de-698b-419f-a852-da8ab1c15cef",
+        "timestamp": 1795663688496
+      }
+    ],
+    "9.2 Write property test for the verdict rule": [
+      {
+        "executionId": "72cb5b1c-a8ad-4371-ac5c-eff79ed87530",
+        "chatSessionId": "sess_585bb51f-befe-4fcd-a548-873487dc88a6",
+        "timestamp": 1795663707516
+      },
+      {
+        "executionId": "72cb5b1c-a8ad-4371-ac5c-eff79ed87530",
+        "chatSessionId": "sess_585bb51f-befe-4fcd-a548-873487dc88a6",
+        "timestamp": 1795665425474
+      }
+    ],
+    "9.3 Write property test for stopped reports": [
+      {
+        "executionId": "21dd484b-9768-4927-8832-5d088a9d75f1",
+        "chatSessionId": "sess_6ad8cab5-1246-45f7-b3f8-8b3cfd443546",
+        "timestamp": 1795665440451
+      },
+      {
+        "executionId": "21dd484b-9768-4927-8832-5d088a9d75f1",
+        "chatSessionId": "sess_6ad8cab5-1246-45f7-b3f8-8b3cfd443546",
+        "timestamp": 1795665627302
       }
     ]
   }

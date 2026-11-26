@@ -204,17 +204,17 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Validates: Requirements 6.12, 8.4**
 
 - [ ] 9. Implement the report generator
-  - [ ] 9.1 Implement `computeVerdict`, `buildReport`, and `buildStoppedReport` in `src/report/verdict.ts` and `src/report/report.ts`
+  - [x] 9.1 Implement `computeVerdict`, `buildReport`, and `buildStoppedReport` in `src/report/verdict.ts` and `src/report/report.ts`
     - Verdict rules in order: `fail`, then `inconclusive` when `functionsCompared === 0`, then `pass`
     - Stopped reports have verdict `fail`, `functionsCompared` 0, the step and reason, and the Disclaimer
     - Add the warning "No comparable functions: every function was excluded." and `excludedNote` when applicable
     - _Requirements: 8.1, 8.2, 8.3, 8.5, 8.6, 8.10, 8.11, 8.12_
 
-  - [ ] 9.2 Write property test for the verdict rule
+  - [x] 9.2 Write property test for the verdict rule
     - **Property 10: Verdict is pass only with compared functions and no failures**
     - **Validates: Requirements 8.2, 8.3, 8.5, 8.6, 8.12**
 
-  - [ ]* 9.3 Write property test for stopped reports
+  - [x] 9.3 Write property test for stopped reports
     - **Property 11: Stopped jobs produce a fail report**
     - **Validates: Requirements 8.10**
 

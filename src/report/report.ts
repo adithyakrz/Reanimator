@@ -4,6 +4,9 @@
  */
 import type { CallOutcome } from "../sandbox/sandbox.js";
 import type { Wire } from "../wire/codec.js";
+import { computeVerdict } from "./verdict.js";
+
+export { computeVerdict };
 
 export const DISCLAIMER = "Random testing is evidence of equivalence, not formal proof.";
 
@@ -87,4 +90,74 @@ export interface EquivalenceReport {
   excludedNote: string;
   warnings: string[];
   disclaimer: typeof DISCLAIMER;
+}
+
+export const NO_COMPARABLE_WARNING = "No comparable functions: every function was excluded.";
+
+export const EXCLUDED_NOTE = "The listed functions were excluded from the equivalence comparison.";
+
+/** Fields shared by completed and stopped reports. */
+interface BaseInput {
+  package: { name: string; version: string };
+  generatedAt: string;
+  seed: number;
+  seedSource: "user" | "generated";
+  casesPerProperty: number;
+  functionsTotal: number;
+  warnings?: string[];
+}
+
+export interface ReportInput extends BaseInput {
+  functionsCompared: number;
+  properties: PropertyResult[];
+  excludedFunctions: FlakyExclusion[];
+}
+
+export interface StoppedInput extends BaseInput {
+  step: StepName;
+  reason: string;
+}
+
+export function buildReport(input: ReportInput): EquivalenceReport {
+  const warnings = [...(input.warnings ?? [])];
+  if (input.functionsCompared === 0 && !warnings.includes(NO_COMPARABLE_WARNING)) {
+    warnings.push(NO_COMPARABLE_WARNING);
+  }
+  const base: Omit<EquivalenceReport, "verdict"> = {
+    schemaVersion: 1 as const,
+    package: input.package,
+    generatedAt: input.generatedAt,
+    seed: input.seed,
+    seedSource: input.seedSource,
+    casesPerProperty: input.casesPerProperty,
+    stoppedAt: null,
+    functionsTotal: input.functionsTotal,
+    functionsCompared: input.functionsCompared,
+    properties: input.properties,
+    excludedFunctions: input.excludedFunctions,
+    excludedNote: input.excludedFunctions.length > 0 ? EXCLUDED_NOTE : "",
+    warnings,
+    disclaimer: DISCLAIMER,
+  };
+  return { ...base, verdict: computeVerdict(base) };
+}
+
+export function buildStoppedReport(input: StoppedInput): EquivalenceReport {
+  return {
+    schemaVersion: 1,
+    package: input.package,
+    generatedAt: input.generatedAt,
+    seed: input.seed,
+    seedSource: input.seedSource,
+    casesPerProperty: input.casesPerProperty,
+    verdict: "fail",
+    stoppedAt: { step: input.step, reason: input.reason },
+    functionsTotal: input.functionsTotal,
+    functionsCompared: 0,
+    properties: [],
+    excludedFunctions: [],
+    excludedNote: "",
+    warnings: [...(input.warnings ?? [])],
+    disclaimer: DISCLAIMER,
+  };
 }
