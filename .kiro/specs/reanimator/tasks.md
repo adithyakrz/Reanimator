@@ -203,7 +203,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 9: Faults are attributed to the correct entry point and recorded**
     - **Validates: Requirements 6.12, 8.4**
 
-- [ ] 9. Implement the report generator
+- [x] 9. Implement the report generator
   - [x] 9.1 Implement `computeVerdict`, `buildReport`, and `buildStoppedReport` in `src/report/verdict.ts` and `src/report/report.ts`
     - Verdict rules in order: `fail`, then `inconclusive` when `functionsCompared === 0`, then `pass`
     - Stopped reports have verdict `fail`, `functionsCompared` 0, the step and reason, and the Disclaimer
@@ -231,7 +231,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Cover `report.disclaimer`, `toJson`, and `toMarkdown`. The `reportView` assertion is added in task 19.2
     - **Validates: Requirements 8.7, 8.10**
 
-  - [ ] 9.7 Write unit tests for the report generator
+  - [x] 9.7 Write unit tests for the report generator
     - Markdown contains "Functions compared: 0 of 1" for an inconclusive report, the example report from the design parses with `fromJson`
     - _Requirements: 8.8, 8.11, 8.12_
 
