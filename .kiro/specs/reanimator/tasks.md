@@ -241,11 +241,11 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Sequence Analyze, Test, Patch, Prove, emit `running` then `succeeded`/`failed` per step, convert every stop path into `buildStoppedReport`, write `equivalence-report.json` and `.md` plus the job directory layout, emit the final `done` event (`inconclusive` when nothing was compared), and rethrow unexpected errors after a best-effort `error` event
     - _Requirements: 3.6, 3.7, 4.6, 5.6, 5.7, 8.8, 8.10, 13.5_
 
-  - [ ]* 10.2 Write property test for seed selection and recording
+  - [ ] 10.2 Write property test for seed selection and recording
     - **Property 4: Seed selection and recording**
     - **Validates: Requirements 6.14, 8.1**
 
-  - [ ]* 10.3 Write unit tests for stopped pipeline paths
+  - [ ] 10.3 Write unit tests for stopped pipeline paths
     - Package not found, no exports, compile error, already-dual, and missing-export stops each write JSON and Markdown reports with verdict `fail` and the Disclaimer
     - _Requirements: 3.6, 3.7, 4.6, 5.6, 5.7, 8.10_
 

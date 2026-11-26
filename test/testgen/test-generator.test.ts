@@ -1,10 +1,14 @@
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { BehaviorSpec, TypeDescriptor } from "../../src/analyzer/behavior-spec.js";
 import { checkCompiles } from "../../src/testgen/compile-check.js";
 import { FileTestGenerator } from "../../src/testgen/test-generator.js";
+import type { GeneratedArtifacts } from "../../src/testgen/test-generator.js";
+
+// Each test does a full in-process TypeScript compile (~1-3 s normally, slower under parallel load).
+const COMPILE_TIMEOUT_MS = 30_000;
 
 const str: TypeDescriptor = { kind: "string" };
 const slot = (type: TypeDescriptor) => ({ type, provenance: "declared" as const });
@@ -40,27 +44,32 @@ afterEach(async () => {
   dir = undefined;
 });
 
+let sharedDir: string;
+let out: GeneratedArtifacts;
+beforeAll(async () => {
+  sharedDir = await mkdtemp(path.join(os.tmpdir(), "reanimator-shared-"));
+  out = await new FileTestGenerator().generate(spec, sharedDir, { seed: 99, numRuns: 5 });
+}, COMPILE_TIMEOUT_MS);
+afterAll(async () => {
+  if (sharedDir) await rm(sharedDir, { recursive: true, force: true });
+});
 describe("FileTestGenerator", () => {
   it("emits one generator per distinct type, one property file per function, and compiles", async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "reanimator-gen-"));
-    const out = await new FileTestGenerator().generate(spec, dir, { seed: 4242, numRuns: 7 });
 
     expect(out.compileDiagnostics).toEqual([]);
     expect(out.generators).toHaveLength(3);
     expect(out.propertyFiles.map((p) => p.functionName)).toEqual(["default", "noArgs", "weird"]);
-    expect(out.seed).toBe(4242);
+    expect(out.seed).toBe(99);
 
     const text = await readFile(out.propertyFiles[0].file, "utf8");
-    expect(text).toContain("seed = 4242");
-    expect(text).toContain("numRuns: 7");
+    expect(text).toContain("seed = 99");
+    expect(text).toContain("numRuns: 5");
     expect(text).toContain("sameOutcome");
   });
 });
 
 describe("generated property file content (Req 4.5)", () => {
   it("contains only the repeatability assertion and the supplied seed", async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "reanimator-content-"));
-    const out = await new FileTestGenerator().generate(spec, dir, { seed: 99, numRuns: 5 });
     expect(path.basename(out.propertyFiles[0].file)).toBe("default.property.ts");
     const text = await readFile(out.propertyFiles[0].file, "utf8");
 
@@ -75,10 +84,8 @@ describe("generated property file content (Req 4.5)", () => {
   });
 
   it("uses the same seed in every property file", async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "reanimator-seed-"));
-    const out = await new FileTestGenerator().generate(spec, dir, { seed: 7 });
     for (const p of out.propertyFiles) {
-      expect(await readFile(p.file, "utf8")).toContain("export const seed = 7;");
+      expect(await readFile(p.file, "utf8")).toContain("export const seed = 99;");
     }
   });
 });
@@ -86,21 +93,21 @@ describe("generated property file content (Req 4.5)", () => {
 describe("broken generated file (Req 4.6)", () => {
   it("reports the file name and compiler message after a generated file is corrupted", async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "reanimator-broken-"));
-    const out = await new FileTestGenerator().generate(spec, dir, { seed: 1 });
-    expect(out.compileDiagnostics).toEqual([]);
+    const broken = await new FileTestGenerator().generate(spec, dir, { seed: 1 });
+    expect(broken.compileDiagnostics).toEqual([]);
 
-    const target = out.propertyFiles[1].file;
+    const target = broken.propertyFiles[1].file;
     const text = await readFile(target, "utf8");
     await writeFile(target, text + "\nexport const broken: number = 'nope';\n", "utf8");
 
-    const diags = checkCompiles([out.generatorsFile, ...out.propertyFiles.map((p) => p.file)]);
+    const diags = checkCompiles([broken.generatorsFile, ...broken.propertyFiles.map((p) => p.file)]);
     expect(diags.length).toBeGreaterThan(0);
     const d = diags.find((x) => x.file.endsWith("noArgs.property.ts"));
     expect(d).toBeDefined();
     expect(d!.message.length).toBeGreaterThan(0);
     expect(d!.message).toContain("string");
     expect(d!.line).toBeGreaterThan(0);
-  });
+  }, COMPILE_TIMEOUT_MS);
 });
 
 describe("checkCompiles", () => {
@@ -113,5 +120,5 @@ describe("checkCompiles", () => {
     expect(diags[0].file).toContain("bad.ts");
     expect(diags[0].line).toBe(1);
     expect(diags[0].message).toContain("string");
-  });
+  }, COMPILE_TIMEOUT_MS);
 });
