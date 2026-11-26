@@ -249,7 +249,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Package not found, no exports, compile error, already-dual, and missing-export stops each write JSON and Markdown reports with verdict `fail` and the Disclaimer
     - _Requirements: 3.6, 3.7, 4.6, 5.6, 5.7, 8.10_
 
-  - [ ] 10.4 Create the end-to-end fixture packages under `test/fixtures/`
+  - [x] 10.4 Create the end-to-end fixture packages under `test/fixtures/`
     - `cjs-pure` (add, pad, reverse), `cjs-flaky` (only `Math.random()`), `cjs-hang` (infinite loop for some inputs, a never-resolving promise), `cjs-exit` (`process.exit(7)` for some inputs), `cjs-noisy` (over 1 MiB to stdout), `dual` (already dual), `cjs-broken-patch` (computed runtime export names that the wrapper misses)
     - _Requirements: 5.6, 5.7, 6.9, 6.11, 7.3, 7.4, 7.6_
 

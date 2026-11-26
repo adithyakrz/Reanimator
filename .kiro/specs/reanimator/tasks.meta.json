@@ -753,6 +753,18 @@
         "chatSessionId": "sess_320e6678-b8e9-44e6-81e4-bf623a41fe16",
         "timestamp": 1795671020367
       }
+    ],
+    "10.4 Create the end-to-end fixture packages under `test/fixtures/`": [
+      {
+        "executionId": "0ecae754-c23c-45dc-808d-cfb33b377779",
+        "chatSessionId": "sess_14535a66-dc28-4713-800b-d4bc800b4670",
+        "timestamp": 1795671628777
+      },
+      {
+        "executionId": "0ecae754-c23c-45dc-808d-cfb33b377779",
+        "chatSessionId": "sess_14535a66-dc28-4713-800b-d4bc800b4670",
+        "timestamp": 1795674110177
+      }
     ]
   }
 }

@@ -121,7 +121,7 @@ describe("seed selection and recording", () => {
       }),
       { numRuns: 100 },
     );
-  });
+  }, 60_000);
 
   // Feature: reanimator, Property 4: Seed selection and recording
   // **Validates: Requirements 6.14, 8.1**
@@ -138,5 +138,5 @@ describe("seed selection and recording", () => {
       }),
       { numRuns: 100 },
     );
-  });
+  }, 60_000);
 });

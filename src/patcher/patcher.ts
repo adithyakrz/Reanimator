@@ -132,8 +132,9 @@ async function patchCopy(
   await writePatchedFiles(patchedDir, pkgJson, path.join(patchedDir, relEntry), originalExports.names);
 
   const esmTarget: ModuleTarget = { kind: "esm", entryPath: path.join(patchedDir, "esm", "index.mjs") };
-  const esmExports = await sandbox.listExports(esmTarget);
-  const missingNames = diffExportNames(originalExports.names, esmExports.names);
+  // A wrapper that cannot be loaded exports nothing, so every original name is reported missing.
+  const esmNames = await sandbox.listExports(esmTarget).then((l) => l.names, () => [] as string[]);
+  const missingNames = diffExportNames(originalExports.names, esmNames);
   if (missingNames.length > 0) return { status: "failed", reason: "missing-exports", missingNames };
 
   const summary = diffTrees(before, await hashTree(patchedRoot));

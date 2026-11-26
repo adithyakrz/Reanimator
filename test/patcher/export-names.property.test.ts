@@ -12,7 +12,7 @@ function parseExportedNames(src: string): string[] {
       names.push(m[1]);
       continue;
     }
-    m = /^export \{ _e\d+ as (".*") \};$/.exec(line);
+    m = /^export \{ _+e\d+ as (".*") \};$/.exec(line);
     if (m) {
       names.push(JSON.parse(m[1]) as string);
       continue;

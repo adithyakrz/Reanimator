@@ -22,10 +22,23 @@ function toModuleSpecifier(path: string): string {
   return p.startsWith(".") || p.startsWith("/") ? p : `./${p}`;
 }
 
+/** ESM string export names must be well-formed Unicode; a name with a lone surrogate cannot be exported. */
+function isExportableName(name: string): boolean {
+  return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(name);
+}
+
+/** An alias prefix such that no export name starts with it, so `<prefix><i>` never collides with an export. */
+function aliasPrefix(names: string[]): string {
+  let prefix = "_e";
+  while (names.some((n) => n.startsWith(prefix))) prefix = `_${prefix}`;
+  return prefix;
+}
+
 /**
  * Generates the source of `esm/index.mjs`. Each export name is re-exported from the CommonJS module.
  * `default` is never copied from `m.default`; the default export is always the module itself.
- * Names that are not safe identifiers use a string export name (`export { _x as "a-b" }`).
+ * Names that are not safe identifiers use a string export name (`export { _e0 as "a-b" }`).
+ * Names that ESM cannot express (lone surrogates) are left out, so the export diff reports them as missing.
  */
 export function generateEsmWrapper(exportNames: string[], cjsRelativePath: string): string {
   const lines = [
@@ -33,13 +46,14 @@ export function generateEsmWrapper(exportNames: string[], cjsRelativePath: strin
     "const require = createRequire(import.meta.url);",
     `const m = require(${JSON.stringify(toModuleSpecifier(cjsRelativePath))});`,
   ];
-  const unique = [...new Set(exportNames)].filter((n) => n !== "default");
+  const unique = [...new Set(exportNames)].filter((n) => n !== "default" && isExportableName(n));
+  const prefix = aliasPrefix(unique);
   unique.forEach((name, i) => {
     if (isSafeIdentifier(name)) {
       lines.push(`export const ${name} = m.${name};`);
     } else {
-      lines.push(`const _e${i} = m[${JSON.stringify(name)}];`);
-      lines.push(`export { _e${i} as ${JSON.stringify(name)} };`);
+      lines.push(`const ${prefix}${i} = m[${JSON.stringify(name)}];`);
+      lines.push(`export { ${prefix}${i} as ${JSON.stringify(name)} };`);
     }
   });
   lines.push("export default m;");

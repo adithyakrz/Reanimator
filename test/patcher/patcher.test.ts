@@ -36,6 +36,19 @@ describe("patcher pure functions", () => {
     expect(src).not.toContain("m.default");
   });
 
+  it("picks wrapper aliases that never collide with export names", () => {
+    const src = generateEsmWrapper(["a-b", "_e0"], "../index.js");
+    expect(src).toContain('const __e0 = m["a-b"];');
+    expect(src).toContain('export { __e0 as "a-b" };');
+    expect(src).toContain("export const _e0 = m._e0;");
+  });
+
+  it("leaves out names with lone surrogates", () => {
+    const src = generateEsmWrapper(["ok", "bad\uD800"], "../index.js");
+    expect(src).toContain("export const ok = m.ok;");
+    expect(src).not.toContain("bad");
+  });
+
   it("diffs export names", () => {
     expect(diffExportNames(["a", "b", "c"], ["b"])).toEqual(["a", "c"]);
   });
@@ -60,6 +73,13 @@ describe("createPatcher", () => {
     if (r.status === "patched") expect(r.summary.added).toContain("node_modules/fx/esm/index.mjs");
     expect(await hashTree(original.installRoot)).toEqual(before);
     expect(JSON.parse(await readFile(join(job, "patch-summary.json"), "utf8")).modified).toContain("node_modules/fx/package.json");
+  });
+
+  it("reports missing exports for the cjs-broken-patch fixture", async () => {
+    const src = await readFile(join(__dirname, "..", "fixtures", "cjs-broken-patch", "index.js"), "utf8");
+    const { job, original } = await fixture({ main: "index.js" }, { "index.js": src });
+    const r = await createPatcher().patch(original, job, sandbox);
+    expect(r).toEqual({ status: "failed", reason: "missing-exports", missingNames: ["broken\uD800"] });
   });
 
   it("returns no-patch for dual packages and unsupported-format for ESM-only", async () => {
