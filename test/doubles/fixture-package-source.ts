@@ -7,7 +7,6 @@ import {
   type PackageSource,
 } from "../../src/package/package-source.js";
 
-/** Test double: copies a local fixture directory into <dir>/node_modules/<name> instead of calling npm. */
 export class FixturePackageSource implements PackageSource {
   constructor(private readonly fixtureDir: string) {}
 

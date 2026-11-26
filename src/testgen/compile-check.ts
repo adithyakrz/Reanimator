@@ -1,4 +1,3 @@
-/** Compiles generated TypeScript files and reports every diagnostic (Requirement 4.6). */
 import path from "node:path";
 import ts from "typescript";
 

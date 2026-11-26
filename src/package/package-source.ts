@@ -14,14 +14,11 @@ export interface NpmPackageSpec {
 export interface AcquiredPackage {
   name: string;
   version: string;
-  /** Directory that contains node_modules/. */
   installRoot: string;
-  /** installRoot/node_modules/<name>. */
   packageDir: string;
 }
 
 export interface PackageSource {
-  /** Installs `name@version` (default: latest) into `dir` and returns the package directory. */
   acquire(spec: NpmPackageSpec, dir: string): Promise<AcquiredPackage>;
 }
 
@@ -42,7 +39,6 @@ export class NpmPackageNotFoundError extends Error {
 const NAME_PATTERN = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/;
 const VERSION_PATTERN = /^[\w.+^~<>=*|-]+$/;
 
-/** Splits `name[@version]` at the last "@" that is not the scope marker. */
 function splitNameAndVersion(input: string): { name: string; version: string | undefined } {
   const at = input.lastIndexOf("@");
   if (at <= 0) return { name: input, version: undefined };

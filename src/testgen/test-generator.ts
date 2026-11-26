@@ -20,7 +20,6 @@ export interface GeneratedArtifacts {
 
 export interface GenerateOptions {
   seed: number;
-  /** Runs per property; defaults to 100. */
   numRuns?: number;
 }
 
@@ -37,7 +36,6 @@ interface GeneratorEntry {
   type: TypeDescriptor;
 }
 
-/** One entry per distinct typeKey, in first-seen order. */
 export function collectGenerators(spec: BehaviorSpec): GeneratorEntry[] {
   const byKey = new Map<string, GeneratorEntry>();
   for (const fn of spec.functions) {
@@ -49,7 +47,6 @@ export function collectGenerators(spec: BehaviorSpec): GeneratorEntry[] {
   return [...byKey.values()];
 }
 
-/** Import specifier from `fromDir` to a module of this package, using a `.js` extension. */
 function moduleSpecifier(fromDir: string, moduleName: string): string {
   const rel = path.relative(fromDir, path.join(TESTGEN_DIR, `${moduleName}.js`)).split(path.sep).join("/");
   if (path.isAbsolute(rel)) return rel;
@@ -110,7 +107,6 @@ function safeName(name: string): string {
   return name.replace(/[^A-Za-z0-9_]/g, "_") || "_";
 }
 
-/** File and property names, unique per function even when sanitizing collides. */
 function uniqueNames(spec: BehaviorSpec): Array<{ base: string; propertyName: string }> {
   const used = new Set<string>();
   return spec.functions.map((fn) => {

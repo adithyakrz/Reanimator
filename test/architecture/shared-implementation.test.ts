@@ -28,16 +28,15 @@ const STEP_MODULES = ["analyzer", "testgen", "patcher", "prover", "sandbox", "pa
 const WIRING_ENTRIES = new Set(["cli/main.ts", "server/main.ts", "server/index.ts"]);
 const REPORT_SERIALIZERS = new Set(["toJson", "toMarkdown"]);
 
-/** True when the import only pulls report serializers (no building) from src/report. */
 const isReportSerializationOnly = (r: ImportRef): boolean =>
   r.resolved !== null && topDir(r.resolved) === "report" && r.names.length > 0 && r.names.every((n) => REPORT_SERIALIZERS.has(n));
 
 interface ImportRef {
-  file: string; // posix path relative to src
+  file: string;
   specifier: string;
-  names: string[]; // imported names (original names, before `as`)
+  names: string[];
   typeOnly: boolean;
-  resolved: string | null; // posix path relative to src, without extension; null for non-relative
+  resolved: string | null;
 }
 
 function listTsFiles(dir: string): string[] {

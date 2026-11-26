@@ -1,4 +1,3 @@
-/** Pipeline event and option types shared by the pipeline, CLI and server. */
 import type { EquivalenceReport, StepName, Verdict } from "../report/report.js";
 import type { SandboxLimits } from "../sandbox/sandbox.js";
 
@@ -12,11 +11,9 @@ export type JobEvent =
   | { type: "error"; message: string };
 
 export interface ResurrectOptions {
-  /** 'name' or 'name@version'. */
   packageSpec: string;
   outDir: string;
   seed?: number;
-  /** Cases per function; default 100. */
   runs?: number;
   limits?: Partial<SandboxLimits>;
   onEvent?: (e: JobEvent) => void;

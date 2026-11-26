@@ -15,7 +15,6 @@ export const DEFAULT_OUT_DIR = "reanimator-out";
 
 export interface CliDeps {
   runResurrection: (options: ResurrectOptions) => Promise<ResurrectResult>;
-  /** Output directory used when --out is absent. */
   defaultOutDir?: string;
 }
 
@@ -72,7 +71,6 @@ async function resurrect(
   return exitCodeForVerdict(report.verdict);
 }
 
-/** Runs the CLI and returns the exit code. Never throws. */
 export async function runCli(argv: string[], deps: CliDeps, io: CliIo): Promise<ExitCode> {
   try {
     const parsed = parseCliArgs(argv);
@@ -87,7 +85,6 @@ export async function runCli(argv: string[], deps: CliDeps, io: CliIo): Promise<
         line(io.stdout, helpText(cmd.topic));
         return EXIT_OK;
       case "scan":
-        // Stub until task 15.1.
         line(io.stderr, "The scan command is not implemented yet.");
         return EXIT_INTERNAL;
       case "resurrect":

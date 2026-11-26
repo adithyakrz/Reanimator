@@ -36,7 +36,6 @@ describe("cjs-hang end to end", () => {
     expect(report.functionsCompared).toBeGreaterThanOrEqual(1);
     expect(report.stoppedAt).toBeNull();
 
-    // The run continued past the hangs: every function still ran all of its cases.
     expect(report.properties.length).toBeGreaterThanOrEqual(1);
     for (const p of report.properties) {
       expect(p.casesRun).toBe(20);

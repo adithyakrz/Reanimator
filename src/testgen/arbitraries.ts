@@ -23,7 +23,6 @@ function finiteNumberArbitrary(): fc.Arbitrary<number> {
   );
 }
 
-/** Short strings with mixed case, spaces, punctuation and digits, alongside arbitrary strings. */
 function stringArbitrary(): fc.Arbitrary<string> {
   return fc.oneof(
     fc.string(),
@@ -70,7 +69,6 @@ export function arbitraryFor(type: TypeDescriptor): fc.Arbitrary<unknown> {
   }
 }
 
-/** Canonical string for a type; property order does not affect the key. */
 export function typeKey(type: TypeDescriptor): string {
   switch (type.kind) {
     case "array":
@@ -90,7 +88,6 @@ export function typeKey(type: TypeDescriptor): string {
   }
 }
 
-/** Returns `runs` argument lists; each list has one value per parameter. */
 export function sampleInputs(spec: ExportedFunctionSpec, seed: number, runs: number): unknown[][] {
   if (runs <= 0) return [];
   if (spec.parameters.length === 0) return Array.from({ length: runs }, () => []);

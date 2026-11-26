@@ -1,4 +1,3 @@
-/** Verdict derivation. The verdict is always computed, never set independently. */
 import type { EntryPointResult, EquivalenceReport, Verdict } from "./report.js";
 
 function entryPointFailed(e: EntryPointResult): boolean {

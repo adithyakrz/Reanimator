@@ -3,7 +3,6 @@ import fc from "fast-check";
 import { generateEsmWrapper, diffExportNames } from "../../src/patcher/esm-wrapper.js";
 import { patchPackageJson } from "../../src/patcher/patcher.js";
 
-/** Parses exported names from wrapper text (never executes it). */
 function parseExportedNames(src: string): string[] {
   const names: string[] = [];
   for (const line of src.split("\n")) {

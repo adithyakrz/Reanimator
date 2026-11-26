@@ -9,7 +9,6 @@ import {
 } from "../src/package/package-source.js";
 import { buildInstallArgs, type NpmResult, type Sandbox } from "../src/sandbox/sandbox.js";
 
-/** Fake Sandbox: records runNpm calls and returns a canned result. No package code runs. */
 function fakeSandbox(result: NpmResult, onRun?: (args: string[], cwd: string) => Promise<void>) {
   const calls: { args: string[]; cwd: string }[] = [];
   const sandbox: Sandbox = {

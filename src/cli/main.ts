@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * Executable entry point. Wires the real pipeline dependencies (real Sandbox, PackageSource, Analyzer,
- * TestGenerator, Patcher, Prover) and the process streams into runCli.
- */
 import { defaultDeps, runResurrection } from "../pipeline/pipeline.js";
 import { runCli } from "./cli.js";
 import { EXIT_INTERNAL } from "./exit-codes.js";

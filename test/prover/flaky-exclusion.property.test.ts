@@ -19,7 +19,6 @@ const fn = (name: string): ExportedFunctionSpec => ({
 
 const ret = (n: number | null): CallOutcome => ({ kind: "return", value: n as unknown as Wire });
 
-/** Per function: undefined = stable; otherwise the case indexes (as fractions of runs) where run B differs. */
 const planArb = fc.array(fc.option(fc.array(fc.nat(), { minLength: 1, maxLength: 3 }), { nil: undefined }), {
   minLength: 1,
   maxLength: 4,
@@ -58,7 +57,6 @@ describe("Prover flaky function exclusion", () => {
     await fc.assert(
       fc.asyncProperty(planArb, fc.integer(), fc.integer({ min: 1, max: 10 }), async (plan, seed, runs) => {
         const functions = plan.map((_, i) => fn(`f${i}`));
-        // Run B of a flaky function differs at these case indexes; the first one is reported.
         const diffs = plan.map((p) => (p === undefined ? undefined : [...new Set(p.map((n) => n % runs))]));
         const originalCalls = new Map<string, number>();
         const scripts: Record<string, (call: RecordedCall) => CallOutcome[]> = {};
@@ -88,14 +86,12 @@ describe("Prover flaky function exclusion", () => {
           const d = diffs[functions.findIndex((f) => f.name === e.functionName)]!;
           expect(e.reason).toContain(`case index ${Math.min(...d)}`);
         }
-        // Excluded functions are never run against the patched versions and have no property result.
         for (const f of flaky) {
           const calls = sandbox.calls.filter((c) => c.fnName === f.name);
           expect(calls).toHaveLength(2);
           expect(calls.every((c) => c.entryPath.startsWith(original.installRoot))).toBe(true);
           expect(result.properties.some((p) => p.functionName === f.name)).toBe(false);
         }
-        // functionsCompared = functionsTotal - exclusions, and stable functions are all compared.
         expect(result.properties).toHaveLength(functions.length - result.excludedFunctions.length);
         expect(result.properties.map((p) => p.functionName)).toEqual(
           functions.filter((_, i) => diffs[i] === undefined).map((f) => f.name),

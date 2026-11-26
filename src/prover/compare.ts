@@ -1,6 +1,3 @@
-/**
- * Outcome comparison and seed selection for the Prover. Both functions are pure.
- */
 import { isDeepStrictEqual } from "node:util";
 import type { CallOutcome } from "../sandbox/sandbox.js";
 import { decode } from "../wire/codec.js";
@@ -41,7 +38,6 @@ export function compareOutcomes(original: CallOutcome, patched: CallOutcome): Co
   return { equal: false, mismatchKind: "kind" };
 }
 
-/** Uses the user's seed when supplied, otherwise draws an unsigned 32-bit integer from `random`. */
 export function selectSeed(
   userSeed: number | undefined,
   random: () => number,

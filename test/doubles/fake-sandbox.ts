@@ -16,17 +16,12 @@ export interface RecordedCall {
   inputs: Wire[][];
 }
 
-/** Produces the outcomes for one call. */
 export type OutcomeScript = (call: RecordedCall) => CallOutcome[];
-/** A fixed outcome list, or a function computing one from the recorded call. */
 export type ScriptEntry = CallOutcome[] | OutcomeScript;
 
 export interface FakeSandboxOptions {
-  /** Scripts keyed by `${targetKind}:${fnName}`; the key `${fnName}` alone matches either kind. */
   scripts?: Record<string, ScriptEntry>;
-  /** Scripts consumed in call order when no keyed script matches. */
   queue?: ScriptEntry[];
-  /** Used when nothing else matches. Default: every call returns `null`. */
   fallback?: ScriptEntry;
   exports?: ExportListing | ((target: ModuleTarget) => ExportListing);
   npm?: NpmResult | ((args: string[], cwd: string) => NpmResult);
@@ -34,7 +29,6 @@ export interface FakeSandboxOptions {
 
 const EMPTY_LISTING: ExportListing = { names: [], functionNames: [], hasDefault: false, defaultIsFunction: false };
 
-/** Test double for Sandbox: records every runCalls call and returns scripted outcomes. */
 export class FakeSandbox implements Sandbox {
   readonly calls: RecordedCall[] = [];
   readonly npmCalls: { args: string[]; cwd: string }[] = [];
@@ -45,7 +39,6 @@ export class FakeSandbox implements Sandbox {
     this.queue = [...(options.queue ?? [])];
   }
 
-  /** Appends a script to the call-order queue. */
   enqueue(entry: ScriptEntry): this {
     this.queue.push(entry);
     return this;

@@ -25,7 +25,6 @@ export const DEFAULT_RUNS = 100;
 
 export interface ProveOptions {
   seed: number;
-  /** Cases per function; defaults to DEFAULT_RUNS when omitted. */
   runs?: number;
   limits?: Partial<SandboxLimits>;
 }
@@ -63,7 +62,6 @@ export function classifyCase(original: CallOutcome, patched: CallOutcome): Class
   return compareOutcomes(original, patched).equal ? { kind: "match" } : { kind: "mismatch" };
 }
 
-/** Index of the first case where two runs of the original differ, or -1. */
 export function firstDifferingCase(a: CallOutcome[], b: CallOutcome[]): number {
   const n = Math.max(a.length, b.length);
   for (let i = 0; i < n; i++) {
@@ -84,7 +82,6 @@ interface EntryInput {
   patched: CallOutcome[];
 }
 
-/** Builds the per-entry-point result, counting every case exactly once. */
 export function scoreEntryPoint(e: EntryInput): EntryPointResult {
   const mismatchDetails: MismatchRecord[] = [];
   const timeoutDetails: TimeoutRecord[] = [];

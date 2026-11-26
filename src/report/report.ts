@@ -44,7 +44,6 @@ export interface MismatchRecord {
   functionName: string;
   caseIndex: number;
   entryPoint: EntryPointName;
-  /** Identical for the original and the patched version. */
   input: Wire[];
   originalResult: CallOutcomeJson;
   patchedResult: CallOutcomeJson;
@@ -65,20 +64,15 @@ export interface EntryPointResult {
   /** Total count, may exceed timeoutDetails.length. */
   timeouts: number;
   result: "pass" | "fail";
-  /** At most MAX_DETAIL_RECORDS entries. */
   mismatchDetails: MismatchRecord[];
-  /** At most MAX_DETAIL_RECORDS entries. */
   timeoutDetails: TimeoutRecord[];
 }
 
 export interface PropertyResult {
   name: string;
   functionName: string;
-  /** Cases per entry point. */
   casesRun: number;
-  /** Sum over cjs and esm. */
   mismatches: number;
-  /** Sum over cjs and esm. */
   timeouts: number;
   result: "pass" | "fail";
   entryPoints: { cjs: EntryPointResult; esm: EntryPointResult };
@@ -92,7 +86,6 @@ export interface FlakyExclusion {
 export interface EquivalenceReport {
   schemaVersion: 1;
   package: { name: string; version: string };
-  /** ISO-8601 timestamp. */
   generatedAt: string;
   seed: number;
   seedSource: "user" | "generated";
@@ -115,7 +108,6 @@ export const NO_COMPARABLE_WARNING = "No comparable functions: every function wa
 
 export const EXCLUDED_NOTE = "The listed functions were excluded from the equivalence comparison.";
 
-/** Fields shared by completed and stopped reports. */
 interface BaseInput {
   package: { name: string; version: string };
   generatedAt: string;

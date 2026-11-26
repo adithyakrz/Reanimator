@@ -60,12 +60,10 @@ describe("FileTestGenerator artifacts", () => {
           const testsDir = path.join(dir, "tests");
           const files = (await readdir(testsDir)).sort();
 
-          // 4.4: everything is a .ts file inside the job output directory.
           const all = [out.generatorsFile, ...out.propertyFiles.map((p) => p.file)];
           for (const f of all) {
             if (path.dirname(f) !== testsDir || !f.endsWith(".ts")) throw new Error(`bad location ${f}`);
           }
-          // 4.1: exactly one property file per function (plus generators.ts, nothing else).
           if (out.propertyFiles.length !== spec.functions.length) throw new Error("property file count");
           const expected = ["generators.ts", ...out.propertyFiles.map((p) => path.basename(p.file))].sort();
           if (new Set(expected).size !== expected.length) throw new Error("duplicate file names");
@@ -74,7 +72,6 @@ describe("FileTestGenerator artifacts", () => {
             throw new Error("non-property file");
           }
 
-          // 4.2: one export per distinct typeKey.
           const keys = new Set(spec.functions.flatMap((f) => f.parameters.map((p) => typeKey(p.slot.type))));
           const generators = await readFile(out.generatorsFile, "utf8");
           const exportCount = generators.split("\n").filter((l) => l.startsWith("export const ")).length;
@@ -84,7 +81,6 @@ describe("FileTestGenerator artifacts", () => {
             if (!generators.includes(`export const ${g.exportName}:`)) throw new Error("missing export");
           }
 
-          // 4.7: every property file carries the supplied seed.
           for (const p of out.propertyFiles) {
             const text = await readFile(p.file, "utf8");
             if (!text.includes(`export const seed = ${seed};`) || !text.includes("{ seed, numRuns")) {

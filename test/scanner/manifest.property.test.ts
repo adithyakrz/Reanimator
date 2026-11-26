@@ -34,7 +34,6 @@ function sortedKeys(pairs: readonly Pair[]): string[] {
   return pairs.map(pairKey).sort();
 }
 
-/** Groups pairs by name: first version top-level, the rest chained as nested dependencies. */
 function buildV1Tree(pairs: readonly Pair[]): Record<string, unknown> {
   const byName = new Map<string, string[]>();
   for (const [n, v] of pairs) byName.set(n, [...(byName.get(n) ?? []), v]);

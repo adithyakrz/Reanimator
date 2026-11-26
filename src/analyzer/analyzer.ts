@@ -44,11 +44,8 @@ export interface AnalyzeSourceInput {
   files: SourceFile[];
   declarations: SourceFile[];
   runtimeExports: ExportListing;
-  /** Defaults to 'commonjs'. */
   moduleFormat?: ModuleFormat;
 }
-
-// ---- type mapping ----
 
 const UNKNOWN: TypeDescriptor = { kind: "unknown" };
 const UNKNOWN_SLOT: TypedSlot = { type: UNKNOWN, provenance: "unknown" };
@@ -114,7 +111,6 @@ function objectType(node: ts.TypeLiteralNode): TypeDescriptor {
   return { kind: "object", properties };
 }
 
-/** Maps a declared type node through the fixed table; anything else becomes unknown. */
 export function mapTypeNode(node: ts.TypeNode): TypeDescriptor {
   switch (node.kind) {
     case ts.SyntaxKind.StringKeyword:
@@ -144,8 +140,6 @@ function declaredSlot(node: ts.TypeNode | undefined): TypedSlot | undefined {
   const type = mapTypeNode(node);
   return { type, provenance: type.kind === "unknown" ? "unknown" : "declared" };
 }
-
-// ---- inference from defaults and JSDoc ----
 
 function sameType(a: TypeDescriptor, b: TypeDescriptor): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -196,8 +190,6 @@ function jsDocParamType(p: ts.ParameterDeclaration): TypeDescriptor | undefined 
   return tag?.typeExpression ? mapTypeNode(tag.typeExpression.type) : undefined;
 }
 
-// ---- function-like handling ----
-
 type FunctionLike = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | ts.FunctionTypeNode;
 
 function isFunctionLike(n: ts.Node | undefined): n is ts.ArrowFunction | ts.FunctionExpression {
@@ -231,8 +223,6 @@ function toSpec(name: string, fn: FunctionLike, moduleFormat: ModuleFormat): Exp
     returnType: returnSlot(fn),
   };
 }
-
-// ---- collecting functions from a file ----
 
 interface FunctionTable {
   functions: Map<string, FunctionLike>;
@@ -285,7 +275,6 @@ function collectObjectLiteral(table: FunctionTable, obj: ts.ObjectLiteralExpress
   }
 }
 
-/** Matches `module.exports`, returning true, or `exports.x` / `module.exports.x`, returning the key. */
 function exportsTarget(left: ts.Expression): "module" | string | undefined {
   if (!ts.isPropertyAccessExpression(left)) return undefined;
   const text = left.expression.getText();
@@ -344,9 +333,6 @@ function lookup(table: FunctionTable, name: string): FunctionLike | undefined {
   return undefined;
 }
 
-// ---- public pure entry point ----
-
-/** Names of runtime exports that are functions. 'default' is included when the default export is callable. */
 export function runtimeFunctionNames(listing: ExportListing): string[] {
   const names = new Set(listing.functionNames);
   if (listing.defaultIsFunction) names.add("default");
@@ -363,8 +349,6 @@ export function analyzeSource(input: AnalyzeSourceInput): ExportedFunctionSpec[]
     return { name, moduleFormat: format, parameters: [], returnType: UNKNOWN_SLOT };
   });
 }
-
-// ---- file discovery (I/O) ----
 
 interface PackageJsonFields {
   name?: string;
@@ -407,7 +391,6 @@ export async function resolveFile(base: string): Promise<string | undefined> {
   return undefined;
 }
 
-/** Relative module specifiers from require() calls and import/export-from declarations. */
 export function relativeSpecifiers(file: SourceFile): string[] {
   const found: string[] = [];
   const visit = (n: ts.Node): void => {

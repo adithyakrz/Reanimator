@@ -1,4 +1,3 @@
-/** CLI argument parsing. Pure: returns a parsed command or a usage error, never exits. */
 import { parseArgs } from "node:util";
 import { parsePackageSpec, UnsupportedSourceError } from "../pipeline/pipeline.js";
 
@@ -10,9 +9,7 @@ export type ParsedCommand =
   | { command: "resurrect"; packageSpec: string; seed?: number; runs?: number; out?: string; json: boolean };
 
 export interface UsageError {
-  /** Message describing what was wrong. */
   message: string;
-  /** Usage text to print after the message. */
   usage: string;
 }
 
@@ -62,14 +59,12 @@ function fail(message: string, command?: string): ParseResult {
   return { ok: false, error: { message, usage: usageFor(command) } };
 }
 
-/** Parses a positive integer given as a decimal string, or returns undefined. */
 export function parsePositiveInt(text: string): number | undefined {
   if (!/^\d+$/.test(text)) return undefined;
   const n = Number(text);
   return Number.isSafeInteger(n) && n > 0 ? n : undefined;
 }
 
-/** Parses an integer (optionally negative) given as a decimal string, or returns undefined. */
 export function parseInteger(text: string): number | undefined {
   if (!/^-?\d+$/.test(text)) return undefined;
   const n = Number(text);
@@ -78,7 +73,6 @@ export function parseInteger(text: string): number | undefined {
 
 const NON_NPM_PREFIX = /^(?:git(?:\+[a-z]+)?|github|gitlab|bitbucket|file|https?|ssh):/i;
 
-/** Validates an npm `name[@version]` argument; non-npm sources become a usage message. */
 export function validatePackageArg(input: string): string | undefined {
   if (NON_NPM_PREFIX.test(input)) return `Unsupported package source "${input}": only npm is supported in this version.`;
   try {
@@ -156,7 +150,6 @@ export function parseCliArgs(argv: string[]): ParseResult {
   };
 }
 
-/** Returns undefined when absent, the number when valid, or an error message string. */
 function optionalNumber(
   raw: string | undefined,
   flag: string,
@@ -167,7 +160,6 @@ function optionalNumber(
   return parse(raw) ?? `${flag} must be ${expected}, got "${raw}".`;
 }
 
-/** Usage text for a help topic. */
 export function helpText(topic: "main" | "scan" | "resurrect"): string {
   return usageFor(topic);
 }

@@ -76,7 +76,6 @@ describe("generated property file content (Req 4.5)", () => {
     expect(text).toContain("export const seed = 99;");
     expect(text.match(/fc\.assert\(/g)).toHaveLength(1);
     expect(text.match(/fc\.asyncProperty\(/g)).toHaveLength(1);
-    // Same input is called twice and compared with sameOutcome; no other expectation exists.
     expect(text.match(/await call\(input\)/g)).toHaveLength(2);
     expect(text).toContain("return sameOutcome(first, second);");
     expect(text).not.toMatch(/expect\(|assert\.|toEqual|toBe\(|describe\(|\bit\(/);

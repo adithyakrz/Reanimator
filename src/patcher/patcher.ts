@@ -1,4 +1,3 @@
-/** Patcher: pure package.json patch functions plus `createPatcher`, which builds the patched Working_Copy. */
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { detectModuleFormat, resolveFile } from "../analyzer/analyzer.js";
@@ -33,7 +32,6 @@ function hasCondition(value: unknown, condition: string): boolean {
   return Object.entries(value).some(([k, v]) => k === condition || (!k.startsWith(".") && hasCondition(v, condition)));
 }
 
-/** True when the root `exports` entry offers both `import` and `require` conditions. */
 export function isDualPackage(pkgJson: PackageJson): boolean {
   const exp = pkgJson.exports;
   if (!isRecord(exp)) return Array.isArray(exp) && hasCondition(exp, "import") && hasCondition(exp, "require");
@@ -41,7 +39,6 @@ export function isDualPackage(pkgJson: PackageJson): boolean {
   return hasCondition(root, "import") && hasCondition(root, "require");
 }
 
-/** Returns a copy of `pkgJson` with the dual `exports` map and `module` added. Dependency fields are untouched. */
 export function patchPackageJson(pkgJson: PackageJson, mainFile: string): PackageJson {
   const main = mainFile.replace(/\\/g, "/").replace(/^\.\//, "");
   return {
@@ -84,7 +81,6 @@ async function readPackageJson(packageDir: string): Promise<PackageJson> {
   return JSON.parse(await readFile(path.join(packageDir, "package.json"), "utf8")) as PackageJson;
 }
 
-/** Decides whether a package can be patched; returns an early result when it cannot. */
 export function classifyForPatch(pkgJson: PackageJson): PatchResult | undefined {
   if (isDualPackage(pkgJson)) return { status: "no-patch", reason: "already-dual" };
   if (detectModuleFormat(pkgJson) === "esm") {

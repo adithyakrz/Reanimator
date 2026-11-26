@@ -6,7 +6,6 @@ export interface ManifestDependency {
   name: string;
   /** Version range for package.json, resolved version for package-lock.json. */
   versionSpec: string;
-  /** True when versionSpec is an exact resolved version (lockfile entries). */
   resolved: boolean;
   field: ManifestField;
 }
@@ -108,7 +107,6 @@ function dedupe(deps: ManifestDependency[]): ManifestDependency[] {
   return out;
 }
 
-/** Pure: parses manifest content. `filename` may be a path; only its base name is checked. */
 export function parseManifest(filename: string, content: string): ManifestDependency[] {
   if (!isSupportedManifestName(filename)) throw new ManifestError('unsupported-name', filename);
   let parsed: unknown;
@@ -122,7 +120,6 @@ export function parseManifest(filename: string, content: string): ManifestDepend
   return dedupe(deps);
 }
 
-/** Reads a manifest file as text, throwing ManifestError('missing', path) when it does not exist. */
 export async function readManifestFile(path: string): Promise<string> {
   if (!isSupportedManifestName(path)) throw new ManifestError('unsupported-name', path);
   try {

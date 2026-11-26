@@ -1,5 +1,3 @@
-/** Pure ESM wrapper generation and export-name diffing for the Patcher. */
-
 const RESERVED = new Set([
   "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete",
   "do", "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "import",
@@ -8,7 +6,6 @@ const RESERVED = new Set([
   "package", "private", "protected", "public", "arguments", "eval", "async", "of",
 ]);
 
-/** Names the wrapper itself declares at module scope. */
 const WRAPPER_LOCALS = new Set(["m", "require", "createRequire"]);
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
@@ -34,12 +31,6 @@ function aliasPrefix(names: string[]): string {
   return prefix;
 }
 
-/**
- * Generates the source of `esm/index.mjs`. Each export name is re-exported from the CommonJS module.
- * `default` is never copied from `m.default`; the default export is always the module itself.
- * Names that are not safe identifiers use a string export name (`export { _e0 as "a-b" }`).
- * Names that ESM cannot express (lone surrogates) are left out, so the export diff reports them as missing.
- */
 export function generateEsmWrapper(exportNames: string[], cjsRelativePath: string): string {
   const lines = [
     "import { createRequire } from 'node:module';",
@@ -60,7 +51,6 @@ export function generateEsmWrapper(exportNames: string[], cjsRelativePath: strin
   return lines.join("\n") + "\n";
 }
 
-/** Names present in `original` and absent from `esm`, in original order, without duplicates. */
 export function diffExportNames(original: string[], esm: string[]): string[] {
   const have = new Set(esm);
   return [...new Set(original)].filter((n) => !have.has(n));

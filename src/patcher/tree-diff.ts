@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-/** Relative forward-slash path -> sha256 hex of file contents. */
 export type FileHashMap = Record<string, string>;
 
 export interface PatchSummary {
@@ -23,7 +22,6 @@ async function walk(root: string, rel: string, out: FileHashMap): Promise<void> 
   }
 }
 
-/** Hashes every regular file under `dir` (including node_modules). */
 export async function hashTree(dir: string): Promise<FileHashMap> {
   const out: FileHashMap = {};
   await walk(dir, "", out);
@@ -33,7 +31,6 @@ export async function hashTree(dir: string): Promise<FileHashMap> {
 const has = (m: FileHashMap, k: string): boolean => Object.prototype.hasOwnProperty.call(m, k);
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Pure comparison of two hash maps. Arrays are sorted. */
 export function diffTrees(before: FileHashMap, after: FileHashMap): PatchSummary {
   const added = Object.keys(after).filter((k) => !has(before, k));
   const removed = Object.keys(before).filter((k) => !has(after, k));

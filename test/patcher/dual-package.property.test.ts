@@ -4,7 +4,6 @@ import { isDualPackage, patchPackageJson, type PackageJson } from "../../src/pat
 
 const word = fc.stringMatching(/^[a-z]{1,8}$/);
 
-/** CommonJS-only package.json: no exports map (or a require-only one), never dual. */
 const cjsPkgArb: fc.Arbitrary<PackageJson> = fc.record(
   {
     name: word,

@@ -66,6 +66,6 @@ describe("Sandbox runaway calls (real child processes)", () => {
       }),
       { numRuns: 100 },
     );
-    expect(process.pid).toBeGreaterThan(0); // host is still running
+    expect(process.pid).toBeGreaterThan(0);
   });
 });

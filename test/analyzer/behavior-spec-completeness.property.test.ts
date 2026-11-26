@@ -9,7 +9,6 @@ const DEFAULT_TEXT: Record<Prim, string> = { string: "'a'", number: "1", boolean
 
 interface FnCase {
   source: "dts" | "js";
-  /** Parameter type/default; undefined means no type information. */
   params: Array<Prim | undefined>;
   returns: Prim | undefined;
 }

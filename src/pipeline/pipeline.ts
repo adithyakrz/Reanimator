@@ -61,7 +61,6 @@ export function defaultDeps(): PipelineDeps {
 export const REPORT_JSON = "equivalence-report.json";
 export const REPORT_MD = "equivalence-report.md";
 
-/** Thrown internally to end the job with a stopped report. */
 class StopJob extends Error {
   constructor(
     public readonly step: StepName,
@@ -87,7 +86,6 @@ function stepEvent(run: Run, step: StepName, status: StepStatus, reason?: string
   run.emit(e);
 }
 
-/** Runs one step: emits running, then succeeded, or failed when the step stops the job. */
 async function runStep<T>(run: Run, step: StepName, body: () => Promise<T>): Promise<T> {
   stepEvent(run, step, "running");
   try {
@@ -100,7 +98,6 @@ async function runStep<T>(run: Run, step: StepName, body: () => Promise<T>): Pro
   }
 }
 
-/** Moves the staging directory to its final job directory, replacing any previous job. */
 async function placeJobDir(staging: string, finalDir: string): Promise<void> {
   await rm(finalDir, { recursive: true, force: true });
   await rename(staging, finalDir);
@@ -226,7 +223,6 @@ async function proveStep(
   });
 }
 
-/** Runs the four steps. Stops become a stopped report; unexpected errors are rethrown after an `error` event. */
 async function execute(run: Run): Promise<ResurrectResult> {
   const { options, deps } = run;
   const spec = parsePackageSpec(options.packageSpec);

@@ -40,7 +40,6 @@ describe("cjs-noisy end to end", () => {
       deps,
     );
 
-    // Output was capped and flagged.
     expect(runs.length).toBeGreaterThan(0);
     expect(runs.some((r) => r.outputTruncated)).toBe(true);
     for (const r of runs) {
@@ -48,7 +47,6 @@ describe("cjs-noisy end to end", () => {
       expect(Buffer.byteLength(r.stderr, "utf8")).toBeLessThanOrEqual(ONE_MIB);
     }
 
-    // The job completed and wrote a report.
     expect(report.stoppedAt).toBeNull();
     expect(report.functionsCompared).toBeGreaterThanOrEqual(1);
     const json = fromJson(await readFile(path.join(jobDir, REPORT_JSON), "utf8"));

@@ -23,14 +23,12 @@ const fnSpec = (name: string): ExportedFunctionSpec => ({
   returnType: { type: { kind: "unknown" }, provenance: "unknown" },
 });
 
-/** A set of case indices in [0, runs) at which a fault is injected; may be empty. */
 const faultSetArb = (runs: number) => fc.uniqueArray(fc.integer({ min: 0, max: runs - 1 }), { maxLength: runs });
 
 const scenarioArb = fc.integer({ min: 1, max: 40 }).chain((runs) =>
   fc.record({
     runs: fc.constant(runs),
     seed: fc.integer(),
-    // Which entry points get faults: only cjs, only esm, or both (each with a non-empty set).
     target: fc.constantFrom<"cjs" | "esm" | "both">("cjs", "esm", "both"),
     cjsFaults: faultSetArb(runs).filter((s) => s.length > 0),
     esmFaults: faultSetArb(runs).filter((s) => s.length > 0),
@@ -94,7 +92,6 @@ describe("Prover fault attribution", () => {
         const prop = result.properties[0];
         const { cjs, esm } = prop.entryPoints;
 
-        // Inputs the sandbox received for the patched entry points
         const patchedCall = (kind: "cjs" | "esm") =>
           sandbox.calls.find((c) => c.targetKind === kind && c.entryPath.startsWith(patched.packageDir))!;
         const inputsOf = { cjs: patchedCall("cjs").inputs, esm: patchedCall("esm").inputs };
@@ -103,13 +100,11 @@ describe("Prover fault attribution", () => {
           ["cjs", cjs, cjsSet],
           ["esm", esm, esmSet],
         ] as const) {
-          // Counts are exact, and the other entry point's faults never leak in.
           expect(ep.casesRun).toBe(runs);
           expect(ep.mismatches).toBe(faults.size);
           expect(ep.timeouts).toBe(0);
           expect(ep.result).toBe(faults.size === 0 ? "pass" : "fail");
 
-          // Records are capped, in case order, and each carries the full detail.
           const expectedIdx = [...faults].sort((a, b) => a - b).slice(0, MAX_DETAIL_RECORDS);
           expect(ep.mismatchDetails.map((d) => d.caseIndex)).toEqual(expectedIdx);
           for (const d of ep.mismatchDetails) {
@@ -121,7 +116,6 @@ describe("Prover fault attribution", () => {
           }
         }
 
-        // The aggregate keeps both entry points' faults, and a fault in either fails the property.
         expect(prop.mismatches).toBe(cjsSet.size + esmSet.size);
         expect(prop.result).toBe(cjsSet.size + esmSet.size === 0 ? "pass" : "fail");
       }),

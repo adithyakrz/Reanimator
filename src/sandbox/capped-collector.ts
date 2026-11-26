@@ -1,18 +1,12 @@
-/**
- * Collects output up to a byte cap and discards the rest.
- * Strings count by UTF-8 bytes.
- */
-
 function toBuffer(chunk: Buffer | string): Buffer {
   return typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
 }
 
-/** Length of an incomplete UTF-8 sequence at the end of buf (0 if none). */
 function incompleteTailLength(buf: Buffer): number {
   const limit = Math.min(3, buf.length);
   for (let back = 1; back <= limit; back++) {
     const b = buf[buf.length - back];
-    if ((b & 0xc0) === 0x80) continue; // continuation byte, keep looking for lead
+    if ((b & 0xc0) === 0x80) continue;
     const need = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1;
     return need > back ? back : 0;
   }

@@ -1,7 +1,3 @@
-/**
- * BehaviorSpec: the Analyzer's description of a package's exported functions.
- * Serialization and parsing are pure; only writeBehaviorSpec touches the file system.
- */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -25,7 +21,6 @@ export interface TypedSlot {
 }
 
 export interface ExportedFunctionSpec {
-  /** 'default' for a module that is itself a function. */
   name: string;
   moduleFormat: ModuleFormat;
   parameters: Array<{ name: string; slot: TypedSlot }>;
@@ -37,7 +32,6 @@ export interface BehaviorSpec {
   schemaVersion: 1;
   package: { name: string; version: string };
   moduleFormat: ModuleFormat;
-  /** Never empty; an empty list stops the job. */
   functions: ExportedFunctionSpec[];
 }
 
@@ -70,8 +64,6 @@ export async function writeBehaviorSpec(spec: BehaviorSpec, outDir: string): Pro
   await writeFile(file, serializeBehaviorSpec(spec), "utf8");
   return file;
 }
-
-// ---- validation ----
 
 type Obj = Record<string, unknown>;
 

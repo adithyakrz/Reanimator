@@ -37,7 +37,6 @@ const fnSpec = (name: string): ExportedFunctionSpec => ({
   returnType: { type: { kind: "unknown" }, provenance: "unknown" },
 });
 
-/** Scenario: requested runs (undefined => default) and per-function, per-entry-point case kinds. */
 const scenarioArb = fc
   .tuple(fc.option(fc.integer({ min: 1, max: 30 }), { nil: undefined }), fc.integer({ min: 1, max: 3 }))
   .chain(([runs, fnCount]) => {
@@ -127,10 +126,8 @@ describe("Prover case accounting", () => {
             expect(ep.casesRun).toBe(expectedRuns);
             expect(ep.mismatches).toBe(exp.mismatches);
             expect(ep.timeouts).toBe(exp.timeouts);
-            // every case counted exactly once, later cases still evaluated after timeouts
             expect(exp.matches + ep.mismatches + ep.timeouts).toBe(ep.casesRun);
             expect(ep.result).toBe(exp.mismatches === 0 && exp.timeouts === 0 ? "pass" : "fail");
-            // detail records point at the exact scripted cases (up to the cap)
             for (const d of ep.timeoutDetails) expect(plan[d.caseIndex].startsWith("timeout")).toBe(true);
             for (const d of ep.mismatchDetails) expect(plan[d.caseIndex]).toBe("mismatch");
           }

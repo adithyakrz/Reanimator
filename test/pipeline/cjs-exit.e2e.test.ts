@@ -26,14 +26,11 @@ describe("cjs-exit end to end", () => {
       deps,
     );
 
-    // The host survived the child exits: the pipeline ran to completion and wrote a report.
     expect(report.stoppedAt).toBeNull();
     expect(report.functionsCompared).toBeGreaterThanOrEqual(1);
     const check = report.properties.find((p) => p.name.startsWith("check:"));
     expect(check).toBeDefined();
-    // Every case ran, including those after a crashing call.
     expect(check!.casesRun).toBe(20);
-    // Original and patched crash identically, so crashes are not mismatches or timeouts.
     expect(check!.mismatches).toBe(0);
     expect(check!.timeouts).toBe(0);
     expect(report.verdict).toBe("pass");

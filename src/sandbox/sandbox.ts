@@ -105,7 +105,6 @@ function newCollectors(limits: SandboxLimits): Collectors {
   return { out: new CappedCollector(limits.outputCapBytes), err: new CappedCollector(limits.outputCapBytes) };
 }
 
-/** Resolves when the child has exited and its output streams are drained (or a short grace has passed). */
 function watchClose(child: ChildProcess): Promise<Exit> {
   return new Promise((resolve) => {
     let exit: Exit | undefined;
@@ -151,7 +150,6 @@ interface BatchState {
   active?: ChildProcess;
 }
 
-/** Runs one child from `startIndex` until it finishes, crashes, or is killed by a watchdog. */
 function runSegment(
   state: BatchState,
   base: Omit<RunnerRequest, "startIndex">,

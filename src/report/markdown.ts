@@ -1,4 +1,3 @@
-/** Markdown rendering of an EquivalenceReport. The output always ends with the Disclaimer. */
 import { DISCLAIMER } from "./report.js";
 import type { EntryPointName, EntryPointResult, EquivalenceReport, PropertyResult } from "./report.js";
 
