@@ -83,6 +83,14 @@
     "9.5 Write property test for the report JSON round-trip": {
       "status": "passed",
       "lastRunTimestamp": 1795667067206
+    },
+    "14.2 Write property test for manifest extraction": {
+      "status": "passed",
+      "lastRunTimestamp": 1795692491378
+    },
+    "14.3 Write property test for manifest rejection": {
+      "status": "passed",
+      "lastRunTimestamp": 1795692900097
     }
   },
   "executionHistory": {
@@ -958,6 +966,54 @@
         "executionId": "e2eee241-b4a8-47c5-97fb-b1ddc3dcdc86",
         "chatSessionId": "sess_1d18ded6-9f4a-4045-acb9-860e08d73509",
         "timestamp": 1795688925731
+      }
+    ],
+    "13.2 Bias generators toward useful inputs, then rerun 13.1": [
+      {
+        "executionId": "4c862797-133c-4f07-817b-3692141de81a",
+        "chatSessionId": "sess_1d18ded6-9f4a-4045-acb9-860e08d73509",
+        "timestamp": 1795689732898
+      },
+      {
+        "executionId": "4c862797-133c-4f07-817b-3692141de81a",
+        "chatSessionId": "sess_1d18ded6-9f4a-4045-acb9-860e08d73509",
+        "timestamp": 1795691348645
+      }
+    ],
+    "14.1 Implement manifest parsing in `src/scanner/manifest.ts`": [
+      {
+        "executionId": "c94e71ee-617d-43c7-a684-1177c388a605",
+        "chatSessionId": "sess_d621ec17-472b-47c8-8e2e-9aaaf66b4a91",
+        "timestamp": 1795692068448
+      },
+      {
+        "executionId": "c94e71ee-617d-43c7-a684-1177c388a605",
+        "chatSessionId": "sess_d621ec17-472b-47c8-8e2e-9aaaf66b4a91",
+        "timestamp": 1795692270706
+      }
+    ],
+    "14.2 Write property test for manifest extraction": [
+      {
+        "executionId": "5e0a03eb-6d2d-489f-83b8-535f010d569d",
+        "chatSessionId": "sess_277bc49b-7698-418b-b729-4f1bd2423f6c",
+        "timestamp": 1795692282057
+      },
+      {
+        "executionId": "5e0a03eb-6d2d-489f-83b8-535f010d569d",
+        "chatSessionId": "sess_277bc49b-7698-418b-b729-4f1bd2423f6c",
+        "timestamp": 1795692504035
+      }
+    ],
+    "14.3 Write property test for manifest rejection": [
+      {
+        "executionId": "194b777a-e346-40f3-a3bc-aee46194a812",
+        "chatSessionId": "sess_be9e1b2e-739c-4717-baf6-730634bfbdc3",
+        "timestamp": 1795692520112
+      },
+      {
+        "executionId": "194b777a-e346-40f3-a3bc-aee46194a812",
+        "chatSessionId": "sess_be9e1b2e-739c-4717-baf6-730634bfbdc3",
+        "timestamp": 1795692912716
       }
     ]
   }

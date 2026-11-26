@@ -334,15 +334,15 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
 ### Phase 2: Simple
 
 - [ ] 14. Implement the Scanner
-  - [ ] 14.1 Implement manifest parsing in `src/scanner/manifest.ts`
+  - [x] 14.1 Implement manifest parsing in `src/scanner/manifest.ts`
     - `parseManifest` for `package.json` (three dependency fields) and `package-lock.json` (lockfileVersion 1, 2, 3), de-duplicate by `name@version`, `ManifestError` (`missing`, `invalid-json`, `unsupported-name`), accept only the base names `package.json` and `package-lock.json`
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.8_
 
-  - [ ]* 14.2 Write property test for manifest extraction
+  - [x] 14.2 Write property test for manifest extraction
     - **Property 22: Manifest extraction and de-duplication**
     - **Validates: Requirements 1.1, 1.2, 1.3, 1.6, 2.8**
 
-  - [ ]* 14.3 Write property test for manifest rejection
+  - [x] 14.3 Write property test for manifest rejection
     - **Property 23: Invalid manifests are rejected with the path**
     - **Validates: Requirements 1.4, 1.5, 1.7**
 
@@ -350,7 +350,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Constants `DEFAULT_STALENESS_DAYS` (730) and `REGISTRY_TIMEOUT_MS` (10 000), `deprecated` and `stale` reasons (stale only when strictly more than the threshold), `lastPublish` from per-version `time` entries
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.7, 2.9_
 
-  - [ ]* 14.5 Write property test for classification
+  - [ ] 14.5 Write property test for classification
     - **Property 24: Staleness and deprecation classification**
     - **Validates: Requirements 2.1, 2.2, 2.3, 2.4, 2.7, 2.9**
 
@@ -358,12 +358,12 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Full packument fetch with `AbortController` and a 10 s timeout, concurrency limit 8, per-name cache, `semver.maxSatisfying` for ranges, `unknown` with `unknownReason` on timeout, HTTP error, network error, parse failure, or unresolvable version, and `flaggedCount`
     - _Requirements: 1.1, 2.5, 2.6, 2.8, 2.9_
 
-  - [ ]* 14.7 Write property test for registry failures
+  - [ ] 14.7 Write property test for registry failures
     - **Property 25: Registry failures yield unknown and scanning continues**
     - Use `FakeRegistryClient`
     - **Validates: Requirements 2.5, 2.6**
 
-  - [ ]* 14.8 Write unit tests for the Scanner
+  - [ ] 14.8 Write unit tests for the Scanner
     - Defaults (730 days, 10 s timeout), user threshold overrides the default, a manifest with no recognized fields reports zero dependencies
     - _Requirements: 1.6, 2.3, 2.4_
 
