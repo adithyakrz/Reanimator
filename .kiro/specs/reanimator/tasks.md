@@ -281,25 +281,25 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Stopped report at step `patch` listing the missing export name
     - _Requirements: 5.7, 8.10_
 
-- [ ] 11. Implement the CLI resurrect command
-  - [ ] 11.1 Implement argument parsing in `src/cli/args.ts` and `src/cli/exit-codes.ts`
+- [x] 11. Implement the CLI resurrect command
+  - [x] 11.1 Implement argument parsing in `src/cli/args.ts` and `src/cli/exit-codes.ts`
     - `node:util` `parseArgs` in strict mode, validate positive integers for `--runs` and `--threshold`, integer for `--seed`, non-npm package sources map to a usage error, usage text for each command and `--help`
     - `exitCodeForScan` and `exitCodeForVerdict` (`pass` 0, `fail` and `inconclusive` 1)
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.13, 9.15, 9.16, 13.3_
 
-  - [ ] 11.2 Implement `runCli` in `src/cli/cli.ts` with the `resurrect` handler
+  - [x] 11.2 Implement `runCli` in `src/cli/cli.ts` with the `resurrect` handler
     - Pass `--seed`, `--runs`, and `--out` to `runResurrection`, print the Sandbox warning and progress lines to stderr, print a human summary or exactly one JSON document with `--json`, return exit codes 0, 1, 2, and 3, and leave the `scan` handler as a stub until task 15.1
     - _Requirements: 9.2, 9.4, 9.5, 9.6, 9.7, 9.8, 9.11, 9.12, 9.13, 9.14, 9.15, 9.16, 13.4, 13.5_
 
-  - [ ] 11.3 Add the executable entry point and the README warning
+  - [x] 11.3 Add the executable entry point and the README warning
     - Add `bin` to `package.json` with a `src/cli/main.ts` that wires real dependencies, and add the "Sandbox is not a security boundary" warning to `README.md`
     - _Requirements: 7.8_
 
-  - [ ] 11.4 Write unit and end-to-end tests for the CLI resurrect path
+  - [x] 11.4 Write unit and end-to-end tests for the CLI resurrect path
     - `--help` exits 0, the CLI prints the Sandbox warning, README contains the warning, `resurrect` on `cjs-pure` writes the reports and exits 0, `resurrect` on `cjs-flaky` exits 1, unknown option exits 2
     - _Requirements: 7.8, 8.8, 9.8, 9.11, 9.13, 9.15, 9.16_
 
-  - [ ] 11.5 Write an architecture test for shared implementation
+  - [x] 11.5 Write an architecture test for shared implementation
     - `cli` and `server` import `runResurrection` and `scan` from the same modules and import no step module directly
     - _Requirements: 13.4, 13.5_
 

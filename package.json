@@ -7,6 +7,9 @@
   "engines": {
     "node": ">=20"
   },
+  "bin": {
+    "reanimator": "dist/cli/main.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('fs').copyFileSync('src/sandbox/runner.cjs','dist/sandbox/runner.cjs')\"",
     "test": "vitest --run",

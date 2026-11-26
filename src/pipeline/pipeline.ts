@@ -30,6 +30,8 @@ import { FileTestGenerator, type TestGenerator } from "../testgen/test-generator
 import type { JobEvent, ResurrectOptions, ResurrectResult, StepStatus } from "./events.js";
 
 export type { JobEvent, ResurrectOptions, ResurrectResult, StepName, StepStatus };
+// Re-exported so front ends validate package specs without importing the package step module.
+export { parsePackageSpec, UnsupportedSourceError } from "../package/package-source.js";
 
 export interface PipelineDeps {
   sandbox: Sandbox;

@@ -856,6 +856,73 @@
         "chatSessionId": "sess_e664cbf9-c34c-44af-b6ed-d8ecffd84f90",
         "timestamp": 1795678547224
       }
+    ],
+    "11.1 Implement argument parsing in `src/cli/args.ts` and `src/cli/exit-codes.ts`": [
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795678691681
+      },
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795678892350
+      }
+    ],
+    "11.2 Implement `runCli` in `src/cli/cli.ts` with the `resurrect` handler": [
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795678892672
+      },
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795679075511
+      }
+    ],
+    "11.3 Add the executable entry point and the README warning": [
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795679075715
+      },
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795679212247
+      }
+    ],
+    "11.4 Write unit and end-to-end tests for the CLI resurrect path": [
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795679217620
+      },
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795679727908
+      }
+    ],
+    "11.5 Write an architecture test for shared implementation": [
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795679218272
+      },
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795679728106
+      }
+    ],
+    "11. Implement the CLI resurrect command": [
+      {
+        "executionId": "07cdc3d3-676e-49ca-9690-56b8d4ccbe11",
+        "chatSessionId": "sess_eed25e9f-0595-4342-a095-48b5b34eba03",
+        "timestamp": 1795679728202
+      }
     ]
   }
 }
