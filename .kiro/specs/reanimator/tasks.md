@@ -426,23 +426,23 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Hash routing (`#/graveyard`, `#/progress/:jobId`, `#/report/:jobId`), Graveyard with tombstones, "Resurrect" buttons, and the "No dead packages were found." message, Progress_View driven by `EventSource` and `progressReducer` with failure reasons, Report_View with the verdict badge (green, red, amber), coverage line under the badge, properties table, excluded functions, seed, Disclaimer, and JSON and Markdown download links, plus the "The Reanimator server is unreachable." banner with a health poll
     - _Requirements: 10.2, 10.6, 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8_
 
-  - [ ]* 19.5 Write Dashboard DOM example tests
+  - [x] 19.5 Write Dashboard DOM example tests
     - Page title contains "Reanimator", navigation links exist, empty Graveyard message, download links, unreachable-server banner when `fetch` fails, coverage line under the badge, all animations wrapped in the reduced-motion media query
     - _Requirements: 10.1, 10.2, 10.4, 10.6, 11.3, 12.6, 12.8_
 
-  - [ ]* 19.6 Write the CSS contrast test
+  - [x] 19.6 Write the CSS contrast test
     - Compute ratios for every text and background pair in the stylesheet, including the amber `inconclusive` badge on the panel color, and assert at least 4.5:1
     - _Requirements: 10.3_
 
-  - [ ]* 19.7 Write property test for the progress reducer
+  - [x] 19.7 Write property test for the progress reducer
     - **Property 32: Progress reducer keeps four consistent steps**
     - **Validates: Requirements 11.5, 11.7**
 
-  - [ ]* 19.8 Write property test for Graveyard and report view models
+  - [x] 19.8 Write property test for Graveyard and report view models
     - **Property 33: Graveyard and report view models show all required data**
     - **Validates: Requirements 11.1, 11.2, 12.1, 12.2, 12.3, 12.4, 12.7, 12.8**
 
-- [ ] 20. Final checkpoint - Ensure all tests pass
+- [x] 20. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

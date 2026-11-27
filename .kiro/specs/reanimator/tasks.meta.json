@@ -115,6 +115,14 @@
     "19.2 Extend the Property 13 test to `reportView`": {
       "status": "passed",
       "lastRunTimestamp": 1795788712321
+    },
+    "19.7 Write property test for the progress reducer": {
+      "status": "passed",
+      "lastRunTimestamp": 1795794675193
+    },
+    "19.8 Write property test for Graveyard and report view models": {
+      "status": "passed",
+      "lastRunTimestamp": 1795794797941
     }
   },
   "executionHistory": {
@@ -1282,6 +1290,66 @@
         "executionId": "204b6543-c0bd-43dc-99e8-7535ae4fd9e9",
         "chatSessionId": "sess_068a9a1f-302d-48bf-a529-a893a786561f",
         "timestamp": 1795790356508
+      }
+    ],
+    "20. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "c9b06351-3772-4dde-9fa2-bd60e394e145",
+        "chatSessionId": "sess_9a9b32f5-df9e-439c-80a6-4e92a3c5443c",
+        "timestamp": 1795792274917
+      },
+      {
+        "executionId": "fb05bb10-70a8-4f90-bb65-539eddf09b26",
+        "chatSessionId": "sess_9a9b32f5-df9e-439c-80a6-4e92a3c5443c",
+        "timestamp": 1795794032995
+      }
+    ],
+    "19.5 Write Dashboard DOM example tests": [
+      {
+        "executionId": "0e403974-cf29-4e63-ba55-43b265b585d5",
+        "chatSessionId": "sess_7af70f8c-f9dc-47e0-8a8c-488d21e1ec75",
+        "timestamp": 1795794241232
+      },
+      {
+        "executionId": "0e403974-cf29-4e63-ba55-43b265b585d5",
+        "chatSessionId": "sess_7af70f8c-f9dc-47e0-8a8c-488d21e1ec75",
+        "timestamp": 1795794338200
+      }
+    ],
+    "19.6 Write the CSS contrast test": [
+      {
+        "executionId": "e5ead78b-23f9-4612-a787-2f53906a520c",
+        "chatSessionId": "sess_5f307176-40bb-4787-9fbc-b21784bde087",
+        "timestamp": 1795794366845
+      },
+      {
+        "executionId": "e5ead78b-23f9-4612-a787-2f53906a520c",
+        "chatSessionId": "sess_5f307176-40bb-4787-9fbc-b21784bde087",
+        "timestamp": 1795794500231
+      }
+    ],
+    "19.7 Write property test for the progress reducer": [
+      {
+        "executionId": "14a6ba93-304c-4847-8713-defb1715082d",
+        "chatSessionId": "sess_9922461e-90ad-4df2-896a-13eed6a18f73",
+        "timestamp": 1795794512494
+      },
+      {
+        "executionId": "14a6ba93-304c-4847-8713-defb1715082d",
+        "chatSessionId": "sess_9922461e-90ad-4df2-896a-13eed6a18f73",
+        "timestamp": 1795794684421
+      }
+    ],
+    "19.8 Write property test for Graveyard and report view models": [
+      {
+        "executionId": "1c3f8349-1591-497c-b9e6-34e97b29846a",
+        "chatSessionId": "sess_6a5a8631-d257-4482-9645-bea554f9b3ca",
+        "timestamp": 1795794696415
+      },
+      {
+        "executionId": "1c3f8349-1591-497c-b9e6-34e97b29846a",
+        "chatSessionId": "sess_6a5a8631-d257-4482-9645-bea554f9b3ca",
+        "timestamp": 1795794811033
       }
     ]
   }

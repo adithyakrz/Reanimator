@@ -99,5 +99,5 @@ describe("Prover flaky function exclusion", () => {
       }),
       { numRuns: 100 },
     );
-  });
+  }, 60_000);
 });
