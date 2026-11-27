@@ -418,7 +418,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Assert `reportView(report).disclaimer` equals the Disclaimer for every verdict
     - **Validates: Requirements 12.5**
 
-  - [ ] 19.3 Create `src/web/index.html` and `src/web/styles.css`
+  - [x] 19.3 Create `src/web/index.html` and `src/web/styles.css`
     - Dark Halloween theme with the CSS custom properties from the design, page title containing "Reanimator", fixed navigation to Graveyard, Progress_View, and Report_View, animations only inside `@media (prefers-reduced-motion: no-preference)`
     - _Requirements: 10.1, 10.2, 10.3, 10.4_
 

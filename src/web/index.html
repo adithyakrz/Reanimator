@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reanimator</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <div class="fog" aria-hidden="true"></div>
+    <header class="site-header">
+      <h1 class="brand">Reanimator</h1>
+      <nav aria-label="Main">
+        <a href="#/graveyard">Graveyard</a>
+        <a href="#/progress">Progress</a>
+        <a href="#/report">Report</a>
+      </nav>
+    </header>
+    <div id="server-banner" class="banner" role="alert" hidden>The Reanimator server is unreachable.</div>
+    <main id="main">
+      <section id="view-graveyard" class="view" aria-label="Graveyard"></section>
+      <section id="view-progress" class="view" aria-label="Progress" hidden></section>
+      <section id="view-report" class="view" aria-label="Report" hidden></section>
+    </main>
+  </body>
+</html>
