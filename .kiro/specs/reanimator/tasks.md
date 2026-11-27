@@ -413,7 +413,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `tombstonesFrom`, `progressReducer`, `reportView` (verdict text and class for `pass`, `fail`, `inconclusive`, coverage line, rows, excluded items, disclaimer, downloads)
     - _Requirements: 11.1, 11.2, 11.5, 11.7, 12.1, 12.2, 12.3, 12.4, 12.5, 12.7, 12.8_
 
-  - [ ] 19.2 Extend the Property 13 test to `reportView`
+  - [x] 19.2 Extend the Property 13 test to `reportView`
     - **Property 13: Disclaimer is always present**
     - Assert `reportView(report).disclaimer` equals the Disclaimer for every verdict
     - **Validates: Requirements 12.5**

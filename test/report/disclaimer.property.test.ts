@@ -12,9 +12,10 @@ import {
   type StepName,
   type Verdict,
 } from "../../src/report/report.js";
+import { reportView } from "../../src/web/view-models.js";
 
 // Feature: reanimator, Property 13: Disclaimer is always present
-// **Validates: Requirements 8.7, 8.10**
+// **Validates: Requirements 8.7, 8.10, 12.5**
 
 const text = fc.string({ maxLength: 12 });
 const base = {
@@ -100,6 +101,7 @@ function check(r: EquivalenceReport, verdict: Verdict): void {
   expect(r.disclaimer).toBe(DISCLAIMER);
   expect((JSON.parse(toJson(r)) as { disclaimer: string }).disclaimer).toBe(DISCLAIMER);
   expect(toMarkdown(r)).toContain(DISCLAIMER);
+  expect(reportView(r).disclaimer).toBe(DISCLAIMER);
 }
 
 describe("Property 13: Disclaimer is always present", () => {
