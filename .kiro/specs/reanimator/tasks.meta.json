@@ -1224,6 +1224,18 @@
         "chatSessionId": "sess_211adf20-fd6e-414b-9d2d-a3b7d72e4407",
         "timestamp": 1795787450073
       }
+    ],
+    "19.1 Implement the view-model functions in `src/web/view-models.ts`": [
+      {
+        "executionId": "e813a6c3-39e1-4bc3-9a5c-d2266347b477",
+        "chatSessionId": "sess_bc8fab75-1bcb-43b9-80b6-9b2c20ddd47e",
+        "timestamp": 1795788137410
+      },
+      {
+        "executionId": "e813a6c3-39e1-4bc3-9a5c-d2266347b477",
+        "chatSessionId": "sess_bc8fab75-1bcb-43b9-80b6-9b2c20ddd47e",
+        "timestamp": 1795788302895
+      }
     ]
   }
 }

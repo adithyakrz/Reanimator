@@ -409,7 +409,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
   - _Requirements: 10.5, 9.13, 9.15_
 
 - [ ] 19. Implement the Dashboard
-  - [ ] 19.1 Implement the view-model functions in `src/web/view-models.ts`
+  - [x] 19.1 Implement the view-model functions in `src/web/view-models.ts`
     - `tombstonesFrom`, `progressReducer`, `reportView` (verdict text and class for `pass`, `fail`, `inconclusive`, coverage line, rows, excluded items, disclaimer, downloads)
     - _Requirements: 11.1, 11.2, 11.5, 11.7, 12.1, 12.2, 12.3, 12.4, 12.5, 12.7, 12.8_
 
