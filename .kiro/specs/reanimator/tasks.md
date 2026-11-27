@@ -367,25 +367,25 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Defaults (730 days, 10 s timeout), user threshold overrides the default, a manifest with no recognized fields reports zero dependencies
     - _Requirements: 1.6, 2.3, 2.4_
 
-- [ ] 15. Wire the CLI scan command
+- [x] 15. Wire the CLI scan command
   - [x] 15.1 Implement the `scan` handler in `src/cli/cli.ts`
     - Pass `--threshold` to `Scanner.scan`, output a human summary or one JSON document with `--json`, exit 0 with no Flagged_Package and 1 otherwise, map `ManifestError` kinds to exit codes 3 (missing, invalid JSON) and 2 (unsupported name)
     - _Requirements: 9.1, 9.3, 9.7, 9.9, 9.10, 9.13, 9.14_
 
-  - [ ] 15.2 Write property test for CLI exit codes
+  - [x] 15.2 Write property test for CLI exit codes
     - **Property 28: CLI exit codes**
     - Cover both `scan` and `resurrect` using `FakeCliDeps`
     - **Validates: Requirements 9.9, 9.10, 9.11, 9.12, 9.13, 9.14, 9.16**
 
-  - [ ] 15.3 Write property test for CLI option pass-through
+  - [x] 15.3 Write property test for CLI option pass-through
     - **Property 29: CLI options reach the components**
     - **Validates: Requirements 9.3, 9.4, 9.5, 9.6**
 
-  - [ ] 15.4 Write property test for CLI output channels
+  - [x] 15.4 Write property test for CLI output channels
     - **Property 30: CLI output channels**
     - **Validates: Requirements 9.7, 9.8**
 
-  - [ ] 15.5 Write unit tests for the CLI scan path
+  - [x] 15.5 Write unit tests for the CLI scan path
     - Scan of a fixture manifest with no flagged packages exits 0, with one deprecated package exits 1, a missing manifest exits 3 and names the path
     - _Requirements: 1.4, 9.9, 9.10_
 

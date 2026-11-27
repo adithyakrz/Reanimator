@@ -99,6 +99,18 @@
     "14.7 Write property test for registry failures": {
       "status": "passed",
       "lastRunTimestamp": 1795779645409
+    },
+    "15.2 Write property test for CLI exit codes": {
+      "status": "passed",
+      "lastRunTimestamp": 1795781900388
+    },
+    "15.3 Write property test for CLI option pass-through": {
+      "status": "passed",
+      "lastRunTimestamp": 1795782516924
+    },
+    "15.4 Write property test for CLI output channels": {
+      "status": "passed",
+      "lastRunTimestamp": 1795782691671
     }
   },
   "executionHistory": {
@@ -1101,6 +1113,61 @@
         "executionId": "781104cb-bbb7-459c-bbe2-1ec7f10ccdd7",
         "chatSessionId": "sess_d2c479c6-b60a-4342-b670-273c0a901b5c",
         "timestamp": 1795781168122
+      }
+    ],
+    "15.2 Write property test for CLI exit codes": [
+      {
+        "executionId": "420fb20a-a2d5-469e-a782-86d89ee19b23",
+        "chatSessionId": "sess_654abf06-2057-477f-bf07-367f6d81d27d",
+        "timestamp": 1795781754213
+      },
+      {
+        "executionId": "420fb20a-a2d5-469e-a782-86d89ee19b23",
+        "chatSessionId": "sess_654abf06-2057-477f-bf07-367f6d81d27d",
+        "timestamp": 1795781913096
+      }
+    ],
+    "15.3 Write property test for CLI option pass-through": [
+      {
+        "executionId": "ca7684ed-eb5a-4694-a4db-fc96d00b1d4f",
+        "chatSessionId": "sess_a0d46592-96c9-4ce4-b63a-098d9034a27b",
+        "timestamp": 1795782267309
+      },
+      {
+        "executionId": "ca7684ed-eb5a-4694-a4db-fc96d00b1d4f",
+        "chatSessionId": "sess_a0d46592-96c9-4ce4-b63a-098d9034a27b",
+        "timestamp": 1795782525818
+      }
+    ],
+    "15.4 Write property test for CLI output channels": [
+      {
+        "executionId": "40680291-7894-48ba-a4fd-0cac2730266c",
+        "chatSessionId": "sess_94555026-c3fb-4520-a3ad-4a7687d56c4d",
+        "timestamp": 1795782539350
+      },
+      {
+        "executionId": "40680291-7894-48ba-a4fd-0cac2730266c",
+        "chatSessionId": "sess_94555026-c3fb-4520-a3ad-4a7687d56c4d",
+        "timestamp": 1795782702877
+      }
+    ],
+    "15.5 Write unit tests for the CLI scan path": [
+      {
+        "executionId": "e5902b1f-fece-45f4-9794-b4f7e302bf50",
+        "chatSessionId": "sess_9f546572-6259-410f-9c19-db4985e57f1d",
+        "timestamp": 1795782716611
+      },
+      {
+        "executionId": "e5902b1f-fece-45f4-9794-b4f7e302bf50",
+        "chatSessionId": "sess_9f546572-6259-410f-9c19-db4985e57f1d",
+        "timestamp": 1795782913326
+      }
+    ],
+    "15. Wire the CLI scan command": [
+      {
+        "executionId": "e5902b1f-fece-45f4-9794-b4f7e302bf50",
+        "chatSessionId": "sess_9f546572-6259-410f-9c19-db4985e57f1d",
+        "timestamp": 1795782913573
       }
     ]
   }
