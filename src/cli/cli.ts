@@ -5,6 +5,7 @@
 import { helpText, parseCliArgs, type ParsedCommand } from "./args.js";
 import { EXIT_INTERNAL, EXIT_OK, EXIT_USAGE, exitCodeForScan, exitCodeForVerdict, type ExitCode } from "./exit-codes.js";
 import type { JobEvent, ResurrectOptions, ResurrectResult } from "../pipeline/events.js";
+import { startServer as realStartServer, type DashboardServer, type ServerOptions } from "../server/server.js";
 import { ManifestError } from "../scanner/manifest.js";
 import type { ScanResult, Scanner } from "../scanner/scanner.js";
 import { toJson } from "../report/report.js";
@@ -14,11 +15,14 @@ export const SANDBOX_WARNING =
   "The Sandbox is not a security boundary. Run Reanimator on untrusted packages only inside a disposable environment such as a container or a virtual machine.";
 
 export const DEFAULT_OUT_DIR = "reanimator-out";
+const DEFAULT_WEB_ROOT = "web";
 
 export interface CliDeps {
   runResurrection: (options: ResurrectOptions) => Promise<ResurrectResult>;
   defaultOutDir?: string;
   scanner: Scanner;
+  startServer?: (options: ServerOptions) => Promise<DashboardServer>;
+  webRoot?: string;
 }
 
 export interface CliIo {
@@ -111,6 +115,20 @@ async function resurrect(
   return exitCodeForVerdict(report.verdict);
 }
 
+async function serve(cmd: Extract<ParsedCommand, { command: "serve" }>, deps: CliDeps, io: CliIo): Promise<ExitCode> {
+  line(io.stderr, SANDBOX_WARNING);
+  const start = deps.startServer ?? realStartServer;
+  const server = await start({
+    port: cmd.port,
+    scanner: deps.scanner,
+    resurrect: deps.runResurrection,
+    webRoot: deps.webRoot ?? DEFAULT_WEB_ROOT,
+    outDir: deps.defaultOutDir ?? DEFAULT_OUT_DIR,
+  });
+  line(io.stdout, `Dashboard listening on http://127.0.0.1:${server.port}`);
+  return EXIT_OK;
+}
+
 export async function runCli(argv: string[], deps: CliDeps, io: CliIo): Promise<ExitCode> {
   try {
     const parsed = parseCliArgs(argv);
@@ -128,6 +146,8 @@ export async function runCli(argv: string[], deps: CliDeps, io: CliIo): Promise<
         return await scan(cmd, deps, io);
       case "resurrect":
         return await resurrect(cmd, deps, io);
+      case "serve":
+        return await serve(cmd, deps, io);
     }
   } catch (e) {
     line(io.stderr, `Internal error: ${e instanceof Error ? e.message : String(e)}`);

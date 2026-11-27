@@ -404,7 +404,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - `POST /api/jobs` starts one pipeline job, an SSE event arrives less than 1 second after the pipeline emits it, a second concurrent job gets 409, reconnect with `Last-Event-ID` receives missed events
     - _Requirements: 10.5, 11.4, 11.6, 11.8_
 
-- [ ] 18. Wire the CLI serve command
+- [x] 18. Wire the CLI serve command
   - Add the `serve` command with `--port` to `src/cli/args.ts` and `src/cli/cli.ts`, start `startServer` with the real scanner and `runResurrection`, and update the usage text
   - _Requirements: 10.5, 9.13, 9.15_
 
