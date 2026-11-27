@@ -333,7 +333,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
 
 ### Phase 2: Simple
 
-- [ ] 14. Implement the Scanner
+- [x] 14. Implement the Scanner
   - [x] 14.1 Implement manifest parsing in `src/scanner/manifest.ts`
     - `parseManifest` for `package.json` (three dependency fields) and `package-lock.json` (lockfileVersion 1, 2, 3), de-duplicate by `name@version`, `ManifestError` (`missing`, `invalid-json`, `unsupported-name`), accept only the base names `package.json` and `package-lock.json`
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.8_
@@ -358,12 +358,12 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Full packument fetch with `AbortController` and a 10 s timeout, concurrency limit 8, per-name cache, `semver.maxSatisfying` for ranges, `unknown` with `unknownReason` on timeout, HTTP error, network error, parse failure, or unresolvable version, and `flaggedCount`
     - _Requirements: 1.1, 2.5, 2.6, 2.8, 2.9_
 
-  - [ ] 14.7 Write property test for registry failures
+  - [x] 14.7 Write property test for registry failures
     - **Property 25: Registry failures yield unknown and scanning continues**
     - Use `FakeRegistryClient`
     - **Validates: Requirements 2.5, 2.6**
 
-  - [ ] 14.8 Write unit tests for the Scanner
+  - [x] 14.8 Write unit tests for the Scanner
     - Defaults (730 days, 10 s timeout), user threshold overrides the default, a manifest with no recognized fields reports zero dependencies
     - _Requirements: 1.6, 2.3, 2.4_
 
