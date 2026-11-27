@@ -1,10 +1,12 @@
 /**
- * CLI driver. Output streams and the pipeline entry point are injected so the CLI is testable
- * without a process, a network or a Sandbox. It calls only the pipeline, never a step module.
+ * CLI driver. Output streams, the pipeline entry point and the Scanner are injected so the CLI is
+ * testable without a process, a network or a Sandbox. It calls only those, never a step module.
  */
 import { helpText, parseCliArgs, type ParsedCommand } from "./args.js";
-import { EXIT_INTERNAL, EXIT_OK, EXIT_USAGE, exitCodeForVerdict, type ExitCode } from "./exit-codes.js";
+import { EXIT_INTERNAL, EXIT_OK, EXIT_USAGE, exitCodeForScan, exitCodeForVerdict, type ExitCode } from "./exit-codes.js";
 import type { JobEvent, ResurrectOptions, ResurrectResult } from "../pipeline/events.js";
+import { ManifestError } from "../scanner/manifest.js";
+import type { ScanResult, Scanner } from "../scanner/scanner.js";
 import { toJson } from "../report/report.js";
 import type { EquivalenceReport } from "../report/report.js";
 
@@ -16,6 +18,7 @@ export const DEFAULT_OUT_DIR = "reanimator-out";
 export interface CliDeps {
   runResurrection: (options: ResurrectOptions) => Promise<ResurrectResult>;
   defaultOutDir?: string;
+  scanner: Scanner;
 }
 
 export interface CliIo {
@@ -47,6 +50,43 @@ export function humanSummary(report: EquivalenceReport, jobDir: string): string 
   for (const w of report.warnings) lines.push(`Warning: ${w}`);
   lines.push(`Reports written to: ${jobDir}`, report.disclaimer);
   return lines.join("\n");
+}
+
+export function scanSummary(result: ScanResult): string {
+  const lines = [
+    `Manifest: ${result.manifestPath}`,
+    `Staleness threshold: ${result.stalenessThresholdDays} days`,
+    `Dependencies scanned: ${result.dependencies.length}`,
+    `Flagged: ${result.flaggedCount}`,
+  ];
+  for (const d of result.dependencies) {
+    const version = d.resolvedVersion ?? "unknown version";
+    const detail = d.status === "unknown" ? ` (${d.unknownReason ?? "unknown"})` : d.reasons.length > 0 ? ` (${d.reasons.join(", ")})` : "";
+    lines.push(`  ${d.name}@${version}: ${d.status}${detail}${d.lastPublish !== null ? `, last published ${d.lastPublish}` : ""}`);
+  }
+  return lines.join("\n");
+}
+
+function manifestExitCode(e: ManifestError): ExitCode {
+  return e.kind === "unsupported-name" ? EXIT_USAGE : EXIT_INTERNAL;
+}
+
+async function scan(cmd: Extract<ParsedCommand, { command: "scan" }>, deps: CliDeps, io: CliIo): Promise<ExitCode> {
+  try {
+    const result = await deps.scanner.scan(
+      { kind: "path", path: cmd.manifest },
+      cmd.threshold !== undefined ? { stalenessThresholdDays: cmd.threshold } : {},
+    );
+    if (cmd.json) io.stdout(`${JSON.stringify(result, null, 2)}\n`);
+    else line(io.stdout, scanSummary(result));
+    return exitCodeForScan(result);
+  } catch (e) {
+    if (e instanceof ManifestError) {
+      line(io.stderr, e.message);
+      return manifestExitCode(e);
+    }
+    throw e;
+  }
 }
 
 async function resurrect(
@@ -85,8 +125,7 @@ export async function runCli(argv: string[], deps: CliDeps, io: CliIo): Promise<
         line(io.stdout, helpText(cmd.topic));
         return EXIT_OK;
       case "scan":
-        line(io.stderr, "The scan command is not implemented yet.");
-        return EXIT_INTERNAL;
+        return await scan(cmd, deps, io);
       case "resurrect":
         return await resurrect(cmd, deps, io);
     }
