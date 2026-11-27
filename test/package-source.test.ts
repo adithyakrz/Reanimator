@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -57,6 +57,31 @@ describe("PackageSource", () => {
     expect(acquired.version).toBe("1.3.0");
   });
 
+  it("writes a staging package.json and installs with cwd set to the target dir and --prefix pointing at it", async () => {
+    const target = path.join(dir, "original");
+    let manifestAtInstall: unknown;
+    const { sandbox, calls } = fakeSandbox(
+      { exitCode: 0, stdout: "", stderr: "", terminatedBy: "completed" },
+      async (_args, cwd) => {
+        manifestAtInstall = JSON.parse(await readFile(path.join(cwd, "package.json"), "utf8"));
+        const pkgDir = packageDirFor(cwd, "left-pad");
+        await mkdir(pkgDir, { recursive: true });
+        await writeFile(path.join(pkgDir, "package.json"), JSON.stringify({ name: "left-pad", version: "1.3.0" }));
+      },
+    );
+    await createPackageSource(sandbox).acquire({ name: "left-pad", version: "1.3.0" }, target);
+    expect(manifestAtInstall).toMatchObject({ private: true });
+    expect(calls[0].cwd).toBe(target);
+    const { args } = calls[0];
+    expect(args[args.indexOf("--prefix") + 1]).toBe(".");
+    expect(args).toContain("--ignore-scripts");
+  });
+  it("keeps an existing package.json in the target dir", async () => {
+    await writeFile(path.join(dir, "package.json"), JSON.stringify({ name: "mine" }));
+    const { sandbox } = fakeSandbox({ exitCode: 1, stdout: "", stderr: "x", terminatedBy: "completed" });
+    await createPackageSource(sandbox).acquire({ name: "x" }, dir).catch(() => undefined);
+    expect(JSON.parse(await readFile(path.join(dir, "package.json"), "utf8"))).toEqual({ name: "mine" });
+  });
   it("maps E404 npm failure to NpmPackageNotFoundError", async () => {
     const { sandbox } = fakeSandbox({
       exitCode: 1,

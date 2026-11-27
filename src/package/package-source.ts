@@ -2,7 +2,7 @@
  * PackageSource: acquires an npm package into a job directory.
  * Installs always run through Sandbox.runNpm with buildInstallArgs, so install scripts never run.
  */
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { buildInstallArgs, type Sandbox } from "../sandbox/sandbox.js";
 
@@ -76,11 +76,21 @@ export async function readInstalledVersion(packageDir: string): Promise<string> 
   return version;
 }
 
+// npm installs into the nearest ancestor that has a package.json, which would be the Reanimator repo itself.
+async function ensureStagingManifest(dir: string): Promise<void> {
+  try {
+    await writeFile(path.join(dir, "package.json"), JSON.stringify({ name: "reanimator-staging", private: true }), { flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+}
 export function createPackageSource(sandbox: Sandbox): PackageSource {
   return {
     async acquire(spec, dir) {
       await mkdir(dir, { recursive: true });
-      const args = buildInstallArgs(spec.name, spec.version ?? "latest");
+      await ensureStagingManifest(dir);
+      // Relative prefix: on Windows runNpm rejects backslashes in arguments.
+      const args = [...buildInstallArgs(spec.name, spec.version ?? "latest"), "--prefix", "."];
       const result = await sandbox.runNpm(args, dir);
       if (result.terminatedBy === "overall-timeout") {
         throw new Error(`npm install timed out for ${formatPackageSpec(spec)}`);

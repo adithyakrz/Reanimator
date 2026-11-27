@@ -1,6 +1,5 @@
 /** Pure Dashboard view models. No DOM or server imports, so they run in the browser and in tests. */
 import type { JobEvent, StepStatus } from "../pipeline/events.js";
-import { DISCLAIMER } from "../report/report.js";
 import type { EquivalenceReport, StepName, Verdict } from "../report/report.js";
 import type { ScanEntry, ScanResult } from "../scanner/scanner.js";
 
@@ -117,7 +116,7 @@ export function reportView(report: EquivalenceReport, jobId = ""): ReportView {
     coverage: `Functions compared: ${report.functionsCompared} of ${report.functionsTotal}`,
     rows: report.properties.map(rowFor),
     excluded: report.excludedFunctions.map((e) => ({ functionName: e.functionName, reason: e.reason })),
-    disclaimer: DISCLAIMER,
+    disclaimer: report.disclaimer,
     downloads: downloadLinks(jobId),
   };
 }
