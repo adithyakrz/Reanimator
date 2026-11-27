@@ -408,7 +408,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
   - Add the `serve` command with `--port` to `src/cli/args.ts` and `src/cli/cli.ts`, start `startServer` with the real scanner and `runResurrection`, and update the usage text
   - _Requirements: 10.5, 9.13, 9.15_
 
-- [ ] 19. Implement the Dashboard
+- [x] 19. Implement the Dashboard
   - [x] 19.1 Implement the view-model functions in `src/web/view-models.ts`
     - `tombstonesFrom`, `progressReducer`, `reportView` (verdict text and class for `pass`, `fail`, `inconclusive`, coverage line, rows, excluded items, disclaimer, downloads)
     - _Requirements: 11.1, 11.2, 11.5, 11.7, 12.1, 12.2, 12.3, 12.4, 12.5, 12.7, 12.8_
@@ -422,7 +422,7 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Dark Halloween theme with the CSS custom properties from the design, page title containing "Reanimator", fixed navigation to Graveyard, Progress_View, and Report_View, animations only inside `@media (prefers-reduced-motion: no-preference)`
     - _Requirements: 10.1, 10.2, 10.3, 10.4_
 
-  - [ ] 19.4 Implement `src/web/app.ts`
+  - [x] 19.4 Implement `src/web/app.ts`
     - Hash routing (`#/graveyard`, `#/progress/:jobId`, `#/report/:jobId`), Graveyard with tombstones, "Resurrect" buttons, and the "No dead packages were found." message, Progress_View driven by `EventSource` and `progressReducer` with failure reasons, Report_View with the verdict badge (green, red, amber), coverage line under the badge, properties table, excluded functions, seed, Disclaimer, and JSON and Markdown download links, plus the "The Reanimator server is unreachable." banner with a health poll
     - _Requirements: 10.2, 10.6, 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8_
 
