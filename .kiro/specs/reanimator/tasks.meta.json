@@ -1169,6 +1169,49 @@
         "chatSessionId": "sess_9f546572-6259-410f-9c19-db4985e57f1d",
         "timestamp": 1795782913573
       }
+    ],
+    "16. Checkpoint - Simple phase complete": [
+      {
+        "executionId": "f518a471-a817-43ee-a357-34aea7ffeb50",
+        "chatSessionId": "sess_7d3623bd-8a90-41da-bccb-a3fa22729333",
+        "timestamp": 1795783230221
+      },
+      {
+        "executionId": "f518a471-a817-43ee-a357-34aea7ffeb50",
+        "chatSessionId": "sess_7d3623bd-8a90-41da-bccb-a3fa22729333",
+        "timestamp": 1795783384652
+      }
+    ],
+    "17.1 Implement `startServer` in `src/server/server.ts`, `src/server/jobs.ts`, and `src/server/sse.ts`": [
+      {
+        "executionId": "8ae2d657-65a9-4aeb-83aa-4a179c8f70ec",
+        "chatSessionId": "sess_de277eb8-86fa-4286-9c32-d8d5d1d96835",
+        "timestamp": 1795784355536
+      },
+      {
+        "executionId": "8ae2d657-65a9-4aeb-83aa-4a179c8f70ec",
+        "chatSessionId": "sess_de277eb8-86fa-4286-9c32-d8d5d1d96835",
+        "timestamp": 1795784952438
+      }
+    ],
+    "17.2 Write server tests": [
+      {
+        "executionId": "8ae2d657-65a9-4aeb-83aa-4a179c8f70ec",
+        "chatSessionId": "sess_de277eb8-86fa-4286-9c32-d8d5d1d96835",
+        "timestamp": 1795784952824
+      },
+      {
+        "executionId": "8ae2d657-65a9-4aeb-83aa-4a179c8f70ec",
+        "chatSessionId": "sess_de277eb8-86fa-4286-9c32-d8d5d1d96835",
+        "timestamp": 1795785172433
+      }
+    ],
+    "17. Implement the local web server": [
+      {
+        "executionId": "8ae2d657-65a9-4aeb-83aa-4a179c8f70ec",
+        "chatSessionId": "sess_de277eb8-86fa-4286-9c32-d8d5d1d96835",
+        "timestamp": 1795785173540
+      }
     ]
   }
 }

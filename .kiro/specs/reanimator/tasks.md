@@ -389,18 +389,18 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - Scan of a fixture manifest with no flagged packages exits 0, with one deprecated package exits 1, a missing manifest exits 3 and names the path
     - _Requirements: 1.4, 9.9, 9.10_
 
-- [ ] 16. Checkpoint - Simple phase complete
+- [x] 16. Checkpoint - Simple phase complete
   - Ensure all tests pass, ask the user if questions arise.
 
 ### Phase 3: Stretch
 
-- [ ] 17. Implement the local web server
-  - [ ] 17.1 Implement `startServer` in `src/server/server.ts`, `src/server/jobs.ts`, and `src/server/sse.ts`
+- [x] 17. Implement the local web server
+  - [x] 17.1 Implement `startServer` in `src/server/server.ts`, `src/server/jobs.ts`, and `src/server/sse.ts`
     - Bind to `127.0.0.1`, routes `GET /`, `/api/health`, `POST /api/scan`, `POST /api/jobs` (202, 409 when a job runs, 400 for non-npm sources), `GET /api/jobs/:id`, `GET /api/jobs/:id/events` (SSE with increasing ids, `Last-Event-ID` replay, 15 s keep-alive), and report downloads with `Content-Disposition: attachment`
     - Call only `runResurrection` and `Scanner.scan`, with no step module imports
     - _Requirements: 10.5, 11.4, 11.6, 11.8, 12.6, 13.4, 13.5_
 
-  - [ ]* 17.2 Write server tests
+  - [x] 17.2 Write server tests
     - `POST /api/jobs` starts one pipeline job, an SSE event arrives less than 1 second after the pipeline emits it, a second concurrent job gets 409, reconnect with `Last-Event-ID` receives missed events
     - _Requirements: 10.5, 11.4, 11.6, 11.8_
 
