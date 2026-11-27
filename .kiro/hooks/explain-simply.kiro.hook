@@ -1,0 +1,13 @@
+﻿{
+  "enabled": true,
+  "name": "Explain every finished task",
+  "description": "After each spec task completes, load the explain-simply skill and give the plain-language explanation.",
+  "version": "1",
+  "when": {
+    "type": "postTaskExecution"
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A spec task just finished. Load the skill skill::explain-simply with load_resource, then end your reply with its plain-language explanation of what the task changed and which workspace rule it follows. This is required for every completed task."
+  }
+}

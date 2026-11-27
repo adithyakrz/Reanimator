@@ -91,6 +91,10 @@
     "14.3 Write property test for manifest rejection": {
       "status": "passed",
       "lastRunTimestamp": 1795692900097
+    },
+    "14.5 Write property test for classification": {
+      "status": "passed",
+      "lastRunTimestamp": 1795778605717
     }
   },
   "executionHistory": {
@@ -1014,6 +1018,42 @@
         "executionId": "194b777a-e346-40f3-a3bc-aee46194a812",
         "chatSessionId": "sess_be9e1b2e-739c-4717-baf6-730634bfbdc3",
         "timestamp": 1795692912716
+      }
+    ],
+    "14.4 Implement `classify` in `src/scanner/scanner.ts`": [
+      {
+        "executionId": "01497337-720e-42fc-bef7-9e1c900d0bf1",
+        "chatSessionId": "sess_5c263e88-aab9-45f7-a8d7-019563f83a1e",
+        "timestamp": 1795778250166
+      },
+      {
+        "executionId": "01497337-720e-42fc-bef7-9e1c900d0bf1",
+        "chatSessionId": "sess_5c263e88-aab9-45f7-a8d7-019563f83a1e",
+        "timestamp": 1795778425176
+      }
+    ],
+    "14.5 Write property test for classification": [
+      {
+        "executionId": "8274c7ac-1072-44bb-9eb1-98589fe22871",
+        "chatSessionId": "sess_2da44f10-50dd-42d2-85da-4796cfb828fe",
+        "timestamp": 1795778434060
+      },
+      {
+        "executionId": "8274c7ac-1072-44bb-9eb1-98589fe22871",
+        "chatSessionId": "sess_2da44f10-50dd-42d2-85da-4796cfb828fe",
+        "timestamp": 1795778617763
+      }
+    ],
+    "14.6 Implement the registry client and `Scanner.scan` in `src/scanner/registry.ts` and `src/scanner/scanner.ts`": [
+      {
+        "executionId": "71e874db-1b0d-4318-8249-da65de2b22a4",
+        "chatSessionId": "sess_15197d33-aaf5-47e1-8bbb-16b53eb58406",
+        "timestamp": 1795778628492
+      },
+      {
+        "executionId": "71e874db-1b0d-4318-8249-da65de2b22a4",
+        "chatSessionId": "sess_15197d33-aaf5-47e1-8bbb-16b53eb58406",
+        "timestamp": 1795778872934
       }
     ]
   }

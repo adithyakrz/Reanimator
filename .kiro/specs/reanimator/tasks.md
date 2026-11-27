@@ -346,15 +346,15 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
     - **Property 23: Invalid manifests are rejected with the path**
     - **Validates: Requirements 1.4, 1.5, 1.7**
 
-  - [ ] 14.4 Implement `classify` in `src/scanner/scanner.ts`
+  - [x] 14.4 Implement `classify` in `src/scanner/scanner.ts`
     - Constants `DEFAULT_STALENESS_DAYS` (730) and `REGISTRY_TIMEOUT_MS` (10 000), `deprecated` and `stale` reasons (stale only when strictly more than the threshold), `lastPublish` from per-version `time` entries
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.7, 2.9_
 
-  - [ ] 14.5 Write property test for classification
+  - [x] 14.5 Write property test for classification
     - **Property 24: Staleness and deprecation classification**
     - **Validates: Requirements 2.1, 2.2, 2.3, 2.4, 2.7, 2.9**
 
-  - [ ] 14.6 Implement the registry client and `Scanner.scan` in `src/scanner/registry.ts` and `src/scanner/scanner.ts`
+  - [x] 14.6 Implement the registry client and `Scanner.scan` in `src/scanner/registry.ts` and `src/scanner/scanner.ts`
     - Full packument fetch with `AbortController` and a 10 s timeout, concurrency limit 8, per-name cache, `semver.maxSatisfying` for ranges, `unknown` with `unknownReason` on timeout, HTTP error, network error, parse failure, or unresolvable version, and `flaggedCount`
     - _Requirements: 1.1, 2.5, 2.6, 2.8, 2.9_
 
