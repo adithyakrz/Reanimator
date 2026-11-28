@@ -1616,6 +1616,37 @@
         "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
         "timestamp": 1795840334687
       }
+    ],
+    "27.1 Add `scripts/screenshot.mjs`": [
+      {
+        "executionId": "51cfeb5e-bc60-4be4-afdf-6049e3bac8b0",
+        "chatSessionId": "sess_b03ba1f4-9f45-42b4-a7e5-149fdaf5354c",
+        "timestamp": 1795844678760
+      },
+      {
+        "executionId": "51cfeb5e-bc60-4be4-afdf-6049e3bac8b0",
+        "chatSessionId": "sess_b03ba1f4-9f45-42b4-a7e5-149fdaf5354c",
+        "timestamp": 1795844832213
+      }
+    ],
+    "27.2 Run the checkpoint and stop for review": [
+      {
+        "executionId": "51cfeb5e-bc60-4be4-afdf-6049e3bac8b0",
+        "chatSessionId": "sess_b03ba1f4-9f45-42b4-a7e5-149fdaf5354c",
+        "timestamp": 1795844845176
+      },
+      {
+        "executionId": "51cfeb5e-bc60-4be4-afdf-6049e3bac8b0",
+        "chatSessionId": "sess_b03ba1f4-9f45-42b4-a7e5-149fdaf5354c",
+        "timestamp": 1795845029650
+      }
+    ],
+    "27. Checkpoint 1 - Design system and shell: tests, build, screenshot, and review": [
+      {
+        "executionId": "51cfeb5e-bc60-4be4-afdf-6049e3bac8b0",
+        "chatSessionId": "sess_b03ba1f4-9f45-42b4-a7e5-149fdaf5354c",
+        "timestamp": 1795845030049
+      }
     ]
   }
 }

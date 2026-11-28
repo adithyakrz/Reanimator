@@ -522,12 +522,12 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - [x] 26.6 Update the Dashboard DOM example tests for the shell
     - Add the five stations with their status text, the Alive_Station states for pass, fail, and inconclusive reports, no emoji code point in `index.html`, `styles.css`, and `app.ts`, and keep every existing assertion
     - _Requirements: 15.2, 15.11, 15.14, 15.15_
-- [ ] 27. Checkpoint 1 - Design system and shell: tests, build, screenshot, and review
-  - [ ] 27.1 Add `scripts/screenshot.mjs`
+- [x] 27. Checkpoint 1 - Design system and shell: tests, build, screenshot, and review
+  - [x] 27.1 Add `scripts/screenshot.mjs`
     - Take `--url`, `--out`, `--width`, and `--height`, start the system Chrome or Edge in headless mode with `--screenshot` through `child_process` (no new dependency), create the output folder, and exit with a non-zero code and a message when no browser is found
     - Add `--resurrect <Package_Spec>` that sends `POST /api/jobs` to the server, waits until `GET /api/jobs/:id` reports a finished job, and replaces `{jobId}` in the URL, so the later checkpoints can capture real jobs
     - _Requirements: 15.2_
-  - [ ] 27.2 Run the checkpoint and stop for review
+  - [x] 27.2 Run the checkpoint and stop for review
     - Run `npm test` and `npm run build`, start `reanimator serve`, save `reanimator-out/screenshots/phase1.png` (Graveyard at 1280 by 800), and STOP. Show the screenshot to the user and wait for their review before starting review phase 2.
     - _Requirements: 15.1, 15.2, 15.14, 15.43, 15.47_
 #### Review phase 2: Pipeline events, history, and the instrument views
