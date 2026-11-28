@@ -2213,6 +2213,61 @@
         "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
         "timestamp": 1795862309410
       }
+    ],
+    "35.1 Render the Ledger, the Specimen_Shelf, and the History_List in the Graveyard": [
+      {
+        "executionId": "e2709846-d3d4-4f08-8fcb-562125538c44",
+        "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
+        "timestamp": 1795863015868
+      },
+      {
+        "executionId": "e2709846-d3d4-4f08-8fcb-562125538c44",
+        "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
+        "timestamp": 1795863162777
+      }
+    ],
+    "35.2 Restore the Progress_View and the Report_View and show the Log_View": [
+      {
+        "executionId": "e2709846-d3d4-4f08-8fcb-562125538c44",
+        "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
+        "timestamp": 1795863163124
+      },
+      {
+        "executionId": "e2709846-d3d4-4f08-8fcb-562125538c44",
+        "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
+        "timestamp": 1795863363754
+      }
+    ],
+    "35.3 Render the mismatch details and the report links": [
+      {
+        "executionId": "e2709846-d3d4-4f08-8fcb-562125538c44",
+        "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
+        "timestamp": 1795863367247
+      },
+      {
+        "executionId": "e2709846-d3d4-4f08-8fcb-562125538c44",
+        "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
+        "timestamp": 1795863492141
+      }
+    ],
+    "35.4 Extend the Dashboard DOM example tests": [
+      {
+        "executionId": "e2709846-d3d4-4f08-8fcb-562125538c44",
+        "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
+        "timestamp": 1795863503809
+      },
+      {
+        "executionId": "c053c8c8-8737-4d18-b92a-29914c60231f",
+        "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
+        "timestamp": 1795865990687
+      }
+    ],
+    "35. Wire the history ledger, the restore flow, the log view, and the mismatch details": [
+      {
+        "executionId": "c053c8c8-8737-4d18-b92a-29914c60231f",
+        "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
+        "timestamp": 1795865990893
+      }
     ]
   }
 }

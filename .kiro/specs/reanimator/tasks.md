@@ -673,18 +673,18 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
     - `logView` renders monospace text lines through `textContent`, a fieldset of level and step checkboxes, the "N of M lines shown" status, the pinned-to-newest behavior with a "Jump to newest" button, and the dropped-lines text
     - The shelf builder draws a glowing, cracked, dim, or warming jar for each `Jar` with its text label and a link, and the totals gauges
     - _Requirements: 15.28, 15.30, 15.31, 15.33, 15.34, 15.35, 15.36_
-- [ ] 35. Wire the history ledger, the restore flow, the log view, and the mismatch details
-  - [ ] 35.1 Render the Ledger, the Specimen_Shelf, and the History_List in the Graveyard
+- [x] 35. Wire the history ledger, the restore flow, the log view, and the mismatch details
+  - [x] 35.1 Render the Ledger, the Specimen_Shelf, and the History_List in the Graveyard
     - Load `GET /api/jobs`, render `historyView` as the Ledger (`dataTable` with the totals row of `ledgerTotals`) and the shelf of `shelfJars`, show the empty message of Requirement 14.20, and put the Resurrect_Form first, then the scan control with the tombstones, then the Ledger and the shelf
     - _Requirements: 14.18, 14.19, 14.20, 15.27, 15.28, 15.30, 15.31_
-  - [ ] 35.2 Restore the Progress_View and the Report_View and show the Log_View
+  - [x] 35.2 Restore the Progress_View and the Report_View and show the Log_View
     - Fetch `GET /api/jobs/:id` first, show the `unknown job` message with a link to the Graveyard on 404, render `progressFromSnapshot`, open the `EventSource` for a running job and, for the Log_View, for a finished job (the stream replays and ends), listen for `log` events without closing on them, and show the dropped count from `logsDropped`
     - Render the Report_View from `reportAvailability` (ready, not-ready with a Progress_View link, failed with the error text)
     - _Requirements: 14.21, 14.22, 14.23, 14.24, 15.33, 15.34, 15.35, 15.36, 16.13_
-  - [ ] 35.3 Render the mismatch details and the report links
+  - [x] 35.3 Render the mismatch details and the report links
     - One `<details>` block for each `PropertyDetailView` (mismatch table, timeout list, "N more not shown"), all values through `textContent`, the Disclaimer on every Report_View, and the links "Back to Graveyard" and "Start a new resurrection"
     - _Requirements: 14.9, 14.10, 14.11, 14.12, 14.13, 14.14, 14.37, 14.38_
-  - [ ] 35.4 Extend the Dashboard DOM example tests
+  - [x] 35.4 Extend the Dashboard DOM example tests
     - Cover the History_List and its empty message, the Ledger totals row, the shelf jars and their link names, reload on `#/progress/<id>` and `#/report/<id>` with a fake `fetch`, the unknown, running, and errored job messages, a mismatch input of `<img src=x onerror=alert(1)>` rendered as text, the "not shown" line, the log lines, filters, and the dropped-lines text, the navigation links, and a source scan that finds no `innerHTML`, `outerHTML`, or `insertAdjacentHTML` in `app.ts`
     - _Requirements: 14.9, 14.13, 14.18, 14.19, 14.20, 14.21, 14.22, 14.23, 14.24, 14.37, 14.38, 15.27, 15.28, 15.33, 15.34, 15.36_
 - [ ] 36. Checkpoint 2 - Events, history, and instruments: tests, build, screenshot, and review

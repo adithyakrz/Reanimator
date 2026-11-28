@@ -13,8 +13,19 @@ class FakeElement {
   listeners: Record<string, ((e: unknown) => void)[]> = {};
   attributes: Record<string, string> = {};
   hidden = false;
-  value = "";
+  checked = false;
+  private entered = "";
+  get value(): string {
+    return this.attributes.value ?? this.entered;
+  }
+  set value(next: string) {
+    this.entered = next;
+  }
   focused = false;
+  querySelectorAll(selector: string): FakeElement[] {
+    const name = /\[name="([^"]+)"\]/.exec(selector)?.[1];
+    return this.find((e) => e !== this && e.tag === "input" && e.attributes.name === name);
+  }
   focus(): void {
     this.focused = true;
   }
@@ -32,15 +43,15 @@ class FakeElement {
     this.text = value;
     this.children = [];
   }
-  append(...nodes: FakeElement[]): void {
-    this.children.push(...nodes);
+  append(...nodes: (FakeElement | string)[]): void {
+    this.children.push(...nodes.map(toNode));
   }
   appendChild(node: FakeElement): FakeElement {
     this.children.push(node);
     return node;
   }
-  replaceChildren(...nodes: FakeElement[]): void {
-    this.children = nodes;
+  replaceChildren(...nodes: (FakeElement | string)[]): void {
+    this.children = nodes.map(toNode);
   }
   setAttribute(name: string, value: string): void {
     this.attributes[name] = value;
@@ -51,6 +62,13 @@ class FakeElement {
   find(predicate: (e: FakeElement) => boolean): FakeElement[] {
     return [...(predicate(this) ? [this] : []), ...this.children.flatMap((c) => c.find(predicate))];
   }
+}
+
+function toNode(node: FakeElement | string): FakeElement {
+  if (typeof node !== "string") return node;
+  const text = new FakeElement("#text");
+  text.textContent = node;
+  return text;
 }
 
 function fakeDocument(): { doc: Document; byId: Record<string, FakeElement> } {
@@ -107,10 +125,29 @@ function statusOf(station: FakeElement): string {
   return station.find((e) => e.className === "status")[0]!.textContent;
 }
 
-function runJob(events: { type: string; [key: string]: unknown }[]): FakeElement {
+const runningSnapshot = {
+  jobId: "job1",
+  package: "demo",
+  steps: Object.fromEntries(STEPS.map((step) => [step, { status: "pending" }])),
+  startedAt: "2024-01-01T00:00:00.000Z",
+  status: "running",
+  verdict: null,
+  error: null,
+  logsDropped: 0,
+};
+
+const snapshotFetch = (snapshot: unknown, status = 200) => (url: string): Promise<unknown> =>
+  Promise.resolve({
+    ok: status === 200,
+    status,
+    json: () => Promise.resolve(url === "/api/jobs/job1" ? snapshot : {}),
+    arrayBuffer: () => Promise.resolve(new TextEncoder().encode(JSON.stringify((snapshot as { report?: unknown } | null)?.report ?? report)).buffer),
+  });
+
+async function runJob(events: { type: string; [key: string]: unknown }[]): Promise<FakeElement> {
   const { doc, byId } = fakeDocument();
   const sources: FakeEventSource[] = [];
-  const env = envFor(doc, () => Promise.resolve({ ok: true }), "#/progress/job1");
+  const env = envFor(doc, snapshotFetch(runningSnapshot) as () => Promise<unknown>, "#/progress/job1");
   env.EventSource = class extends FakeEventSource {
     constructor(url: string) {
       super(url);
@@ -118,6 +155,7 @@ function runJob(events: { type: string; [key: string]: unknown }[]): FakeElement
     }
   } as unknown as typeof EventSource;
   startApp(env);
+  await flush();
   for (const event of events) sources[0]!.emit(event.type, event);
   return byId["assembly-line"]!;
 }
@@ -125,7 +163,7 @@ function runJob(events: { type: string; [key: string]: unknown }[]): FakeElement
 const allSucceeded = STEPS.map((step) => ({ type: "step", step, status: "succeeded" }));
 
 const flush = async (): Promise<void> => {
-  for (let i = 0; i < 5; i++) await Promise.resolve();
+  for (let i = 0; i < 30; i++) await Promise.resolve();
 };
 
 describe("Dashboard DOM", () => {
@@ -173,23 +211,54 @@ describe("Dashboard DOM", () => {
 
   it("renders coverage under the badge and JSON and Markdown download links", async () => {
     const { doc, byId } = fakeDocument();
-    const fetchImpl = (url: string): Promise<unknown> =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(url.endsWith("health") ? {} : report),
-        arrayBuffer: () => Promise.resolve(new TextEncoder().encode(JSON.stringify(report)).buffer),
-      });
-    startApp(envFor(doc, fetchImpl as () => Promise<unknown>, "#/report/job1"));
+    const finished = { ...runningSnapshot, status: "finished", verdict: "pass", report };
+    startApp(envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, "#/report/job1"));
     await flush();
     const view = byId["view-report"]!;
     const classes = view.children.map((c) => c.className);
     const badge = classes.findIndex((c) => c.startsWith("verdict "));
     expect(view.children[badge + 1]!.textContent).toBe("Functions compared: 2 of 3");
     const links = view.find((e) => e.tag === "a");
-    expect(links.map((l) => [l.textContent, l.href])).toEqual([
+    expect(links.map((l) => [l.textContent, hrefOf(l)])).toEqual([
       ["Download JSON", "/api/jobs/job1/report.json"],
       ["Download Markdown", "/api/jobs/job1/report.md"],
+      ["Back to Graveyard", "#/graveyard"],
+      ["Start a new resurrection", "#/graveyard/new"],
     ]);
+  });
+
+  it("renders a details block per property with markup kept as text and the Disclaimer", async () => {
+    const { doc, byId } = fakeDocument();
+    const markup = "<img src=x onerror=alert(1)>";
+    const side = (mismatches: number, timeouts: number, mismatchDetails: unknown[], timeoutDetails: unknown[]) => ({
+      casesRun: 5, mismatches, timeouts, result: "fail", mismatchDetails, timeoutDetails,
+    });
+    const mismatch = {
+      functionName: "f", caseIndex: 2, entryPoint: "cjs", input: [],
+      originalResult: { kind: "throw", name: "Error", message: markup },
+      patchedResult: { kind: "throw", name: "Error", message: "b" },
+    };
+    const timeout = { functionName: "f", caseIndex: 3, entryPoint: "esm", reason: "per-call", side: "patched" };
+    const failing = {
+      ...report,
+      verdict: "fail",
+      disclaimer: "Random testing is evidence, not formal proof.",
+      properties: [{
+        name: "f", functionName: "f", casesRun: 10, mismatches: 4, timeouts: 1, result: "fail",
+        entryPoints: { cjs: side(4, 0, [mismatch], []), esm: side(0, 1, [], [timeout]) },
+      }],
+    };
+    const finished = { ...runningSnapshot, status: "finished", verdict: "fail", report: failing };
+    startApp(envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, "#/report/job1"));
+    await flush();
+    const view = byId["view-report"]!;
+    const blocks = view.find((e) => e.tag === "details");
+    expect(blocks).toHaveLength(1);
+    const text = blocks[0]!.textContent;
+    expect(text).toContain(markup);
+    expect(text).toContain("3 more mismatches not shown");
+    expect(text).toContain("ESM, Case 3, Patched_Version timed out (per-call)");
+    expect(view.textContent).toContain("Random testing is evidence, not formal proof.");
   });
 
   it("wraps every animation in the reduced-motion media query", () => {
@@ -209,8 +278,8 @@ describe("Dashboard DOM", () => {
     expect(css.slice(start, end)).toMatch(/animation\s*:/);
   });
 
-  it("shows the five stations with their status text", () => {
-    const line = runJob([{ type: "step", step: "analyze", status: "running" }]);
+  it("shows the five stations with their status text", async () => {
+    const line = await runJob([{ type: "step", step: "analyze", status: "running" }]);
     const items = stations(line);
     expect(items.map((s) => s.find((e) => e.tag === "strong")[0]!.textContent)).toEqual([
       "Analyze",
@@ -227,8 +296,8 @@ describe("Dashboard DOM", () => {
     ["pass", "lit", "Alive"],
     ["fail", "cracked", "Failed"],
     ["inconclusive", "sputtering", "Inconclusive"],
-  ])("sets the Alive_Station for a %s report", (verdict, lamp, text) => {
-    const line = runJob([...allSucceeded, { type: "done", verdict }]);
+  ])("sets the Alive_Station for a %s report", async (verdict, lamp, text) => {
+    const line = await runJob([...allSucceeded, { type: "done", verdict }]);
     const alive = stations(line)[4]!;
     expect(alive.attributes["data-lamp"]).toBe(lamp);
     expect(statusOf(alive)).toBe(text);
@@ -317,5 +386,146 @@ describe("Resurrect_Form", () => {
   it("focuses the package field on #/graveyard/new", () => {
     const { inputs } = setup("#/graveyard/new", () => Promise.resolve({ ok: true }));
     expect(inputs[0]!.focused).toBe(true);
+  });
+});
+
+const hrefOf = (a: FakeElement): string => a.attributes.href ?? a.href;
+
+const linksIn = (root: FakeElement): [string, string][] =>
+  root.find((e) => e.tag === "a").map((a) => [a.textContent, hrefOf(a)]);
+
+const summary = (jobId: string, pkg: string, status: string, verdict: string | null, totals: unknown = null) => ({
+  jobId, package: pkg, status, verdict, startedAt: `2024-01-0${jobId.length}T00:00:00.000Z`, totals,
+});
+
+const historyFetch = (summaries: unknown[]) => (url: string): Promise<unknown> =>
+  Promise.resolve({
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(url === "/api/jobs" ? summaries : {}),
+  });
+
+describe("Dashboard history, job views and logs", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const open = async (hash: string, fetchImpl: (url: string) => Promise<unknown>, view: string) => {
+    const { doc, byId } = fakeDocument();
+    const env = envFor(doc, fetchImpl as () => Promise<unknown>, hash);
+    env.EventSource = FakeEventSource as unknown as typeof EventSource;
+    startApp(env);
+    await flush();
+    return byId[view]!;
+  };
+
+  it("shows the empty History_List message when no jobs have run", async () => {
+    const view = await open("#/graveyard", historyFetch([]), "view-graveyard");
+    expect(view.textContent).toContain("No jobs have run since the server started.");
+    expect(view.find((e) => e.className === "history-list")).toHaveLength(0);
+  });
+
+  it("renders the History_List links, Ledger totals row and shelf jar link names", async () => {
+    const totals = { functionsCompared: 2, functionsTotal: 3, cases: 10, mismatches: 1, timeouts: 0 };
+    const view = await open(
+      "#/graveyard",
+      historyFetch([summary("a", "demo", "finished", "pass", totals), summary("bb", "busy", "running", null), summary("ccc", "bad", "error", null)]),
+      "view-graveyard",
+    );
+    const links = linksIn(view);
+    expect(links).toEqual(
+      expect.arrayContaining([
+        ["Progress of demo", "#/progress/a"],
+        ["Report of demo", "#/report/a"],
+        ["Progress of busy", "#/progress/bb"],
+        ["demo PASS", "#/report/a"],
+        ["busy RUNNING", "#/progress/bb"],
+        ["bad ERROR", "#/progress/ccc"],
+      ]),
+    );
+    expect(links.map(([name]) => name)).not.toContain("Report of busy");
+    const foot = view.find((e) => e.tag === "tfoot")[0]!;
+    expect(foot.find((e) => e.tag === "th" || e.tag === "td").map((c) => c.textContent)).toEqual([
+      "Totals",
+      "3 jobs, 1 running, 1 errors",
+      "1 pass, 0 fail, 0 inconclusive",
+      "2/3 functions, 10 cases, 1 mismatches, 0 timeouts",
+    ]);
+  });
+
+  it("reloads #/report/<id> and #/progress/<id> from the snapshot", async () => {
+    const finished = { ...runningSnapshot, status: "finished", verdict: "pass", report };
+    const reportView = await open("#/report/job1", snapshotFetch(finished) as () => Promise<unknown>, "view-report");
+    expect(reportView.textContent).toContain("Report for demo@1.0.0");
+    const progressView = await open("#/progress/job1", snapshotFetch(runningSnapshot) as () => Promise<unknown>, "view-progress");
+    expect(progressView.textContent).toContain("Progress for job job1");
+  });
+
+  it.each(["view-progress", "view-report"])("shows the unknown-job message and a Back to Graveyard link in %s", async (view) => {
+    const hash = view === "view-progress" ? "#/progress/nope" : "#/report/nope";
+    const shown = await open(hash, snapshotFetch(null, 404) as () => Promise<unknown>, view);
+    expect(shown.textContent).toContain("This job is unknown. Jobs are kept only until the server restarts.");
+    expect(linksIn(shown)).toContainEqual(["Back to Graveyard", "#/graveyard"]);
+  });
+
+  it("tells the user a running job has no report yet and links to its progress", async () => {
+    const shown = await open("#/report/job1", snapshotFetch(runningSnapshot) as () => Promise<unknown>, "view-report");
+    expect(shown.textContent).toContain("The report is not ready yet. The job is still running.");
+    expect(linksIn(shown)).toContainEqual(["View progress", "#/progress/job1"]);
+  });
+
+  it("shows the error message of an errored job in both views", async () => {
+    const errored = { ...runningSnapshot, status: "error", error: "Analyze blew up." };
+    const fetchImpl = snapshotFetch(errored) as () => Promise<unknown>;
+    expect((await open("#/report/job1", fetchImpl, "view-report")).textContent).toContain("Analyze blew up.");
+    expect((await open("#/progress/job1", fetchImpl, "view-progress")).textContent).toContain("Analyze blew up.");
+  });
+
+  const logEvent = (level: string, step: string, message: string) => ({
+    type: "log", level, step, message, at: "2024-01-01T00:00:01.000Z",
+  });
+
+  const logLinesIn = (root: FakeElement): FakeElement[] => root.find((e) => e.className === "logline");
+
+  it("renders log lines and filters them by level", async () => {
+    const { doc, byId } = fakeDocument();
+    const sources: FakeEventSource[] = [];
+    const env = envFor(doc, snapshotFetch(runningSnapshot) as () => Promise<unknown>, "#/progress/job1");
+    env.EventSource = class extends FakeEventSource {
+      constructor(url: string) {
+        super(url);
+        sources.push(this);
+      }
+    } as unknown as typeof EventSource;
+    startApp(env);
+    await flush();
+    sources[0]!.emit("log", logEvent("info", "analyze", "starting"));
+    sources[0]!.emit("log", logEvent("warn", "test", "slow"));
+    const progress = byId["view-progress"]!;
+    expect(logLinesIn(progress).map((l) => l.textContent)).toEqual([
+      expect.stringContaining("INFO analyze starting"),
+      expect.stringContaining("WARN test slow"),
+    ]);
+    expect(progress.textContent).toContain("2 of 2 lines shown");
+    const warnBox = progress.find((e) => e.attributes.name === "log-level" && e.attributes.value === "warn")[0]!;
+    warnBox.checked = false;
+    warnBox.listeners["change"]![0]!({});
+    expect(logLinesIn(progress)).toHaveLength(1);
+    expect(progress.textContent).toContain("1 of 2 lines shown");
+  });
+
+  it("shows the dropped-lines text only when lines were dropped", async () => {
+    const dropped = { ...runningSnapshot, logsDropped: 5 };
+    const shown = await open("#/progress/job1", snapshotFetch(dropped) as () => Promise<unknown>, "view-progress");
+    expect(shown.textContent).toContain("5 log lines were dropped.");
+    const clean = await open("#/progress/job1", snapshotFetch(runningSnapshot) as () => Promise<unknown>, "view-progress");
+    expect(clean.textContent).not.toContain("were dropped");
+  });
+
+  it("builds the DOM without innerHTML, outerHTML or insertAdjacentHTML", () => {
+    expect(appSource).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
   });
 });

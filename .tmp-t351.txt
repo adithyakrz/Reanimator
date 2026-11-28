@@ -1,0 +1,87 @@
+
+> reanimator@0.1.0 test
+> vitest --run
+
+
+ RUN  v5.1.1 C:/Files/Code/Reanimator
+
+ ❯ test/web/dashboard-dom.test.ts (20 tests | 2 failed) 96ms
+   ❯ Dashboard DOM (14)
+     × renders coverage under the badge and JSON and Markdown download links 26ms
+     × renders a details block per property with markup kept as text and the Disclaimer 8ms
+ ❯ test/testgen/test-artifacts.property.test.ts (1 test | 1 failed) 301779ms
+   ❯ FileTestGenerator artifacts (1)
+     × Property 16: Test artifact completeness 301771ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/testgen/test-artifacts.property.test.ts > FileTestGenerator artifacts > Property 16: Test artifact completeness
+TestTimeoutError: Test timed out in 300000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ test/testgen/test-artifacts.property.test.ts:54:3
+     52|   // Feature: reanimator, Property 16: Test artifact completeness
+     53|   // **Validates: Requirements 4.1, 4.2, 4.4, 4.7**
+     54|   it("Property 16: Test artifact completeness", async () => {
+       |   ^
+     55|     await fc.assert(
+     56|       fc.asyncProperty(specArb, fc.integer({ min: 0, max: 2 ** 31 - 1 …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  test/web/dashboard-dom.test.ts > Dashboard DOM > renders coverage under the badge and JSON and Markdown download links
+AssertionError: expected [ [ 'Download JSON', …(1) ], …(3) ] to deeply equal [ [ 'Download JSON', …(1) ], …(3) ]
+
+- Expected
++ Received
+
+@@ -7,12 +7,12 @@
+      "Download Markdown",
+      "/api/jobs/job1/report.md",
+    ],
+    [
+      "Back to Graveyard",
+-     "#/graveyard",
++     "",
+    ],
+    [
+      "Start a new resurrection",
+-     "#/graveyard/new",
++     "",
+    ],
+  ]
+
+ ❯ test/web/dashboard-dom.test.ts:222:55
+    220|     expect(view.children[badge + 1]!.textContent).toBe("Functions comp…
+    221|     const links = view.find((e) => e.tag === "a");
+    222|     expect(links.map((l) => [l.textContent, hrefOf(l)])).toEqual([
+       |                                                       ^
+    223|       ["Download JSON", "/api/jobs/job1/report.json"],
+    224|       ["Download Markdown", "/api/jobs/job1/report.md"],
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  test/web/dashboard-dom.test.ts > Dashboard DOM > renders a details block per property with markup kept as text and the Disclaimer
+AssertionError: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ test/web/dashboard-dom.test.ts:256:20
+    254|     const view = byId["view-report"]!;
+    255|     const blocks = view.find((e) => e.tag === "details");
+    256|     expect(blocks).toHaveLength(1);
+       |                    ^
+    257|     const text = blocks[0]!.textContent;
+    258|     expect(text).toContain(markup);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed | 86 passed (88)
+      Tests  3 failed | 437 passed (440)
+   Start at  16:29:07
+   Duration  306.81s (tests 95%, import 3%, transform 1%)
+

@@ -1,9 +1,10 @@
 /// <reference lib="dom" />
 /** Dashboard entry point: hash routing, Graveyard, Progress_View, Report_View and the server health banner. */
-import type { JobEvent } from "../pipeline/events.js";
-import type { EquivalenceReport } from "../report/report.js";
+import type { JobEvent, LogLevel } from "../pipeline/events.js";
+import type { EquivalenceReport, StepName } from "../report/report.js";
 import type { ScanResult } from "../scanner/scanner.js";
-import { badge, button, dataTable, gauge, panel, svgEl, type BadgeTone, type GaugeTone } from "./components.js";
+import type { JobSnapshot, JobSummary } from "../server/api-types.js";
+import { badge, button, dataTable, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone } from "./components.js";
 import { analyzeInstrument } from "./svg/analyze.js";
 import { apparatusInstrument, apparatusText, chargeFraction } from "./svg/apparatus.js";
 import { patchInstrument } from "./svg/patch.js";
@@ -14,15 +15,23 @@ import {
   apparatusState,
   assemblyLine,
   gaugeMax,
+  historyView,
   initialProgress,
+  ledgerTotals,
+  logLines,
+  progressFromSnapshot,
   progressReducer,
+  reportAvailability,
   reportView,
   sha256Hex,
+  shelfJars,
   STEP_ORDER,
   stripChart,
   tombstonesFrom,
   validateResurrectForm,
+  type HistoryItemView,
   type JobRequest,
+  type PropertyDetailView,
   type ProgressState,
   type ReportView,
   type SpecSummary,
@@ -36,8 +45,14 @@ interface RunModel {
   report: EquivalenceReport | null;
   spec?: SpecSummary;
   hash: HashState;
-  logs: string[];
+  logEvents: JobEvent[];
+  dropped: number;
+  logNode?: HTMLElement;
 }
+
+type SnapshotResult = { kind: "ok"; snapshot: JobSnapshot } | { kind: "unknown" } | { kind: "error"; message: string };
+
+const LOG_LEVELS: LogLevel[] = ["info", "warn", "error"];
 
 function progressFromReport(report: EquivalenceReport): ProgressState {
   const stopped = report.stoppedAt ?? null;
@@ -304,6 +319,70 @@ export function startApp(env: AppEnv): void {
     return { form, packageInput: spec.input };
   };
 
+  const ledgerTotalsRow = (summaries: JobSummary[]): string[] => {
+    const t = ledgerTotals(summaries);
+    return [
+      "Totals",
+      `${t.jobs} jobs, ${t.running} running, ${t.errors} errors`,
+      `${t.passes} pass, ${t.failures} fail, ${t.inconclusive} inconclusive`,
+      `${t.functionsCompared}/${t.functionsTotal} functions, ${t.cases} cases, ${t.mismatches} mismatches, ${t.timeouts} timeouts`,
+    ];
+  };
+
+  const historyLinks = (item: HistoryItemView): HTMLElement => {
+    const entry = el(doc, "li");
+    entry.append(el(doc, "span", `${item.package} ${item.statusText}${item.verdictText === null ? "" : ` ${item.verdictText}`} ${item.startedAt} `));
+    entry.append(button(doc, { label: `Progress of ${item.package}`, href: item.progressHref }));
+    if (item.reportHref !== null) entry.append(button(doc, { label: `Report of ${item.package}`, href: item.reportHref }));
+    return entry;
+  };
+
+  const specimenShelf = (summaries: JobSummary[]): HTMLElement => {
+    const { jars, hidden } = shelfJars(summaries);
+    const shelf = el(doc, "ul", undefined, "shelf");
+    for (const jar of jars) {
+      const item = el(doc, "li", undefined, `jar ${jar.state}`);
+      item.append(button(doc, { label: `${jar.label} ${jar.verdictText}`, href: jar.href }));
+      shelf.append(item);
+    }
+    const nodes: Node[] = [shelf];
+    if (hidden > 0) nodes.push(el(doc, "p", `${hidden} more not shown`, "muted"));
+    return panel(doc, { title: "Specimen shelf", headingLevel: 3 }, ...nodes);
+  };
+
+  const renderHistory = (container: HTMLElement, summaries: JobSummary[]): void => {
+    if (summaries.length === 0) {
+      replaceContent(container, el(doc, "p", "No jobs have run since the server started.", "muted"));
+      return;
+    }
+    const items = historyView(summaries);
+    const ledger = dataTable(doc, {
+      caption: "Ledger",
+      columns: ["Package", "Status", "Verdict", "Started"],
+      rows: items.map((i) => [i.package, i.statusText, i.verdictText ?? "", i.startedAt]),
+      totals: ledgerTotalsRow(summaries),
+    });
+    const list = el(doc, "ul", undefined, "history-list");
+    list.append(...items.map(historyLinks));
+    replaceContent(
+      container,
+      panel(doc, { title: "Ledger", headingLevel: 3 }, ledger),
+      panel(doc, { title: "History", headingLevel: 3 }, list),
+      specimenShelf(summaries),
+    );
+  };
+
+  const loadHistory = async (container: HTMLElement, isCurrent: () => boolean): Promise<void> => {
+    try {
+      const res = await request("/api/jobs");
+      if (!res.ok) return;
+      const summaries = (await res.json()) as JobSummary[];
+      if (isCurrent() && Array.isArray(summaries)) renderHistory(container, summaries);
+    } catch {
+      return;
+    }
+  };
+
   const renderGraveyard = (focusForm: boolean): void => {
     const input = el(doc, "input");
     input.type = "file";
@@ -316,8 +395,12 @@ export function startApp(env: AppEnv): void {
     const results = el(doc, "div");
     results.id = "graveyard-results";
     const { form, packageInput } = resurrectForm();
-    replaceContent(views.graveyard, panel(doc, { title: "Graveyard" }, form, label, status, results));
+    const history = el(doc, "div");
+    history.id = "graveyard-history";
+    replaceContent(views.graveyard, panel(doc, { title: "Graveyard" }, form, label, status, results, history));
     renderTombstones(results, [], status);
+    const generationAtOpen = generation;
+    void loadHistory(history, () => generation === generationAtOpen);
     if (focusForm) packageInput.focus();
     input.addEventListener("change", () => {
       const file = input.files?.[0];
@@ -407,6 +490,45 @@ export function startApp(env: AppEnv): void {
     );
   };
 
+  const notShown = (count: number, noun: string): HTMLElement[] =>
+    count > 0 ? [el(doc, "p", `${count} more ${noun} not shown`, "muted not-shown")] : [];
+
+  const propertyDetailBlock = (detail: PropertyDetailView): HTMLElement => {
+    const block = el(doc, "details", undefined, "property-detail");
+    block.append(
+      el(doc, "summary", `${detail.functionName}: ${detail.mismatchCount} mismatches, ${detail.timeoutCount} timeouts`),
+    );
+    if (detail.mismatchCount > 0) {
+      block.append(
+        dataTable(doc, {
+          caption: `Mismatches for ${detail.functionName}`,
+          columns: ["Function", "Input", "Entry point", "Original_Version result", "Patched_Version result"],
+          rows: detail.mismatches.map((m) => [m.functionName, m.input, m.entryPoint, m.originalResult, m.patchedResult]),
+        }),
+        ...notShown(detail.mismatchesNotShown, "mismatches"),
+      );
+    }
+    if (detail.timeoutCount > 0) {
+      const list = el(doc, "ul", undefined, "timeout-list");
+      list.append(
+        ...detail.timeouts.map((t) =>
+          el(doc, "li", `${t.entryPoint}, Case ${t.caseIndex}, ${t.side} timed out (${t.reason})`),
+        ),
+      );
+      block.append(el(doc, "p", `Timeout_Cases: ${detail.timeoutCount}`), list, ...notShown(detail.timeoutsNotShown, "timeout cases"));
+    }
+    return block;
+  };
+
+  const reportLinks = (): HTMLElement => {
+    const links = el(doc, "p", undefined, "report-links");
+    links.append(
+      button(doc, { label: "Back to Graveyard", href: "#/graveyard" }),
+      button(doc, { label: "Start a new resurrection", href: "#/graveyard/new" }),
+    );
+    return links;
+  };
+
   const reportDetails = (jobId: string, report: EquivalenceReport): Node[] => {
     const view = reportView(report, jobId);
     const table = dataTable(doc, {
@@ -422,6 +544,7 @@ export function startApp(env: AppEnv): void {
     return [
       ...stopped,
       panel(doc, { title: "Properties", headingLevel: 3 }, table),
+      ...view.details.map(propertyDetailBlock),
       panel(
         doc,
         { title: "Excluded functions", headingLevel: 3 },
@@ -435,6 +558,7 @@ export function startApp(env: AppEnv): void {
         downloadButton("Download JSON", view.downloads.json, "equivalence-report.json"),
         downloadButton("Download Markdown", view.downloads.markdown, "equivalence-report.md"),
       ),
+      reportLinks(),
     ];
   };
 
@@ -449,10 +573,24 @@ export function startApp(env: AppEnv): void {
     return nodes;
   };
 
+  const checkedIn = <T extends string>(node: HTMLElement | undefined, group: string, all: readonly T[]): T[] =>
+    node === undefined
+      ? [...all]
+      : Array.from(node.querySelectorAll<HTMLInputElement>(`input[name="${group}"]`))
+          .filter((input) => input.checked)
+          .map((input) => input.value as T);
+
+  const buildLog = (m: RunModel): HTMLElement =>
+    logView(doc, {
+      lines: logLines(m.logEvents),
+      levels: checkedIn(m.logNode, "log-level", LOG_LEVELS),
+      steps: checkedIn<StepName>(m.logNode, "log-step", STEP_ORDER),
+      dropped: m.dropped,
+    });
+
   const logRegion = (m: RunModel): HTMLElement => {
-    const lines = el(doc, "ul", undefined, "log-lines");
-    lines.append(...m.logs.map((line) => el(doc, "li", line)));
-    return region("Log", "log", m.logs.length === 0 ? el(doc, "p", "No log events yet.", "muted") : lines);
+    m.logNode ??= buildLog(m);
+    return region("Log", "log", m.logNode);
   };
 
   const runRegions = (m: RunModel): Node[] => [
@@ -471,8 +609,30 @@ export function startApp(env: AppEnv): void {
     hasJob,
     report: null,
     hash: { kind: "unavailable" },
-    logs: [],
+    logEvents: [],
+    dropped: 0,
   });
+
+  const fetchSnapshot = async (jobId: string): Promise<SnapshotResult> => {
+    const res = await request(`/api/jobs/${encodeURIComponent(jobId)}`);
+    if (res.status === 404) return { kind: "unknown" };
+    if (!res.ok) return { kind: "error", message: await apiError(res) };
+    return { kind: "ok", snapshot: (await res.json()) as JobSnapshot };
+  };
+
+  const unknownJob = (section: HTMLElement): void =>
+    replaceContent(
+      section,
+      panel(
+        doc,
+        { title: "Unknown job" },
+        el(doc, "p", "This job is unknown. Jobs are kept only until the server restarts."),
+        button(doc, { label: "Back to Graveyard", href: "#/graveyard" }),
+      ),
+    );
+
+  const failedLoad = (section: HTMLElement, message: string): void =>
+    replaceContent(section, el(doc, "p", message, "step-reason"));
 
   const computeHash = async (bytes: ArrayBuffer): Promise<HashState> => {
     if (env.subtle === undefined) return { kind: "unavailable" };
@@ -513,13 +673,26 @@ export function startApp(env: AppEnv): void {
 
   const progressTitle = (jobId: string): HTMLElement => el(doc, "h2", `Progress for job ${jobId}`);
 
-  const openProgress = (jobId: string): void => {
-    lineState = initialProgress();
+  const openProgress = async (jobId: string): Promise<void> => {
+    resetLine();
+    const generationAtOpen = generation;
+    const isCurrent = (): boolean => generation === generationAtOpen;
+    replaceContent(views.progress, el(doc, "p", "Loading job...", "muted"));
+    let result: SnapshotResult;
+    try {
+      result = await fetchSnapshot(jobId);
+    } catch (e) {
+      if (isCurrent()) failedLoad(views.progress, errorMessage(e));
+      return;
+    }
+    if (!isCurrent()) return;
+    if (result.kind === "unknown") return unknownJob(views.progress);
+    if (result.kind === "error") return failedLoad(views.progress, result.message);
+    lineState = progressFromSnapshot(result.snapshot);
     hasJob = true;
     renderLine();
     const model = newModel(jobId, lineState, true);
-    const generationAtOpen = generation;
-    const isCurrent = (): boolean => generation === generationAtOpen;
+    model.dropped = result.snapshot.logsDropped;
     const rerender = (): void => replaceContent(views.progress, progressTitle(jobId), ...runRegions(model));
     rerender();
     const source = new env.EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
@@ -534,13 +707,26 @@ export function startApp(env: AppEnv): void {
       const event = JSON.parse(data) as JobEvent;
       lineState = progressReducer(lineState, event);
       model.progress = lineState;
-      if (event.type === "log") model.logs.push(`${event.at} ${event.level} ${event.step} ${event.message}`);
+      if (event.type === "log") {
+        model.logEvents.push(event);
+        model.logNode = buildLog(model);
+      }
       renderLine();
       rerender();
-      if (event.type === "log") return;
-      if (event.type !== "step") {
-        finish();
-        if (event.type === "done") void loadRunData(model, rerender, isCurrent).catch(() => undefined);
+      if (event.type === "log" || event.type === "step") return;
+      finish();
+      void refreshDropped();
+      if (event.type === "done") void loadRunData(model, rerender, isCurrent).catch(() => undefined);
+    };
+    const refreshDropped = async (): Promise<void> => {
+      try {
+        const latest = await fetchSnapshot(jobId);
+        if (latest.kind !== "ok" || !isCurrent() || latest.snapshot.logsDropped === model.dropped) return;
+        model.dropped = latest.snapshot.logsDropped;
+        model.logNode = buildLog(model);
+        rerender();
+      } catch {
+        return;
       }
     };
     for (const type of ["step", "log", "done", "error"]) source.addEventListener(type, apply);
@@ -555,6 +741,30 @@ export function startApp(env: AppEnv): void {
     const generationAtOpen = generation;
     const isCurrent = (): boolean => generation === generationAtOpen;
     const model = newModel(jobId, initialProgress(), true);
+    let result: SnapshotResult;
+    try {
+      result = await fetchSnapshot(jobId);
+    } catch (e) {
+      if (isCurrent()) failedLoad(views.report, errorMessage(e));
+      return;
+    }
+    if (!isCurrent()) return;
+    if (result.kind === "unknown") return unknownJob(views.report);
+    if (result.kind === "error") return failedLoad(views.report, result.message);
+    const availability = reportAvailability(result.snapshot);
+    if (availability.kind === "not-ready") {
+      return replaceContent(
+        views.report,
+        panel(
+          doc,
+          { title: "Report not ready" },
+          el(doc, "p", availability.message),
+          button(doc, { label: "View progress", href: availability.progressHref }),
+        ),
+      );
+    }
+    if (availability.kind === "failed") return failedLoad(views.report, availability.message);
+    model.dropped = result.snapshot.logsDropped;
     const rerender = (): void => {
       const report = model.report;
       if (report === null) return;
@@ -589,7 +799,9 @@ export function startApp(env: AppEnv): void {
       return renderGraveyard(route.focusForm);
     }
     if (route.view === "progress") {
-      return route.jobId === null ? noJob(views.progress, "Progress") : openProgress(route.jobId);
+      if (route.jobId === null) return noJob(views.progress, "Progress");
+      void openProgress(route.jobId);
+      return;
     }
     if (route.jobId === null) return noJob(views.report, "Report");
     void loadReport(route.jobId);
