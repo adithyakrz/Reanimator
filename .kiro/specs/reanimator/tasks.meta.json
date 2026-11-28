@@ -179,6 +179,14 @@
     "33.2 Write property test for form validation": {
       "status": "passed",
       "lastRunTimestamp": 1795858695728
+    },
+    "34.7 Write property test for the log filter": {
+      "status": "passed",
+      "lastRunTimestamp": 1795861416545
+    },
+    "34.3 Write property test for restoring a job": {
+      "status": "passed",
+      "lastRunTimestamp": 1795861911609
     }
   },
   "executionHistory": {
@@ -2101,6 +2109,109 @@
         "executionId": "fe790c90-be99-4143-8875-b7d92dd950a4",
         "chatSessionId": "sess_b3b46749-50a2-4803-b710-35962140eada",
         "timestamp": 1795859672693
+      }
+    ],
+    "34.6 Implement `logLines` and `filterLogs` in `src/web/view-models.ts`": [
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795860666833
+      },
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861190035
+      }
+    ],
+    "34.7 Write property test for the log filter": [
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861194075
+      },
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861427468
+      }
+    ],
+    "34.1 Implement `historyView`, `progressFromSnapshot`, and `reportAvailability` in `src/web/view-models.ts`": [
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861437432
+      },
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861642654
+      }
+    ],
+    "34.4 Implement `ledgerTotals` and `shelfJars` in `src/web/view-models.ts`": [
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861651160
+      },
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861831052
+      }
+    ],
+    "34.2 Write property test for the history view": [
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861838002
+      },
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795862144083
+      }
+    ],
+    "34.3 Write property test for restoring a job": [
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861838207
+      },
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795862144961
+      }
+    ],
+    "34.5 Write property test for the ledger totals and the shelf": [
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861838464
+      },
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795862145470
+      }
+    ],
+    "34.8 Implement `logView` in `src/web/components.ts` and the jar and shelf SVG in `src/web/svg/jar.ts`": [
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795861838681
+      },
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795862309088
+      }
+    ],
+    "34. History, restore, and log view models": [
+      {
+        "executionId": "053d518a-b227-4843-9e0c-f7453bcab2a0",
+        "chatSessionId": "sess_54db3ad2-a6a1-4147-8acf-881e37974f18",
+        "timestamp": 1795862309410
       }
     ]
   }

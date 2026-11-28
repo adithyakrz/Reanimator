@@ -1,5 +1,8 @@
 /// <reference lib="dom" />
 /** DOM helpers for the Dashboard. Text goes through textContent and attributes through setAttribute, never through HTML strings. */
+import type { LogLevel } from "../pipeline/events.js";
+import type { StepName } from "../report/report.js";
+import { filterLogs, STEP_ORDER, type LogLineView } from "./view-models.js";
 
 export interface SvgNode {
   tag: string;
@@ -175,4 +178,103 @@ export function dataTable(
   }
   wrapper.appendChild(table);
   return wrapper;
+}
+
+const LOG_LEVELS: readonly LogLevel[] = ["info", "warn", "error"];
+const PIN_TOLERANCE_PX = 8;
+
+function clockTime(at: string): string {
+  const time = new Date(at);
+  return Number.isNaN(time.getTime()) ? at : time.toISOString().slice(11, 19);
+}
+
+function logLine(doc: Document, line: LogLineView): HTMLElement {
+  const element = make(doc, "div", "logline");
+  element.setAttribute("data-level", line.level);
+  element.setAttribute("data-step", line.step);
+  const time = make(doc, "time", undefined, clockTime(line.at));
+  time.setAttribute("title", line.at);
+  element.append(time, ` ${line.level.toUpperCase()} ${line.step} `, make(doc, "span", "logmessage", line.message));
+  return element;
+}
+
+function filterBox<T extends string>(doc: Document, group: string, value: T, checked: boolean, onChange: () => void): HTMLElement {
+  const label = make(doc, "label");
+  const input = make(doc, "input");
+  input.setAttribute("type", "checkbox");
+  input.setAttribute("name", group);
+  input.setAttribute("value", value);
+  input.checked = checked;
+  input.addEventListener("change", onChange);
+  label.append(input, ` ${value}`);
+  return label;
+}
+
+function filterFieldset(
+  doc: Document,
+  legend: string,
+  group: string,
+  values: readonly string[],
+  selected: readonly string[],
+  onChange: () => void,
+): HTMLElement {
+  const fieldset = make(doc, "fieldset");
+  fieldset.appendChild(make(doc, "legend", undefined, legend));
+  for (const value of values) fieldset.appendChild(filterBox(doc, group, value, selected.includes(value), onChange));
+  return fieldset;
+}
+
+function checkedValues<T extends string>(root: HTMLElement, group: string): Set<T> {
+  const inputs = root.querySelectorAll<HTMLInputElement>(`input[name="${group}"]`);
+  return new Set(Array.from(inputs).filter((input) => input.checked).map((input) => input.value as T));
+}
+
+export function logView(
+  doc: Document,
+  opts: { lines: LogLineView[]; levels: LogLevel[]; steps: StepName[]; dropped: number },
+): HTMLElement {
+  const root = make(doc, "div", "logview-wrap");
+  const log = make(doc, "div", "logview");
+  log.setAttribute("role", "log");
+  log.setAttribute("aria-live", "off");
+  log.setAttribute("aria-label", "Pipeline log");
+  log.setAttribute("tabindex", "0");
+  const status = make(doc, "p");
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  const jump = button(doc, { label: "Jump to newest", tone: "quiet" });
+  let pinned = true;
+
+  const syncJump = (): void => {
+    jump.hidden = pinned;
+  };
+  const render = (): void => {
+    const shown = filterLogs(opts.lines, {
+      levels: checkedValues<LogLevel>(root, "log-level"),
+      steps: checkedValues<StepName>(root, "log-step"),
+    });
+    log.replaceChildren(...shown.map((line) => logLine(doc, line)));
+    status.textContent = `${shown.length} of ${opts.lines.length} lines shown`;
+    if (pinned) log.scrollTop = log.scrollHeight;
+  };
+  log.addEventListener("scroll", () => {
+    pinned = log.scrollHeight - log.scrollTop - log.clientHeight <= PIN_TOLERANCE_PX;
+    syncJump();
+  });
+  jump.addEventListener("click", () => {
+    pinned = true;
+    log.scrollTop = log.scrollHeight;
+    syncJump();
+  });
+
+  root.append(
+    filterFieldset(doc, "Levels", "log-level", LOG_LEVELS, opts.levels, render),
+    filterFieldset(doc, "Steps", "log-step", STEP_ORDER, opts.steps, render),
+    status,
+  );
+  if (opts.dropped > 0) root.appendChild(make(doc, "p", "log-dropped", `${opts.dropped} log lines were dropped.`));
+  root.append(log, jump);
+  render();
+  syncJump();
+  return root;
 }

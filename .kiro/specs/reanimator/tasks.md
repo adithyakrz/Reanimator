@@ -648,28 +648,28 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
     - A failed response shows the server message as before. The mapped messages arrive with task 38.2.
     - Update the existing `parseRoute` tests for the `focusForm` field
     - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.7, 14.8, 14.37_
-- [ ] 34. History, restore, and log view models
-  - [ ] 34.1 Implement `historyView`, `progressFromSnapshot`, and `reportAvailability` in `src/web/view-models.ts`
+- [x] 34. History, restore, and log view models
+  - [x] 34.1 Implement `historyView`, `progressFromSnapshot`, and `reportAvailability` in `src/web/view-models.ts`
     - Add `HistoryItemView` and `ReportAvailability`, import `JobSummary` and `JobSnapshot` as types from `src/server/api-types.ts`, and reuse the verdict text and class tables of `reportView`
     - _Requirements: 14.18, 14.19, 14.20, 14.21, 14.22, 14.24_
-  - [ ] 34.2 Write property test for the history view
+  - [x] 34.2 Write property test for the history view
     - **Property 38: History view model lists every job with correct links**
     - **Validates: Requirements 14.18, 14.19, 14.20**
-  - [ ] 34.3 Write property test for restoring a job
+  - [x] 34.3 Write property test for restoring a job
     - **Property 39: A restored job matches the job as watched**
     - Build the snapshot with the job runner from scripted events
     - **Validates: Requirements 14.21, 14.22, 14.24**
-  - [ ] 34.4 Implement `ledgerTotals` and `shelfJars` in `src/web/view-models.ts`
+  - [x] 34.4 Implement `ledgerTotals` and `shelfJars` in `src/web/view-models.ts`
     - _Requirements: 15.27, 15.28, 15.30, 15.32_
-  - [ ] 34.5 Write property test for the ledger totals and the shelf
+  - [x] 34.5 Write property test for the ledger totals and the shelf
     - **Property 53: Ledger totals and the shelf equal the data totals**
     - **Validates: Requirements 15.27, 15.28, 15.30, 15.32**
-  - [ ] 34.6 Implement `logLines` and `filterLogs` in `src/web/view-models.ts`
+  - [x] 34.6 Implement `logLines` and `filterLogs` in `src/web/view-models.ts`
     - _Requirements: 15.33, 15.34_
-  - [ ] 34.7 Write property test for the log filter
+  - [x] 34.7 Write property test for the log filter
     - **Property 47: The log filter keeps exactly the matching lines in order**
     - **Validates: Requirements 15.33, 15.34**
-  - [ ] 34.8 Implement `logView` in `src/web/components.ts` and the jar and shelf SVG in `src/web/svg/jar.ts`
+  - [x] 34.8 Implement `logView` in `src/web/components.ts` and the jar and shelf SVG in `src/web/svg/jar.ts`
     - `logView` renders monospace text lines through `textContent`, a fieldset of level and step checkboxes, the "N of M lines shown" status, the pinned-to-newest behavior with a "Jump to newest" button, and the dropped-lines text
     - The shelf builder draws a glowing, cracked, dim, or warming jar for each `Jar` with its text label and a link, and the totals gauges
     - _Requirements: 15.28, 15.30, 15.31, 15.33, 15.34, 15.35, 15.36_

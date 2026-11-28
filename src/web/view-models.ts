@@ -1,5 +1,5 @@
 /** Pure Dashboard view models. No DOM or server imports, so they run in the browser and in tests. */
-import type { JobEvent, StepStatus } from "../pipeline/events.js";
+import type { JobEvent, LogLevel, StepStatus } from "../pipeline/events.js";
 import type {
   EquivalenceReport,
   MismatchRecord,
@@ -9,6 +9,7 @@ import type {
   Verdict,
 } from "../report/report.js";
 import type { CallOutcome } from "../sandbox/sandbox.js";
+import type { JobSnapshot, JobSummary, ReportTotals } from "../server/api-types.js";
 import type { ScanEntry, ScanResult } from "../scanner/scanner.js";
 import type { Wire } from "../wire/codec.js";
 
@@ -571,4 +572,165 @@ export function validateResurrectForm(fields: ResurrectFormFields): ResurrectFor
   if (seed !== undefined && seed !== null) request.seed = seed;
   if (runs !== undefined && runs !== null) request.runs = runs;
   return { ok: true, request };
+}
+
+export interface HistoryItemView {
+  jobId: string;
+  package: string;
+  statusText: "Running" | "Finished" | "Error";
+  verdictText: ReportView["verdictText"] | null;
+  verdictClass: ReportView["verdictClass"] | null;
+  startedAt: string;
+  progressHref: string;
+  reportHref: string | null;
+}
+
+export type ReportAvailability =
+  | { kind: "ready"; report: EquivalenceReport }
+  | { kind: "not-ready"; message: string; progressHref: string }
+  | { kind: "failed"; message: string };
+
+const STATUS_TEXT = { running: "Running", finished: "Finished", error: "Error" } as const;
+
+function startTime(summary: JobSummary): number {
+  const time = Date.parse(summary.startedAt);
+  return Number.isNaN(time) ? 0 : time;
+}
+
+function historyItem(summary: JobSummary): HistoryItemView {
+  const id = encodeURIComponent(summary.jobId);
+  const verdict = summary.status === "finished" ? summary.verdict : null;
+  return {
+    jobId: summary.jobId,
+    package: summary.package,
+    statusText: STATUS_TEXT[summary.status],
+    verdictText: verdict === null ? null : VERDICT_TEXT[verdict],
+    verdictClass: verdict === null ? null : VERDICT_CLASS[verdict],
+    startedAt: summary.startedAt,
+    progressHref: `#/progress/${id}`,
+    reportHref: summary.status === "finished" ? `#/report/${id}` : null,
+  };
+}
+
+export function historyView(summaries: JobSummary[]): HistoryItemView[] {
+  return [...summaries].sort((a, b) => startTime(b) - startTime(a)).map(historyItem);
+}
+
+export interface LedgerTotals {
+  jobs: number;
+  passes: number;
+  failures: number;
+  inconclusive: number;
+  errors: number;
+  running: number;
+  functionsCompared: number;
+  functionsTotal: number;
+  cases: number;
+  mismatches: number;
+  timeouts: number;
+}
+
+function tally(summaries: JobSummary[], matches: (summary: JobSummary) => boolean): number {
+  return summaries.filter(matches).length;
+}
+
+function sumTotals(summaries: JobSummary[], key: keyof ReportTotals): number {
+  return summaries.reduce((sum, s) => sum + (s.status === "finished" ? (s.totals?.[key] ?? 0) : 0), 0);
+}
+
+function finishedWith(verdict: Verdict): (summary: JobSummary) => boolean {
+  return (s) => s.status === "finished" && s.verdict === verdict;
+}
+
+export function ledgerTotals(summaries: JobSummary[]): LedgerTotals {
+  return {
+    jobs: summaries.length,
+    passes: tally(summaries, finishedWith("pass")),
+    failures: tally(summaries, finishedWith("fail")),
+    inconclusive: tally(summaries, finishedWith("inconclusive")),
+    errors: tally(summaries, (s) => s.status === "error"),
+    running: tally(summaries, (s) => s.status === "running"),
+    functionsCompared: sumTotals(summaries, "functionsCompared"),
+    functionsTotal: sumTotals(summaries, "functionsTotal"),
+    cases: sumTotals(summaries, "cases"),
+    mismatches: sumTotals(summaries, "mismatches"),
+    timeouts: sumTotals(summaries, "timeouts"),
+  };
+}
+
+export interface Jar {
+  jobId: string;
+  label: string;
+  state: "glow" | "cracked" | "dim" | "warming";
+  verdictText: string;
+  href: string;
+}
+
+export const SHELF_CAP = 24;
+
+function jarAppearance(summary: JobSummary): Pick<Jar, "state" | "verdictText"> {
+  if (summary.status === "running") return { state: "warming", verdictText: "RUNNING" };
+  if (summary.status === "error") return { state: "cracked", verdictText: "ERROR" };
+  if (summary.verdict === "pass") return { state: "glow", verdictText: "PASS" };
+  if (summary.verdict === "fail") return { state: "cracked", verdictText: "FAIL" };
+  return { state: "dim", verdictText: "INCONCLUSIVE" };
+}
+
+function jarFor(summary: JobSummary): Jar {
+  const id = encodeURIComponent(summary.jobId);
+  const route = summary.status === "finished" ? "report" : "progress";
+  return { jobId: summary.jobId, label: summary.package, ...jarAppearance(summary), href: `#/${route}/${id}` };
+}
+
+export function shelfJars(summaries: JobSummary[], cap = SHELF_CAP): { jars: Jar[]; hidden: number } {
+  const limit = Math.max(0, Math.floor(cap));
+  const newestFirst = [...summaries].sort((a, b) => startTime(b) - startTime(a));
+  const jars = newestFirst.slice(0, limit).map(jarFor);
+  return { jars, hidden: summaries.length - jars.length };
+}
+
+export function progressFromSnapshot(snapshot: JobSnapshot): ProgressState {
+  const steps = initialProgress().steps;
+  for (const step of STEP_ORDER) {
+    const { status, reason } = snapshot.steps[step];
+    steps[step] = reason === undefined ? { status } : { status, reason };
+  }
+  const state: ProgressState = { steps };
+  if (snapshot.verdict !== null) state.verdict = snapshot.verdict;
+  if (snapshot.error !== null) state.error = snapshot.error;
+  return state;
+}
+
+export function reportAvailability(snapshot: JobSnapshot): ReportAvailability {
+  if (snapshot.report !== undefined) return { kind: "ready", report: snapshot.report };
+  if (snapshot.status === "running") {
+    return {
+      kind: "not-ready",
+      message: "The report is not ready yet. The job is still running.",
+      progressHref: `#/progress/${encodeURIComponent(snapshot.jobId)}`,
+    };
+  }
+  return { kind: "failed", message: snapshot.error ?? "The job ended without a report." };
+}
+
+export interface LogLineView {
+  id: number;
+  at: string;
+  level: LogLevel;
+  step: StepName;
+  message: string;
+}
+export interface LogFilter {
+  levels: ReadonlySet<LogLevel>;
+  steps: ReadonlySet<StepName>;
+}
+export function logLines(events: JobEvent[]): LogLineView[] {
+  return events.flatMap((event, index): LogLineView[] =>
+    event.type === "log"
+      ? [{ id: index + 1, at: event.at, level: event.level, step: event.step, message: event.message }]
+      : [],
+  );
+}
+export function filterLogs(lines: LogLineView[], filter: LogFilter): LogLineView[] {
+  return lines.filter((line) => filter.levels.has(line.level) && filter.steps.has(line.step));
 }
