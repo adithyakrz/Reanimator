@@ -167,6 +167,10 @@
     "29.4 Write property test for report totals": {
       "status": "passed",
       "lastRunTimestamp": 1795848531193
+    },
+    "30.2 Write property test for the anatomy": {
+      "status": "passed",
+      "lastRunTimestamp": 1795850672821
     }
   },
   "executionHistory": {
@@ -1860,6 +1864,61 @@
         "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
         "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
         "timestamp": 1795848762113
+      }
+    ],
+    "30.1 Implement `anatomyFrom` and `SpecSummary` in `src/web/view-models.ts`": [
+      {
+        "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
+        "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
+        "timestamp": 1795850363693
+      },
+      {
+        "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
+        "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
+        "timestamp": 1795850491319
+      }
+    ],
+    "30.3 Implement the SVG helpers and the Analyze Instrument in `src/web/svg/shared.ts` and `src/web/svg/analyze.ts`": [
+      {
+        "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
+        "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
+        "timestamp": 1795850491810
+      },
+      {
+        "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
+        "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
+        "timestamp": 1795850695783
+      }
+    ],
+    "30.2 Write property test for the anatomy": [
+      {
+        "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
+        "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
+        "timestamp": 1795850492184
+      },
+      {
+        "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
+        "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
+        "timestamp": 1795850695446
+      }
+    ],
+    "30.4 Write example tests for the Analyze Instrument tree": [
+      {
+        "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
+        "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
+        "timestamp": 1795850700935
+      },
+      {
+        "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
+        "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
+        "timestamp": 1795850908332
+      }
+    ],
+    "30. Package analysis and the Anatomy_Diagram": [
+      {
+        "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
+        "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
+        "timestamp": 1795850908906
       }
     ]
   }

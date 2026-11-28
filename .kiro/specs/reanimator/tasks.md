@@ -585,16 +585,16 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - [x] 29.5 Write server tests for the job history
     - `GET /api/jobs` is empty on a new server, lists started jobs newest first with status, verdict, and totals, `GET /api/jobs/:id` includes `startedAt`, `status`, `verdict`, and `logsDropped`, a second concurrent job still gets 409, an unknown id gets 404, and the Behavior_Spec route answers 404 before the job ends and the function list after
     - _Requirements: 14.15, 14.16, 14.17, 14.23, 14.29, 15.29_
-- [ ] 30. Package analysis and the Anatomy_Diagram
-  - [ ] 30.1 Implement `anatomyFrom` and `SpecSummary` in `src/web/view-models.ts`
+- [x] 30. Package analysis and the Anatomy_Diagram
+  - [x] 30.1 Implement `anatomyFrom` and `SpecSummary` in `src/web/view-models.ts`
     - _Requirements: 15.19, 15.32_
-  - [ ] 30.2 Write property test for the anatomy
+  - [x] 30.2 Write property test for the anatomy
     - **Property 52: The function anatomy accounts for every function in the report**
     - **Validates: Requirements 15.19, 15.32**
-  - [ ] 30.3 Implement the SVG helpers and the Analyze Instrument in `src/web/svg/shared.ts` and `src/web/svg/analyze.ts`
+  - [x] 30.3 Implement the SVG helpers and the Analyze Instrument in `src/web/svg/shared.ts` and `src/web/svg/analyze.ts`
     - Pure functions that return `SvgNode` trees: the microscope, the specimen slide with compared, excluded, and unprobed parts drawn with different shapes and labels, the lens state, the "No specimen yet" state, and a `<title>` and `<desc>` that state the real counts
     - _Requirements: 15.18, 15.19, 15.32, 15.50_
-  - [ ] 30.4 Write example tests for the Analyze Instrument tree
+  - [x] 30.4 Write example tests for the Analyze Instrument tree
     - Each part state has its own shape and text, the `<desc>` contains the counts of the given anatomy, more than 24 parts show "+N more", and no part appears for an empty anatomy
     - _Requirements: 15.19, 15.50_
 - [ ] 31. Run view: Apparatus, Strip_Chart, patch gauge, and Certificate

@@ -123,6 +123,64 @@ export function reportView(report: EquivalenceReport, jobId = ""): ReportView {
   };
 }
 
+export interface SpecSummary {
+  functions: { name: string; parameterCount: number; moduleFormat?: string }[];
+}
+
+export interface AnatomyPart {
+  name: string;
+  state: "compared" | "excluded" | "unprobed";
+  reason?: string;
+  parameterCount?: number;
+}
+
+export interface Anatomy {
+  parts: AnatomyPart[];
+  total: number;
+  compared: number;
+  excluded: number;
+  unprobed: number;
+  coverage: string;
+}
+
+function distinct(names: string[]): string[] {
+  return [...new Set(names)];
+}
+
+export function anatomyFrom(report: EquivalenceReport | null, spec?: SpecSummary): Anatomy {
+  const parameterCounts = new Map((spec?.functions ?? []).map((f) => [f.name, f.parameterCount]));
+  const withCount = (part: AnatomyPart): AnatomyPart => {
+    const count = parameterCounts.get(part.name);
+    return count === undefined ? part : { ...part, parameterCount: count };
+  };
+  const comparedNames = distinct(report?.properties.map((p) => p.functionName) ?? []);
+  const excludedParts = (report?.excludedFunctions ?? []).map((e) => ({
+    name: e.functionName,
+    reason: e.reason,
+  }));
+  const taken = new Set([...comparedNames, ...excludedParts.map((e) => e.name)]);
+  const compared = comparedNames.map((name) => withCount({ name, state: "compared" }));
+  const excluded = excludedParts.map(({ name, reason }) =>
+    withCount({ name, state: "excluded", reason }),
+  );
+  const unprobedNames = spec ? distinct(spec.functions.map((f) => f.name)).filter((n) => !taken.has(n)) : [];
+  const unnamed = spec || !report ? 0 : Math.max(0, report.functionsTotal - compared.length - excluded.length);
+  const unprobed: AnatomyPart[] = [
+    ...unprobedNames.map((name) => withCount({ name, state: "unprobed" })),
+    ...Array.from({ length: unnamed }, (): AnatomyPart => ({ name: "", state: "unprobed" })),
+  ];
+  const total = report ? report.functionsTotal : (spec ? distinct(spec.functions.map((f) => f.name)).length : 0);
+  const comparedCount = report ? report.functionsCompared : 0;
+  return {
+    parts: [...compared, ...excluded, ...unprobed],
+    total,
+    compared: compared.length,
+    excluded: excluded.length,
+    unprobed: unprobed.length,
+    coverage: `Functions compared: ${comparedCount} of ${total}`,
+  };
+}
+
 const MIN_GAUGE_MAX = 10;
 const GAUGE_MULTIPLIERS = [1, 2, 5] as const;
 
