@@ -597,27 +597,27 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - [x] 30.4 Write example tests for the Analyze Instrument tree
     - Each part state has its own shape and text, the `<desc>` contains the counts of the given anatomy, more than 24 parts show "+N more", and no part appears for an empty anatomy
     - _Requirements: 15.19, 15.50_
-- [ ] 31. Run view: Apparatus, Strip_Chart, patch gauge, and Certificate
-  - [ ] 31.1 Implement `stripChart` in `src/web/view-models.ts`
+- [x] 31. Run view: Apparatus, Strip_Chart, patch gauge, and Certificate
+  - [x] 31.1 Implement `stripChart` in `src/web/view-models.ts`
     - _Requirements: 15.20, 15.32_
-  - [ ] 31.2 Write property test for the strip chart geometry
+  - [x] 31.2 Write property test for the strip chart geometry
     - **Property 51: Strip chart geometry follows the real property results**
     - **Validates: Requirements 15.20, 15.32**
-  - [ ] 31.3 Implement the Test, Patch, Prove, and Apparatus SVG builders in `src/web/svg/test.ts`, `patch.ts`, `prove.ts`, and `apparatus.ts`
+  - [x] 31.3 Implement the Test, Patch, Prove, and Apparatus SVG builders in `src/web/svg/test.ts`, `patch.ts`, `prove.ts`, and `apparatus.ts`
     - The Test builder draws the trace with pass and fail ticks of different shapes, the Patch builder draws the stitch seam from `patchProgress`, the Prove builder draws the Certificate with verdict, coverage line, seed, Disclaimer, and the Report_Hash text (or "Computing hash..." or "Hash unavailable in this browser."), and the Apparatus builder draws each Apparatus_State with `data-state` and `data-arcs`, all with `<title>` and `<desc>` that carry the real values
     - _Requirements: 15.18, 15.20, 15.21, 15.22, 15.23, 15.24, 15.26, 15.50_
-  - [ ] 31.4 Implement `sha256Hex` in `src/web/view-models.ts`
+  - [x] 31.4 Implement `sha256Hex` in `src/web/view-models.ts`
     - Hash an `ArrayBuffer` with the injected `subtle.digest` and return 64 lowercase hexadecimal characters
     - _Requirements: 15.22, 15.23, 15.24_
-  - [ ] 31.5 Write property test for the Report_Hash
+  - [x] 31.5 Write property test for the Report_Hash
     - **Property 58: The Report_Hash is the SHA-256 of the exact bytes**
     - Compare with `createHash("sha256")` from `node:crypto`
     - **Validates: Requirements 15.22, 15.23, 15.24**
-  - [ ] 31.6 Render the run view in `src/web/app.ts`
+  - [x] 31.6 Render the run view in `src/web/app.ts`
     - Build the run view regions of the design (Apparatus, Analyze, Test, Patch, Prove, details, log) from the progress state and the report, with the gauges for Functions_Compared, Cases, Mismatches, and Timeout_Cases, fetch the Behavior_Spec summary for the Anatomy_Diagram once the job has finished, compute the Report_Hash over `await response.arrayBuffer()` of the `report.json` download, and keep the "Not sealed yet" Certificate while no report exists
     - Add `createElementNS` to the fake document of the Dashboard DOM tests
     - _Requirements: 15.18, 15.19, 15.20, 15.21, 15.22, 15.23, 15.24, 15.25, 15.26, 15.30, 15.32, 14.39_
-  - [ ] 31.7 Write example tests for the Instrument trees
+  - [x] 31.7 Write example tests for the Instrument trees
     - The Strip_Chart has one tick for each property with the right shapes, the Patch seam follows the step state, the Certificate shows the verdict, coverage, seed, Disclaimer, and both hash texts including the "not a digital signature" sentence, the Apparatus has the right `data-state` and `data-arcs` for each state, a stopped report shows the Disclaimer, and PASS appears only for a `pass` report
     - _Requirements: 15.20, 15.21, 15.22, 15.23, 15.26, 15.50, 14.38, 14.39_
 - [ ] 32. Mismatch details: view models

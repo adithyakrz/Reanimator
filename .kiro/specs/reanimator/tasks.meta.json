@@ -171,6 +171,10 @@
     "30.2 Write property test for the anatomy": {
       "status": "passed",
       "lastRunTimestamp": 1795850672821
+    },
+    "31.2 Write property test for the strip chart geometry": {
+      "status": "passed",
+      "lastRunTimestamp": 1795852385017
     }
   },
   "executionHistory": {
@@ -1919,6 +1923,97 @@
         "executionId": "10b353f9-d967-4b12-9205-0d34b78c77c1",
         "chatSessionId": "sess_d364223b-ee88-4567-aec8-f68eec69669c",
         "timestamp": 1795850908906
+      }
+    ],
+    "31.1 Implement `stripChart` in `src/web/view-models.ts`": [
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795851845517
+      },
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852195289
+      }
+    ],
+    "31.4 Implement `sha256Hex` in `src/web/view-models.ts`": [
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852195726
+      },
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852453371
+      }
+    ],
+    "31.2 Write property test for the strip chart geometry": [
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852196189
+      },
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852453715
+      }
+    ],
+    "31.5 Write property test for the Report_Hash": [
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852454139
+      },
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852674132
+      }
+    ],
+    "31.3 Implement the Test, Patch, Prove, and Apparatus SVG builders in `src/web/svg/test.ts`, `patch.ts`, `prove.ts`, and `apparatus.ts`": [
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852454950
+      },
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852674458
+      }
+    ],
+    "31.6 Render the run view in `src/web/app.ts`": [
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852674895
+      },
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852890386
+      }
+    ],
+    "31.7 Write example tests for the Instrument trees": [
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852890777
+      },
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795852999985
+      }
+    ],
+    "31. Run view: Apparatus, Strip_Chart, patch gauge, and Certificate": [
+      {
+        "executionId": "53b29ecd-750c-4342-9780-56ea3a381246",
+        "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
+        "timestamp": 1795853000185
       }
     ]
   }

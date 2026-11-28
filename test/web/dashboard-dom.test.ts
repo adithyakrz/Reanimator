@@ -54,6 +54,7 @@ function fakeDocument(): { doc: Document; byId: Record<string, FakeElement> } {
   const doc = {
     getElementById: (id: string) => byId[id] ?? null,
     createElement: (tag: string) => new FakeElement(tag),
+    createElementNS: (_ns: string, tag: string) => new FakeElement(tag),
   } as unknown as Document;
   return { doc, byId };
 }
@@ -168,7 +169,11 @@ describe("Dashboard DOM", () => {
   it("renders coverage under the badge and JSON and Markdown download links", async () => {
     const { doc, byId } = fakeDocument();
     const fetchImpl = (url: string): Promise<unknown> =>
-      Promise.resolve({ ok: true, json: () => Promise.resolve(url.endsWith("health") ? {} : report) });
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(url.endsWith("health") ? {} : report),
+        arrayBuffer: () => Promise.resolve(new TextEncoder().encode(JSON.stringify(report)).buffer),
+      });
     startApp(envFor(doc, fetchImpl as () => Promise<unknown>, "#/report/job1"));
     await flush();
     const view = byId["view-report"]!;

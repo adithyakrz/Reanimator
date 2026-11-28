@@ -69,7 +69,7 @@ function partNode(part: AnatomyPart, index: number, hatchId: string): SvgNode {
 }
 
 function microscope(status: StepStatus): SvgNode {
-  const lensState = status === "running" ? { "data-active": "true" } : {};
+  const lensState: Record<string, string> = status === "running" ? { "data-active": "true" } : {};
   return {
     tag: "g",
     attrs: { class: "microscope" },

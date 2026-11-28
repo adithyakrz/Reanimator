@@ -1,6 +1,6 @@
 /** Pure Dashboard view models. No DOM or server imports, so they run in the browser and in tests. */
 import type { JobEvent, StepStatus } from "../pipeline/events.js";
-import type { EquivalenceReport, StepName, Verdict } from "../report/report.js";
+import type { EquivalenceReport, PropertyResult, StepName, Verdict } from "../report/report.js";
 import type { ScanEntry, ScanResult } from "../scanner/scanner.js";
 
 export const STEP_ORDER: readonly StepName[] = ["analyze", "test", "patch", "prove"];
@@ -181,6 +181,56 @@ export function anatomyFrom(report: EquivalenceReport | null, spec?: SpecSummary
   };
 }
 
+export interface StripTick {
+  index: number;
+  functionName: string;
+  result: "pass" | "fail";
+  x: number;
+  y: number;
+  peak: number;
+  label: string;
+}
+
+export interface StripChart {
+  width: number;
+  height: number;
+  baseline: number;
+  ticks: StripTick[];
+  empty: boolean;
+}
+
+export interface StripChartSize {
+  minWidth: number;
+  height: number;
+  spacing: number;
+}
+
+const STRIP_PAD = 16;
+const DEFAULT_STRIP_SIZE: StripChartSize = { minWidth: 480, height: 160, spacing: 28 };
+
+function tickLabel(p: PropertyResult): string {
+  if (p.result === "pass" || (p.mismatches === 0 && p.timeouts === 0)) return `${p.functionName}: ${p.result}`;
+  return `${p.functionName}: fail (${p.mismatches} mismatches, ${p.timeouts} timeouts)`;
+}
+
+export function stripChart(properties: PropertyResult[], size: StripChartSize = DEFAULT_STRIP_SIZE): StripChart {
+  const { minWidth, height, spacing } = size;
+  const count = properties.length;
+  const width = Math.max(minWidth, 2 * STRIP_PAD + count * spacing);
+  const step = count === 0 ? spacing : Math.max(spacing, (width - 2 * STRIP_PAD) / count);
+  const baseline = height * 0.6;
+  const peak = height * 0.3;
+  const ticks = properties.map((p, index): StripTick => ({
+    index,
+    functionName: p.functionName,
+    result: p.result,
+    x: STRIP_PAD + (index + 0.5) * step,
+    y: p.result === "pass" ? baseline - peak : baseline + peak,
+    peak,
+    label: tickLabel(p),
+  }));
+  return { width, height, baseline, ticks, empty: count === 0 };
+}
 const MIN_GAUGE_MAX = 10;
 const GAUGE_MULTIPLIERS = [1, 2, 5] as const;
 
@@ -284,4 +334,9 @@ export function assemblyLine(progress: ProgressState, hasJob: boolean): Station[
     connectorLit: progress.steps.prove.status === "succeeded",
   };
   return [...steps, alive];
+}
+
+export async function sha256Hex(bytes: ArrayBuffer, subtle: Pick<SubtleCrypto, 'digest'>): Promise<string> {
+  const digest = await subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }

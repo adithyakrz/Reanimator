@@ -1,20 +1,63 @@
-/// <reference lib="dom" />
+﻿/// <reference lib="dom" />
 /** Dashboard entry point: hash routing, Graveyard, Progress_View, Report_View and the server health banner. */
 import type { JobEvent } from "../pipeline/events.js";
 import type { EquivalenceReport } from "../report/report.js";
 import type { ScanResult } from "../scanner/scanner.js";
-import { badge, button, dataTable, panel, type BadgeTone } from "./components.js";
+import { badge, button, dataTable, gauge, panel, svgEl, type BadgeTone, type GaugeTone } from "./components.js";
+import { analyzeInstrument } from "./svg/analyze.js";
+import { apparatusInstrument, apparatusText, chargeFraction } from "./svg/apparatus.js";
+import { patchInstrument } from "./svg/patch.js";
+import { proveInstrument, type HashState } from "./svg/prove.js";
+import { testInstrument } from "./svg/test.js";
 import {
+  anatomyFrom,
+  apparatusState,
   assemblyLine,
+  gaugeMax,
   initialProgress,
   progressReducer,
   reportView,
+  sha256Hex,
   STEP_ORDER,
+  stripChart,
   tombstonesFrom,
   type ProgressState,
   type ReportView,
+  type SpecSummary,
   type TombstoneView,
 } from "./view-models.js";
+
+interface RunModel {
+  jobId: string;
+  progress: ProgressState;
+  hasJob: boolean;
+  report: EquivalenceReport | null;
+  spec?: SpecSummary;
+  hash: HashState;
+  logs: string[];
+}
+
+function progressFromReport(report: EquivalenceReport): ProgressState {
+  const stopped = report.stoppedAt ?? null;
+  const stopIndex = stopped === null ? STEP_ORDER.length : STEP_ORDER.indexOf(stopped.step);
+  const progress = initialProgress();
+  STEP_ORDER.forEach((step, index) => {
+    if (index < stopIndex) progress.steps[step] = { status: "succeeded" };
+    else if (index === stopIndex && stopped !== null) progress.steps[step] = { status: "failed", reason: stopped.reason };
+  });
+  return { ...progress, verdict: report.verdict };
+}
+
+function totalsOf(report: EquivalenceReport): { cases: number; mismatches: number; timeouts: number } {
+  return report.properties.reduce(
+    (sum, p) => ({
+      cases: sum.cases + p.casesRun,
+      mismatches: sum.mismatches + p.mismatches,
+      timeouts: sum.timeouts + p.timeouts,
+    }),
+    { cases: 0, mismatches: 0, timeouts: 0 },
+  );
+}
 
 export const HEALTH_POLL_MS = 5000;
 
@@ -40,6 +83,7 @@ export interface AppEnv {
   document: Document;
   fetch: typeof fetch;
   EventSource: typeof EventSource;
+  subtle?: Pick<SubtleCrypto, "digest">;
   getHash(): string;
   setHash(hash: string): void;
   onHashChange(listener: () => void): void;
@@ -102,6 +146,7 @@ export function startApp(env: AppEnv): void {
   header?.append(stationList);
   let lineState = initialProgress();
   let hasJob = false;
+  let generation = 0;
 
   const renderLine = (): void => {
     if (header === null) return;
@@ -237,43 +282,6 @@ export function startApp(env: AppEnv): void {
     return item;
   };
 
-  const renderProgress = (jobId: string, state: ProgressState): void => {
-    const list = el(doc, "ol", undefined, "steps");
-    list.append(...STEP_ORDER.map((step) => stepItem(step, state.steps[step])));
-    const children: Node[] = [list];
-    if (state.error !== undefined) children.push(el(doc, "p", state.error, "step-reason"));
-    if (state.verdict !== undefined) {
-      children.push(button(doc, { label: "View report", href: `#/report/${encodeURIComponent(jobId)}` }));
-    }
-    replaceContent(views.progress, panel(doc, { title: `Progress for job ${jobId}` }, ...children));
-  };
-  const openProgress = (jobId: string): void => {
-    lineState = initialProgress();
-    hasJob = true;
-    renderLine();
-    renderProgress(jobId, lineState);
-    const source = new env.EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
-    let finished = false;
-    const finish = (): void => {
-      finished = true;
-      source.close();
-    };
-    const apply = (message: Event): void => {
-      const data = (message as MessageEvent<string>).data;
-      if (typeof data !== "string") return;
-      const event = JSON.parse(data) as JobEvent;
-      lineState = progressReducer(lineState, event);
-      renderLine();
-      renderProgress(jobId, lineState);
-      if (event.type !== "step") finish();
-    };
-    for (const type of ["step", "done", "error"]) source.addEventListener(type, apply);
-    source.addEventListener("error", () => {
-      if (!finished) void pollHealth();
-    });
-    closeStream = finish;
-  };
-
   const downloadButton = (label: string, href: string, filename: string): HTMLElement => {
     const anchor = button(doc, { label, href }) as HTMLAnchorElement;
     anchor.href = href;
@@ -287,7 +295,67 @@ export function startApp(env: AppEnv): void {
     return shown;
   };
 
-  const renderReport = (jobId: string, report: EquivalenceReport): void => {
+  const region = (title: string, className: string, ...children: Node[]): HTMLElement =>
+    panel(doc, { title, headingLevel: 3, className }, ...children);
+
+  const noData = (): HTMLElement => el(doc, "p", "No data yet.", "muted");
+
+  const countGauge = (label: string, value: number, tone: GaugeTone): HTMLElement =>
+    gauge(doc, { label, value, max: gaugeMax(value), tone });
+
+  const apparatusRegion = (m: RunModel, state: ReturnType<typeof apparatusState>): HTMLElement => {
+    const options = {
+      id: "run-apparatus",
+      state,
+      progress: m.progress,
+      ...(m.report === null ? {} : { functionsCompared: m.report.functionsCompared }),
+    };
+    return region(
+      "Apparatus",
+      "apparatus",
+      svgEl(doc, apparatusInstrument(options)),
+      el(doc, "p", apparatusText(options), "apparatus-state"),
+      gauge(doc, { label: "Charge", value: Math.round(chargeFraction(state, m.progress) * 100), max: 100, unit: "%" }),
+    );
+  };
+
+  const analyzeRegion = (m: RunModel): HTMLElement => {
+    const anatomy = anatomyFrom(m.report, m.spec);
+    const compared = m.report === null ? [noData()] : [
+      gauge(doc, {
+        label: "Functions_Compared",
+        value: m.report.functionsCompared,
+        max: m.report.functionsTotal,
+        tone: m.report.functionsCompared === 0 ? "warn" : "pass",
+      }),
+    ];
+    return region(
+      "Analyze",
+      "instrument analyze",
+      svgEl(doc, analyzeInstrument({ id: "run-analyze", anatomy, status: m.progress.steps.analyze.status })),
+      ...compared,
+    );
+  };
+
+  const testRegion = (m: RunModel): HTMLElement => {
+    const chart = stripChart(m.report?.properties ?? []);
+    const gauges = m.report === null ? [noData()] : (() => {
+      const totals = totalsOf(m.report);
+      return [
+        countGauge("Cases", totals.cases, "brass"),
+        countGauge("Mismatches", totals.mismatches, totals.mismatches > 0 ? "fail" : "pass"),
+        countGauge("Timeout_Cases", totals.timeouts, totals.timeouts > 0 ? "warn" : "pass"),
+      ];
+    })();
+    return region(
+      "Test",
+      "instrument test",
+      svgEl(doc, testInstrument({ id: "run-test", chart, status: m.progress.steps.test.status })),
+      ...gauges,
+    );
+  };
+
+  const reportDetails = (jobId: string, report: EquivalenceReport): Node[] => {
     const view = reportView(report, jobId);
     const table = dataTable(doc, {
       caption: "Property comparison",
@@ -298,10 +366,9 @@ export function startApp(env: AppEnv): void {
     });
     const excluded = el(doc, "ul");
     excluded.append(...view.excluded.map((e) => el(doc, "li", `${e.functionName}: ${e.reason}`)));
-    const nodes: Node[] = [
-      el(doc, "h2", `Report for ${report.package.name}@${report.package.version}`),
-      verdictBadge(view),
-      el(doc, "p", view.coverage, "coverage"),
+    const stopped = report.stoppedAt ? [el(doc, "p", `Stopped at ${report.stoppedAt.step}: ${report.stoppedAt.reason}`, "stop-notice")] : [];
+    return [
+      ...stopped,
       panel(doc, { title: "Properties", headingLevel: 3 }, table),
       panel(
         doc,
@@ -317,19 +384,142 @@ export function startApp(env: AppEnv): void {
         downloadButton("Download Markdown", view.downloads.markdown, "equivalence-report.md"),
       ),
     ];
-    replaceContent(views.report, ...nodes);
   };
+
+  const stepDetails = (m: RunModel): Node[] => {
+    const list = el(doc, "ol", undefined, "steps");
+    list.append(...STEP_ORDER.map((step) => stepItem(step, m.progress.steps[step])));
+    const nodes: Node[] = [list];
+    if (m.progress.error !== undefined) nodes.push(el(doc, "p", m.progress.error, "step-reason"));
+    if (m.progress.verdict !== undefined) {
+      nodes.push(button(doc, { label: "View report", href: `#/report/${encodeURIComponent(m.jobId)}` }));
+    }
+    return nodes;
+  };
+
+  const logRegion = (m: RunModel): HTMLElement => {
+    const lines = el(doc, "ul", undefined, "log-lines");
+    lines.append(...m.logs.map((line) => el(doc, "li", line)));
+    return region("Log", "log", m.logs.length === 0 ? el(doc, "p", "No log events yet.", "muted") : lines);
+  };
+
+  const runRegions = (m: RunModel): Node[] => [
+    apparatusRegion(m, apparatusState(m.progress, m.hasJob)),
+    analyzeRegion(m),
+    testRegion(m),
+    region("Patch", "instrument patch", svgEl(doc, patchInstrument({ id: "run-patch", step: m.progress.steps.patch }))),
+    region("Prove", "instrument prove", svgEl(doc, proveInstrument({ id: "run-prove", report: m.report, hash: m.hash }))),
+    region("Details", "details", ...(m.report === null ? stepDetails(m) : reportDetails(m.jobId, m.report))),
+    logRegion(m),
+  ];
+
+  const newModel = (jobId: string, progress: ProgressState, hasJob: boolean): RunModel => ({
+    jobId,
+    progress,
+    hasJob,
+    report: null,
+    hash: { kind: "unavailable" },
+    logs: [],
+  });
+
+  const computeHash = async (bytes: ArrayBuffer): Promise<HashState> => {
+    if (env.subtle === undefined) return { kind: "unavailable" };
+    try {
+      return { kind: "ready", hex: await sha256Hex(bytes, env.subtle) };
+    } catch {
+      return { kind: "unavailable" };
+    }
+  };
+
+  const fetchSpec = async (m: RunModel): Promise<void> => {
+    try {
+      const res = await request(`/api/jobs/${encodeURIComponent(m.jobId)}/behavior-spec`);
+      const body = res.ok ? ((await res.json()) as Partial<SpecSummary>) : undefined;
+      if (Array.isArray(body?.functions)) m.spec = { functions: body.functions };
+    } catch {
+      m.spec = undefined;
+    }
+  };
+
+  /** Resolves to an error message when the report cannot be loaded. */
+  const loadRunData = async (m: RunModel, rerender: () => void, isCurrent: () => boolean): Promise<string | undefined> => {
+    const res = await request(`/api/jobs/${encodeURIComponent(m.jobId)}/report.json`);
+    if (!res.ok) return apiError(res);
+    const bytes = await res.arrayBuffer();
+    m.report = JSON.parse(new TextDecoder().decode(bytes)) as EquivalenceReport;
+    m.progress = progressFromReport(m.report);
+    m.hash = { kind: "computing" };
+    if (!isCurrent()) return undefined;
+    rerender();
+    m.hash = await computeHash(bytes);
+    if (!isCurrent()) return undefined;
+    rerender();
+    await fetchSpec(m);
+    if (isCurrent()) rerender();
+    return undefined;
+  };
+
+  const progressTitle = (jobId: string): HTMLElement => el(doc, "h2", `Progress for job ${jobId}`);
+
+  const openProgress = (jobId: string): void => {
+    lineState = initialProgress();
+    hasJob = true;
+    renderLine();
+    const model = newModel(jobId, lineState, true);
+    const generationAtOpen = generation;
+    const isCurrent = (): boolean => generation === generationAtOpen;
+    const rerender = (): void => replaceContent(views.progress, progressTitle(jobId), ...runRegions(model));
+    rerender();
+    const source = new env.EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
+    let finished = false;
+    const finish = (): void => {
+      finished = true;
+      source.close();
+    };
+    const apply = (message: Event): void => {
+      const data = (message as MessageEvent<string>).data;
+      if (typeof data !== "string") return;
+      const event = JSON.parse(data) as JobEvent;
+      lineState = progressReducer(lineState, event);
+      model.progress = lineState;
+      if (event.type === "log") model.logs.push(`${event.at} ${event.level} ${event.step} ${event.message}`);
+      renderLine();
+      rerender();
+      if (event.type === "log") return;
+      if (event.type !== "step") {
+        finish();
+        if (event.type === "done") void loadRunData(model, rerender, isCurrent).catch(() => undefined);
+      }
+    };
+    for (const type of ["step", "log", "done", "error"]) source.addEventListener(type, apply);
+    source.addEventListener("error", () => {
+      if (!finished) void pollHealth();
+    });
+    closeStream = finish;
+  };
+
   const loadReport = async (jobId: string): Promise<void> => {
     replaceContent(views.report, el(doc, "p", "Loading report...", "muted"));
+    const generationAtOpen = generation;
+    const isCurrent = (): boolean => generation === generationAtOpen;
+    const model = newModel(jobId, initialProgress(), true);
+    const rerender = (): void => {
+      const report = model.report;
+      if (report === null) return;
+      const view = reportView(report, jobId);
+      replaceContent(
+        views.report,
+        el(doc, "h2", `Report for ${report.package.name}@${report.package.version}`),
+        verdictBadge(view),
+        el(doc, "p", view.coverage, "coverage"),
+        ...runRegions(model),
+      );
+    };
     try {
-      const res = await request(`/api/jobs/${encodeURIComponent(jobId)}/report.json`);
-      if (!res.ok) {
-        replaceContent(views.report, el(doc, "p", await apiError(res), "step-reason"));
-        return;
-      }
-      renderReport(jobId, (await res.json()) as EquivalenceReport);
+      const error = await loadRunData(model, rerender, isCurrent);
+      if (error !== undefined && isCurrent()) replaceContent(views.report, el(doc, "p", error, "step-reason"));
     } catch (e) {
-      replaceContent(views.report, el(doc, "p", errorMessage(e), "step-reason"));
+      if (isCurrent()) replaceContent(views.report, el(doc, "p", errorMessage(e), "step-reason"));
     }
   };
 
@@ -339,6 +529,7 @@ export function startApp(env: AppEnv): void {
   const render = (): void => {
     closeStream?.();
     closeStream = undefined;
+    generation += 1;
     const route = parseRoute(env.getHash());
     showView(route.view);
     if (route.view === "graveyard") {
@@ -364,6 +555,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     document,
     fetch: window.fetch.bind(window),
     EventSource: window.EventSource,
+    ...(window.crypto?.subtle === undefined ? {} : { subtle: window.crypto.subtle }),
     getHash: () => window.location.hash,
     setHash: (hash) => {
       window.location.hash = hash;
