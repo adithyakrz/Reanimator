@@ -455,23 +455,23 @@ Code under `src/server` and `src/web` is never imported by MVP or Simple modules
 ### Phase 4: Dashboard Redesign and Usability (Stretch)
 Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases. Each review phase ends with a checkpoint that runs the tests and the build, starts the server, saves a headless-browser screenshot, and stops for the user's review before the next review phase starts. The order of the review phases is: the design system and shell, then the pipeline events and the instrument views, then the states, motion, responsive layout, and accessibility.
 #### Review phase 1: Design system and shell
-- [ ] 23. Design tokens, self-hosted fonts, and the base stylesheet
-  - [ ] 23.1 Add the fonts under `src/web/assets/fonts`
+- [x] 23. Design tokens, self-hosted fonts, and the base stylesheet
+  - [x] 23.1 Add the fonts under `src/web/assets/fonts`
     - Add the woff2 files `CormorantGaramond-SemiBold.woff2`, `CormorantGaramond-Bold.woff2`, `IMFellEnglish-Regular.woff2`, `JetBrainsMono-Regular.woff2`, and `JetBrainsMono-Bold.woff2` (Latin subsets from the upstream SIL OFL releases), and `licenses/OFL-CormorantGaramond.txt`, `licenses/OFL-IMFellEnglish.txt`, and `licenses/OFL-JetBrainsMono.txt` with the upstream copyright line of each family
     - _Requirements: 15.7, 15.8, 15.9_
-  - [ ] 23.2 Replace `src/web/styles.css` with the token-based stylesheet
+  - [x] 23.2 Replace `src/web/styles.css` with the token-based stylesheet
     - Define the Design_Tokens of the design as custom properties on `:root`, keeping the names `bg`, `panel`, `text`, `muted`, `accent`, `pass`, `fail`, `inconclusive`, and `on-accent`, with `fail` holding the Accessible_Text_Variant
     - Add `@font-face` rules (`font-display: swap`) with system fallbacks, the type scale, the base elements, the `:focus-visible` rule, and the classes `.panel`, `.gauge`, `.badge`, `.btn`, `.table`, and `.logview` with square corners (radius at most 4px) and riveted brass frames drawn with pseudo-elements
     - Remove the candle styles, the fog, every gradient, and every border radius above 4px; keep exactly one `@media (prefers-reduced-motion: no-preference)` block (it may be empty of rules until the motion task)
     - _Requirements: 15.3, 15.4, 15.5, 15.6, 15.9, 15.10, 15.11, 15.12, 15.43, 15.48_
-  - [ ] 23.3 Update `src/web/index.html`
+  - [x] 23.3 Update `src/web/index.html`
     - Keep the title, the three navigation anchors in their exact form, and the banner text; add the skip link, the `<header>` that will hold the Assembly_Line, the SVG filters for the paper grain and the brushed metal, and remove the fog element
     - _Requirements: 10.1, 10.2, 10.6, 15.2, 15.11, 15.37, 15.49_
-  - [ ] 23.4 Extend the CSS contrast test with the token pair table
+  - [x] 23.4 Extend the CSS contrast test with the token pair table
     - **Property 44: Every Token_Pair meets its contrast ratio**
     - Keep the existing pairs, add every row of the design table (text rows at 4.5, large text, borders, focus ring, and strokes at 3), and assert that every `color:` declaration uses a token that appears in a text row
     - **Validates: Requirements 15.3, 15.4, 15.5, 15.6, 15.48**
-  - [ ] 23.5 Write the stylesheet rule checker and its property test
+  - [x] 23.5 Write the stylesheet rule checker and its property test
     - **Property 56: Motion and style rules hold for every stylesheet**
     - Add `cssViolations(css)` in `test/helpers/css-rules.ts` (declarations outside the single reduced-motion block, `gradient(`, `backdrop-filter`, `border-radius` above 4px, emoji, and `outline: none` without a replacement), generate stylesheets with the rules inside and outside the block, and assert the shipped `styles.css` and `index.html` have no violation
     - **Validates: Requirements 15.10, 15.11, 15.41, 15.43**
