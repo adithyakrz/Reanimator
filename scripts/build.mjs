@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 const tsc = ["node_modules/typescript/bin/tsc"];
 
@@ -20,5 +20,6 @@ rmSync("dist/.web-build", { recursive: true, force: true });
 writeFileSync("dist/web/package.json", '{"type":"module"}\n');
 copyFileSync("src/web/index.html", "dist/web/index.html");
 copyFileSync("src/web/styles.css", "dist/web/styles.css");
+if (existsSync("src/web/assets")) cpSync("src/web/assets", "dist/web/assets", { recursive: true });
 mkdirSync("dist/sandbox", { recursive: true });
 copyFileSync("src/sandbox/runner.cjs", "dist/sandbox/runner.cjs");

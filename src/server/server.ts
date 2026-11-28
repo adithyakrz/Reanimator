@@ -10,6 +10,7 @@ import { toJson, toMarkdown } from "../report/report.js";
 import type { Scanner } from "../scanner/scanner.js";
 import { createJobRunner, type Job, type JobRunner, type Resurrect } from "./jobs.js";
 import { openStream, parseLastEventId } from "./sse.js";
+import { PAGE_TYPES, resolveAsset } from "./static.js";
 
 export interface DashboardServer {
   port: number;
@@ -30,11 +31,6 @@ const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const DEFAULT_OUT_DIR = "reanimator-out";
 const PLACEHOLDER_HTML =
   "<!doctype html><html><head><meta charset=\"utf-8\"><title>Reanimator</title></head><body><h1>Reanimator</h1><p>The Dashboard assets were not found.</p></body></html>";
-const CONTENT_TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-};
 
 class HttpError extends Error {
   constructor(
@@ -171,18 +167,22 @@ function handleJobRoute(req: IncomingMessage, res: ServerResponse, segments: str
 }
 
 async function serveStatic(res: ServerResponse, webRoot: string, pathname: string): Promise<void> {
-  const relative = pathname === "/" ? "index.html" : decodeURIComponent(pathname.slice(1));
-  const root = path.resolve(webRoot);
-  const file = path.resolve(root, relative);
-  const type = CONTENT_TYPES[path.extname(file)];
-  const inside = file.startsWith(root + path.sep);
-  if (!inside || type === undefined) throw new HttpError(404, "Not found.");
+  const asset = resolveAsset(webRoot, pathname);
+  if (asset === null) throw new HttpError(404, "Not found.");
+  let body: Buffer;
   try {
-    sendText(res, 200, type, await readFile(file, "utf8"));
+    body = await readFile(asset.file);
   } catch {
-    if (pathname === "/") return sendText(res, 200, CONTENT_TYPES[".html"] as string, PLACEHOLDER_HTML);
+    if (pathname === "/") return sendText(res, 200, PAGE_TYPES[".html"] as string, PLACEHOLDER_HTML);
     throw new HttpError(404, "Not found.");
   }
+  res.writeHead(200, {
+    "Content-Type": asset.type,
+    "Content-Length": body.length,
+    "Cache-Control": "no-cache",
+    "X-Content-Type-Options": "nosniff",
+  });
+  res.end(body);
 }
 
 async function route(req: IncomingMessage, res: ServerResponse, opts: ServerOptions, jobs: JobRunner): Promise<void> {

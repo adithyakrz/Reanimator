@@ -475,18 +475,18 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
     - **Property 56: Motion and style rules hold for every stylesheet**
     - Add `cssViolations(css)` in `test/helpers/css-rules.ts` (declarations outside the single reduced-motion block, `gradient(`, `backdrop-filter`, `border-radius` above 4px, emoji, and `outline: none` without a replacement), generate stylesheets with the rules inside and outside the block, and assert the shipped `styles.css` and `index.html` have no violation
     - **Validates: Requirements 15.10, 15.11, 15.41, 15.43**
-- [ ] 24. Static asset serving and the build copy
-  - [ ] 24.1 Implement `resolveAsset` in `src/server/static.ts` and use it in `serveStatic`
+- [x] 24. Static asset serving and the build copy
+  - [x] 24.1 Implement `resolveAsset` in `src/server/static.ts` and use it in `serveStatic`
     - Export `ASSET_TYPES`, `PAGE_TYPES`, and `resolveAsset`, return `null` for every unsafe or unsupported path (including an invalid percent escape, a NUL, a backslash, a `..` segment, a path outside the web root, and an asset type outside `assets`), read files as `Buffer`, and send `Content-Type`, `Content-Length`, `Cache-Control: no-cache`, and `X-Content-Type-Options: nosniff`
     - Keep the placeholder page for a missing `index.html` and the 404 for every `null`
     - _Requirements: 15.51, 15.52_
-  - [ ] 24.2 Write property test for asset path resolution
+  - [x] 24.2 Write property test for asset path resolution
     - **Property 57: Asset paths resolve safely and with the right content type**
     - **Validates: Requirements 15.51, 15.52**
-  - [ ] 24.3 Write server tests for static assets
+  - [x] 24.3 Write server tests for static assets
     - A temporary web root with a woff2, png, svg, and `assets/plates/plates.json` file is served byte for byte with the right content type, `/%2e%2e/secret`, `/..%5csecret`, a malformed escape, and a `.json` file outside `assets` give 404, and the existing `GET /` and page tests are unchanged
     - _Requirements: 15.51, 15.52_
-  - [ ] 24.4 Copy the assets in the build and compile the new web folders
+  - [x] 24.4 Copy the assets in the build and compile the new web folders
     - Add `cpSync("src/web/assets", "dist/web/assets", { recursive: true })` to `scripts/build.mjs`, and change the `include` of `tsconfig.web.json` to `src/web/**/*.ts`
     - Add no runtime npm dependency and no framework
     - _Requirements: 15.53, 15.54_

@@ -1,0 +1,9 @@
+
+ RUN  v5.1.1 C:/Files/Code/Reanimator
+
+
+ Test Files  1 passed (1)
+      Tests  6 passed (6)
+   Start at  09:06:21
+   Duration  569ms (import 40%, transform 29%, tests 23%, worker 7%)
+

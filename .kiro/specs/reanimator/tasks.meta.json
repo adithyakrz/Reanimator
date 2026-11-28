@@ -131,6 +131,10 @@
     "23.5 Write the stylesheet rule checker and its property test": {
       "status": "passed",
       "lastRunTimestamp": 1795835792370
+    },
+    "24.2 Write property test for asset path resolution": {
+      "status": "not_run",
+      "lastRunTimestamp": 1795837000363
     }
   },
   "executionHistory": {
@@ -1405,6 +1409,66 @@
         "executionId": "d97e4455-e212-4c3b-977e-15fabe07ea96",
         "chatSessionId": "sess_ea248d60-aba6-44c2-b845-6745040361b0",
         "timestamp": 1795835973411
+      }
+    ],
+    "24. Static asset serving and the build copy": [
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795836573330
+      },
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795837523724
+      }
+    ],
+    "24.1 Implement `resolveAsset` in `src/server/static.ts` and use it in `serveStatic`": [
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795836581254
+      },
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795836828352
+      }
+    ],
+    "24.2 Write property test for asset path resolution": [
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795836829522
+      },
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795837523191
+      }
+    ],
+    "24.4 Copy the assets in the build and compile the new web folders": [
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795836830530
+      },
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795837339863
+      }
+    ],
+    "24.3 Write server tests for static assets": [
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795837340915
+      },
+      {
+        "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
+        "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
+        "timestamp": 1795837523587
       }
     ]
   }
