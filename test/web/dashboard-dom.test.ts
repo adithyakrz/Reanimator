@@ -6,12 +6,14 @@ import { startApp, type AppEnv } from "../../src/web/app.js";
 const WEB_DIR = join(__dirname, "..", "..", "src", "web");
 const html = readFileSync(join(WEB_DIR, "index.html"), "utf8");
 const css = readFileSync(join(WEB_DIR, "styles.css"), "utf8");
+const appSource = readFileSync(join(WEB_DIR, "app.ts"), "utf8");
 
 class FakeElement {
   children: FakeElement[] = [];
   listeners: Record<string, ((e: unknown) => void)[]> = {};
   attributes: Record<string, string> = {};
   hidden = false;
+  style: Record<string, string> = {};
   className = "";
   id = "";
   href = "";
@@ -28,6 +30,10 @@ class FakeElement {
   append(...nodes: FakeElement[]): void {
     this.children.push(...nodes);
   }
+  appendChild(node: FakeElement): FakeElement {
+    this.children.push(node);
+    return node;
+  }
   replaceChildren(...nodes: FakeElement[]): void {
     this.children = nodes;
   }
@@ -43,7 +49,7 @@ class FakeElement {
 }
 
 function fakeDocument(): { doc: Document; byId: Record<string, FakeElement> } {
-  const ids = ["server-banner", "view-graveyard", "view-progress", "view-report"];
+  const ids = ["server-banner", "view-graveyard", "view-progress", "view-report", "assembly-line"];
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement("div")]));
   const doc = {
     getElementById: (id: string) => byId[id] ?? null,
@@ -72,6 +78,45 @@ function envFor(doc: Document, fetchImpl: () => Promise<unknown>, hash: string):
     onHashChange: () => undefined,
   };
 }
+
+class FakeEventSource {
+  listeners: Record<string, ((e: unknown) => void)[]> = {};
+  constructor(readonly url: string) {}
+  addEventListener(type: string, listener: (e: unknown) => void): void {
+    (this.listeners[type] ??= []).push(listener);
+  }
+  close(): void {}
+  emit(type: string, payload: unknown): void {
+    for (const l of this.listeners[type] ?? []) l({ data: JSON.stringify(payload) });
+  }
+}
+
+const STEPS = ["analyze", "test", "patch", "prove"] as const;
+
+function stations(root: FakeElement): FakeElement[] {
+  return root.find((e) => e.tag === "li" && e.className.startsWith("station "));
+}
+
+function statusOf(station: FakeElement): string {
+  return station.find((e) => e.className === "status")[0]!.textContent;
+}
+
+function runJob(events: { type: string; [key: string]: unknown }[]): FakeElement {
+  const { doc, byId } = fakeDocument();
+  const sources: FakeEventSource[] = [];
+  const env = envFor(doc, () => Promise.resolve({ ok: true }), "#/progress/job1");
+  env.EventSource = class extends FakeEventSource {
+    constructor(url: string) {
+      super(url);
+      sources.push(this);
+    }
+  } as unknown as typeof EventSource;
+  startApp(env);
+  for (const event of events) sources[0]!.emit(event.type, event);
+  return byId["assembly-line"]!;
+}
+
+const allSucceeded = STEPS.map((step) => ({ type: "step", step, status: "succeeded" }));
 
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -152,5 +197,36 @@ describe("Dashboard DOM", () => {
     const outside = css.slice(0, start) + css.slice(end + 1);
     expect(outside).not.toMatch(/animation\s*:|@keyframes/);
     expect(css.slice(start, end)).toMatch(/animation\s*:/);
+  });
+
+  it("shows the five stations with their status text", () => {
+    const line = runJob([{ type: "step", step: "analyze", status: "running" }]);
+    const items = stations(line);
+    expect(items.map((s) => s.find((e) => e.tag === "strong")[0]!.textContent)).toEqual([
+      "Analyze",
+      "Test",
+      "Patch",
+      "Prove",
+      "Alive",
+    ]);
+    expect(items.map(statusOf)).toEqual(["running", "pending", "pending", "pending", "Dormant"]);
+    expect(items[0]!.attributes["aria-current"]).toBe("step");
+  });
+
+  it.each([
+    ["pass", "lit", "Alive"],
+    ["fail", "cracked", "Failed"],
+    ["inconclusive", "sputtering", "Inconclusive"],
+  ])("sets the Alive_Station for a %s report", (verdict, lamp, text) => {
+    const line = runJob([...allSucceeded, { type: "done", verdict }]);
+    const alive = stations(line)[4]!;
+    expect(alive.attributes["data-lamp"]).toBe(lamp);
+    expect(statusOf(alive)).toBe(text);
+  });
+
+  it("contains no emoji code point in index.html, styles.css or app.ts", () => {
+    for (const source of [html, css, appSource]) {
+      expect(source).not.toMatch(/\p{Extended_Pictographic}/u);
+    }
   });
 });

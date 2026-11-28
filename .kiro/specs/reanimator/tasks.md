@@ -502,24 +502,24 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - [x] 25.4 Write example tests for the component helpers
     - A fake document with `createElement` and `createElementNS`, the helpers set values through `textContent`, a value with markup stays text, buttons get the `.btn` class and a `type`, tables get a caption and `th` scope, and the source of `components.ts` has no `innerHTML`, `outerHTML`, or `insertAdjacentHTML`
     - _Requirements: 15.12, 15.13_
-- [ ] 26. Dashboard shell with the Assembly_Line bound to real step state
-  - [ ] 26.1 Implement `assemblyLine`, `aliveLamp`, `apparatusState`, and `arcsOn` in `src/web/view-models.ts`
+- [x] 26. Dashboard shell with the Assembly_Line bound to real step state
+  - [x] 26.1 Implement `assemblyLine`, `aliveLamp`, `apparatusState`, and `arcsOn` in `src/web/view-models.ts`
     - `aliveLamp` maps the result of `apparatusState` (dormant, charging, and discharging to `unlit`, alive to `lit`, inconclusive to `sputtering`, failed to `cracked`)
     - _Requirements: 15.14, 15.15, 15.16, 15.25, 15.26, 15.42_
-  - [ ] 26.2 Write property test for the Assembly_Line and the Alive_Station
+  - [x] 26.2 Write property test for the Assembly_Line and the Alive_Station
     - **Property 45: Assembly_Line and Alive_Station follow the job state**
     - **Validates: Requirements 15.14, 15.15, 15.16**
-  - [ ] 26.3 Write property test for the Apparatus state
+  - [x] 26.3 Write property test for the Apparatus state
     - **Property 46: Apparatus state is a total function of the job state**
     - **Validates: Requirements 15.25, 15.26, 15.42**
-  - [ ] 26.4 Render the Assembly_Line in `src/web/app.ts`
+  - [x] 26.4 Render the Assembly_Line in `src/web/app.ts`
     - Keep one `ProgressState` and a `hasJob` flag for the displayed job, reset them on the Graveyard, and render the five stations and their connectors with `assemblyLine` into the header as HTML (no SVG), with the status as text, `aria-current="step"` on the running station, `data-lit` on connectors, and `data-lamp` on the Alive_Station
     - Look the header element up with `getElementById` and skip it when it is missing, so a document without it still starts
     - _Requirements: 15.14, 15.15, 15.16, 15.17_
-  - [ ] 26.5 Rebuild the existing views with the Component_Library
+  - [x] 26.5 Rebuild the existing views with the Component_Library
     - Build the Graveyard, Progress_View, and Report_View from `panel`, `badge`, `button`, and `dataTable`, replace the candle emoji with the step text and the station styles, and keep the existing contracts (the badge element with class `verdict` followed by the coverage line, the two download anchors, the empty Graveyard message, and the banner)
     - _Requirements: 15.1, 15.2, 15.11, 15.12, 15.13, 12.3, 12.8_
-  - [ ] 26.6 Update the Dashboard DOM example tests for the shell
+  - [x] 26.6 Update the Dashboard DOM example tests for the shell
     - Add the five stations with their status text, the Alive_Station states for pass, fail, and inconclusive reports, no emoji code point in `index.html`, `styles.css`, and `app.ts`, and keep every existing assertion
     - _Requirements: 15.2, 15.11, 15.14, 15.15_
 - [ ] 27. Checkpoint 1 - Design system and shell: tests, build, screenshot, and review

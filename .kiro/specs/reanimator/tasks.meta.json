@@ -139,6 +139,14 @@
     "25.3 Write property test for gauge values": {
       "status": "passed",
       "lastRunTimestamp": 1795838492696
+    },
+    "26.3 Write property test for the Apparatus state": {
+      "status": "passed",
+      "lastRunTimestamp": 1795839459663
+    },
+    "26.2 Write property test for the Assembly_Line and the Alive_Station": {
+      "status": "passed",
+      "lastRunTimestamp": 1795839525112
     }
   },
   "executionHistory": {
@@ -1528,6 +1536,85 @@
         "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
         "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
         "timestamp": 1795838913207
+      }
+    ],
+    "26.1 Implement `assemblyLine`, `aliveLamp`, `apparatusState`, and `arcsOn` in `src/web/view-models.ts`": [
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795839199586
+      },
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795839309376
+      }
+    ],
+    "26.2 Write property test for the Assembly_Line and the Alive_Station": [
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795839310175
+      },
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795839686119
+      }
+    ],
+    "26.3 Write property test for the Apparatus state": [
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795839310644
+      },
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795839686567
+      }
+    ],
+    "26.4 Render the Assembly_Line in `src/web/app.ts`": [
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795839687009
+      },
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795839866081
+      }
+    ],
+    "26.5 Rebuild the existing views with the Component_Library": [
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795839869365
+      },
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795840170180
+      }
+    ],
+    "26.6 Update the Dashboard DOM example tests for the shell": [
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795840174193
+      },
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795840334427
+      }
+    ],
+    "26. Dashboard shell with the Assembly_Line bound to real step state": [
+      {
+        "executionId": "2bcd342a-b172-43ad-8850-55bdd634e2c2",
+        "chatSessionId": "sess_c809df79-9076-4dfa-88a4-c95f90ffb6b9",
+        "timestamp": 1795840334687
       }
     ]
   }

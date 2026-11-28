@@ -152,3 +152,76 @@ const PATCH_PROGRESS = {
 export function patchProgress(step: StepState): { fraction: 0 | 0.5 | 1; stopped: boolean; label: string } {
   return { ...PATCH_PROGRESS[step.status] };
 }
+
+export type StationState = "idle" | "active" | "done" | "failed" | "lit" | "cracked" | "sputtering" | "unlit";
+
+export interface Station {
+  id: StepName | "alive";
+  label: string;
+  state: StationState;
+  statusText: string;
+  connectorLit: boolean;
+}
+
+export type AliveLamp = "unlit" | "lit" | "cracked" | "sputtering";
+export type ApparatusState = "dormant" | "charging" | "discharging" | "alive" | "failed" | "inconclusive";
+
+const STATION_STATE = { pending: "idle", running: "active", succeeded: "done", failed: "failed" } as const;
+const STEP_LABEL: Record<StepName, string> = { analyze: "Analyze", test: "Test", patch: "Patch", prove: "Prove" };
+const LAMP_FOR_STATE: Record<ApparatusState, AliveLamp> = {
+  dormant: "unlit",
+  charging: "unlit",
+  discharging: "unlit",
+  alive: "lit",
+  inconclusive: "sputtering",
+  failed: "cracked",
+};
+const LAMP_TEXT: Record<AliveLamp, string> = {
+  unlit: "Dormant",
+  lit: "Alive",
+  cracked: "Failed",
+  sputtering: "Inconclusive",
+};
+
+export function apparatusState(progress: ProgressState, hasJob: boolean): ApparatusState {
+  if (!hasJob) return "dormant";
+  if (progress.error !== undefined) return "failed";
+  if (progress.verdict === "pass") return "alive";
+  if (progress.verdict === "inconclusive") return "inconclusive";
+  if (progress.verdict === "fail") return "failed";
+  if (STEP_ORDER.some((step) => progress.steps[step].status === "failed")) return "failed";
+  const prove = progress.steps.prove.status;
+  if (prove === "running" || prove === "succeeded") return "discharging";
+  return "charging";
+}
+
+export function aliveLamp(progress: ProgressState, hasJob: boolean): AliveLamp {
+  return LAMP_FOR_STATE[apparatusState(progress, hasJob)];
+}
+
+export function arcsOn(state: ApparatusState): boolean {
+  return state === "charging" || state === "discharging";
+}
+
+export function assemblyLine(progress: ProgressState, hasJob: boolean): Station[] {
+  const steps: Station[] = STEP_ORDER.map((step, index) => {
+    const status = progress.steps[step].status;
+    const previous = index === 0 ? undefined : progress.steps[STEP_ORDER[index - 1]!];
+    return {
+      id: step,
+      label: STEP_LABEL[step],
+      state: STATION_STATE[status],
+      statusText: status,
+      connectorLit: previous?.status === "succeeded",
+    };
+  });
+  const lamp = aliveLamp(progress, hasJob);
+  const alive: Station = {
+    id: "alive",
+    label: "Alive",
+    state: lamp,
+    statusText: LAMP_TEXT[lamp],
+    connectorLit: progress.steps.prove.status === "succeeded",
+  };
+  return [...steps, alive];
+}

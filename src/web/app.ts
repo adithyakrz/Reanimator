@@ -3,17 +3,33 @@
 import type { JobEvent } from "../pipeline/events.js";
 import type { EquivalenceReport } from "../report/report.js";
 import type { ScanResult } from "../scanner/scanner.js";
+import { badge, button, dataTable, panel, type BadgeTone } from "./components.js";
 import {
+  assemblyLine,
   initialProgress,
   progressReducer,
   reportView,
   STEP_ORDER,
   tombstonesFrom,
   type ProgressState,
+  type ReportView,
   type TombstoneView,
 } from "./view-models.js";
 
 export const HEALTH_POLL_MS = 5000;
+
+const STEP_TONE: Record<ProgressState["steps"][keyof ProgressState["steps"]]["status"], BadgeTone> = {
+  pending: "neutral",
+  running: "warn",
+  succeeded: "pass",
+  failed: "fail",
+};
+
+const VERDICT_TONE: Record<ReportView["verdictClass"], BadgeTone> = {
+  "verdict-pass": "pass",
+  "verdict-fail": "fail",
+  "verdict-inconclusive": "warn",
+};
 
 export type Route =
   | { view: "graveyard" }
@@ -80,6 +96,36 @@ export function startApp(env: AppEnv): void {
     report: byId("view-report"),
   };
   let closeStream: (() => void) | undefined;
+  const header = doc.getElementById("assembly-line");
+  const stationList = el(doc, "ol", undefined, "stations");
+  stationList.setAttribute("aria-label", "Assembly line");
+  header?.append(stationList);
+  let lineState = initialProgress();
+  let hasJob = false;
+
+  const renderLine = (): void => {
+    if (header === null) return;
+    const items = assemblyLine(lineState, hasJob).flatMap((station, index) => {
+      const item = el(doc, "li", undefined, `station ${station.id} ${station.state}`);
+      if (station.state === "active") item.setAttribute("aria-current", "step");
+      if (station.id === "alive") item.setAttribute("data-lamp", station.state);
+      if (index > 0) {
+        const connector = el(doc, "span", undefined, "connector");
+        connector.setAttribute("data-lit", String(station.connectorLit));
+        connector.setAttribute("aria-hidden", "true");
+        item.append(connector);
+      }
+      item.append(el(doc, "strong", station.label), el(doc, "span", station.statusText, "status"));
+      return [item];
+    });
+    stationList.replaceChildren(...items);
+  };
+
+  const resetLine = (): void => {
+    lineState = initialProgress();
+    hasJob = false;
+    renderLine();
+  };
 
   const setReachable = (reachable: boolean): void => {
     banner.hidden = reachable;
@@ -130,11 +176,8 @@ export function startApp(env: AppEnv): void {
     const card = el(doc, "article", undefined, "tombstone");
     card.append(el(doc, "h3", t.name), el(doc, "p", `Version ${t.version}`), el(doc, "p", `Last published ${t.lastPublish}`));
     const reasons = el(doc, "p");
-    for (const reason of t.reasons) reasons.append(el(doc, "span", reason, "chip"));
-    const button = el(doc, "button", "Resurrect");
-    button.type = "button";
-    button.addEventListener("click", () => void startResurrection(t, status));
-    card.append(reasons, button);
+    for (const reason of t.reasons) reasons.append(badge(doc, reason, "neutral"));
+    card.append(reasons, button(doc, { label: "Resurrect", onClick: () => void startResurrection(t, status) }));
     return card;
   };
 
@@ -177,7 +220,7 @@ export function startApp(env: AppEnv): void {
     status.setAttribute("role", "status");
     const results = el(doc, "div");
     results.id = "graveyard-results";
-    replaceContent(views.graveyard, el(doc, "h2", "Graveyard"), label, status, results);
+    replaceContent(views.graveyard, panel(doc, { title: "Graveyard" }, label, status, results));
     renderTombstones(results, [], status);
     input.addEventListener("change", () => {
       const file = input.files?.[0];
@@ -187,9 +230,9 @@ export function startApp(env: AppEnv): void {
 
   const stepItem = (name: string, state: ProgressState["steps"][keyof ProgressState["steps"]]): HTMLElement => {
     const item = el(doc, "li", undefined, `step ${state.status}`);
-    const candle = el(doc, "span", "\u{1F56F}", state.status === "running" ? "candle running" : "candle");
-    candle.setAttribute("aria-hidden", "true");
-    item.append(candle, el(doc, "strong", ` ${name}`), el(doc, "p", state.status));
+    const status = el(doc, "p");
+    status.append(badge(doc, state.status, STEP_TONE[state.status]));
+    item.append(el(doc, "strong", name), status);
     if (state.status === "failed" && state.reason !== undefined) item.append(el(doc, "p", state.reason, "step-reason"));
     return item;
   };
@@ -197,19 +240,18 @@ export function startApp(env: AppEnv): void {
   const renderProgress = (jobId: string, state: ProgressState): void => {
     const list = el(doc, "ol", undefined, "steps");
     list.append(...STEP_ORDER.map((step) => stepItem(step, state.steps[step])));
-    const nodes: Node[] = [el(doc, "h2", `Progress for job ${jobId}`), list];
-    if (state.error !== undefined) nodes.push(el(doc, "p", state.error, "step-reason"));
+    const children: Node[] = [list];
+    if (state.error !== undefined) children.push(el(doc, "p", state.error, "step-reason"));
     if (state.verdict !== undefined) {
-      const link = el(doc, "a", "View report", "button");
-      link.href = `#/report/${encodeURIComponent(jobId)}`;
-      nodes.push(link);
+      children.push(button(doc, { label: "View report", href: `#/report/${encodeURIComponent(jobId)}` }));
     }
-    replaceContent(views.progress, ...nodes);
+    replaceContent(views.progress, panel(doc, { title: `Progress for job ${jobId}` }, ...children));
   };
-
   const openProgress = (jobId: string): void => {
-    let state = initialProgress();
-    renderProgress(jobId, state);
+    lineState = initialProgress();
+    hasJob = true;
+    renderLine();
+    renderProgress(jobId, lineState);
     const source = new env.EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
     let finished = false;
     const finish = (): void => {
@@ -220,8 +262,9 @@ export function startApp(env: AppEnv): void {
       const data = (message as MessageEvent<string>).data;
       if (typeof data !== "string") return;
       const event = JSON.parse(data) as JobEvent;
-      state = progressReducer(state, event);
-      renderProgress(jobId, state);
+      lineState = progressReducer(lineState, event);
+      renderLine();
+      renderProgress(jobId, lineState);
       if (event.type !== "step") finish();
     };
     for (const type of ["step", "done", "error"]) source.addEventListener(type, apply);
@@ -231,46 +274,51 @@ export function startApp(env: AppEnv): void {
     closeStream = finish;
   };
 
+  const downloadButton = (label: string, href: string, filename: string): HTMLElement => {
+    const anchor = button(doc, { label, href }) as HTMLAnchorElement;
+    anchor.href = href;
+    anchor.download = filename;
+    return anchor;
+  };
+
+  const verdictBadge = (view: ReportView): HTMLElement => {
+    const shown = badge(doc, view.verdictText, VERDICT_TONE[view.verdictClass]);
+    shown.className = `verdict ${view.verdictClass} ${shown.className}`;
+    return shown;
+  };
+
   const renderReport = (jobId: string, report: EquivalenceReport): void => {
     const view = reportView(report, jobId);
-    const badge = el(doc, "div", view.verdictText, `verdict ${view.verdictClass}`);
-    const head = el(doc, "tr");
-    head.append(...["Property", "Cases", "Mismatches", "Timeouts", "CJS", "ESM"].map((h) => el(doc, "th", h)));
-    const table = el(doc, "table");
-    const body = el(doc, "tbody");
-    for (const row of view.rows) {
-      const tr = el(doc, "tr");
-      const cells = [row.property, row.cases, row.mismatches, row.timeouts, row.cjs, row.esm];
-      tr.append(...cells.map((c) => el(doc, "td", String(c))));
-      body.append(tr);
-    }
-    const thead = el(doc, "thead");
-    thead.append(head);
-    table.append(thead, body);
+    const table = dataTable(doc, {
+      caption: "Property comparison",
+      columns: ["Property", "Cases", "Mismatches", "Timeouts", "CJS", "ESM"],
+      rows: view.rows.map((row) =>
+        [row.property, row.cases, row.mismatches, row.timeouts, row.cjs, row.esm].map(String),
+      ),
+    });
     const excluded = el(doc, "ul");
     excluded.append(...view.excluded.map((e) => el(doc, "li", `${e.functionName}: ${e.reason}`)));
-    const json = el(doc, "a", "Download JSON", "button");
-    json.href = view.downloads.json;
-    json.download = "equivalence-report.json";
-    const markdown = el(doc, "a", "Download Markdown", "button");
-    markdown.href = view.downloads.markdown;
-    markdown.download = "equivalence-report.md";
-    const coverage = el(doc, "p", view.coverage, "coverage");
     const nodes: Node[] = [
       el(doc, "h2", `Report for ${report.package.name}@${report.package.version}`),
-      badge,
-      coverage,
-      table,
-      el(doc, "h3", "Excluded functions"),
-      view.excluded.length === 0 ? el(doc, "p", "None.", "muted") : excluded,
-      el(doc, "p", `Seed: ${report.seed}`),
-      el(doc, "p", view.disclaimer, "disclaimer"),
-      json,
-      markdown,
+      verdictBadge(view),
+      el(doc, "p", view.coverage, "coverage"),
+      panel(doc, { title: "Properties", headingLevel: 3 }, table),
+      panel(
+        doc,
+        { title: "Excluded functions", headingLevel: 3 },
+        view.excluded.length === 0 ? el(doc, "p", "None.", "muted") : excluded,
+      ),
+      panel(
+        doc,
+        { title: "Evidence", headingLevel: 3 },
+        el(doc, "p", `Seed: ${report.seed}`),
+        el(doc, "p", view.disclaimer, "disclaimer"),
+        downloadButton("Download JSON", view.downloads.json, "equivalence-report.json"),
+        downloadButton("Download Markdown", view.downloads.markdown, "equivalence-report.md"),
+      ),
     ];
     replaceContent(views.report, ...nodes);
   };
-
   const loadReport = async (jobId: string): Promise<void> => {
     replaceContent(views.report, el(doc, "p", "Loading report...", "muted"));
     try {
@@ -286,14 +334,17 @@ export function startApp(env: AppEnv): void {
   };
 
   const noJob = (section: HTMLElement, title: string): void =>
-    replaceContent(section, el(doc, "h2", title), el(doc, "p", "No job selected. Resurrect a package from the Graveyard.", "muted"));
+    replaceContent(section, panel(doc, { title }, el(doc, "p", "No job selected. Resurrect a package from the Graveyard.", "muted")));
 
   const render = (): void => {
     closeStream?.();
     closeStream = undefined;
     const route = parseRoute(env.getHash());
     showView(route.view);
-    if (route.view === "graveyard") return renderGraveyard();
+    if (route.view === "graveyard") {
+      resetLine();
+      return renderGraveyard();
+    }
     if (route.view === "progress") {
       return route.jobId === null ? noJob(views.progress, "Progress") : openProgress(route.jobId);
     }
@@ -301,6 +352,7 @@ export function startApp(env: AppEnv): void {
     void loadReport(route.jobId);
   };
 
+  renderLine();
   env.onHashChange(render);
   render();
   void pollHealth();

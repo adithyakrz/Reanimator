@@ -500,3 +500,35 @@ td {
     }
   }
 }
+
+.stations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.station {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.station .connector {
+  display: inline-block;
+  width: 1.5rem;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.3;
+}
+
+.station .connector[data-lit="true"] {
+  opacity: 1;
+}
+
+.station.active .status,
+.station[data-lamp="lit"] .status {
+  font-weight: bold;
+}
