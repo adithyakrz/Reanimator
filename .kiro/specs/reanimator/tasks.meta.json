@@ -135,6 +135,10 @@
     "24.2 Write property test for asset path resolution": {
       "status": "not_run",
       "lastRunTimestamp": 1795837000363
+    },
+    "25.3 Write property test for gauge values": {
+      "status": "passed",
+      "lastRunTimestamp": 1795838492696
     }
   },
   "executionHistory": {
@@ -1469,6 +1473,61 @@
         "executionId": "c5fd7b6f-54c8-4fb6-905e-79a7a35c86fe",
         "chatSessionId": "sess_b47c86d7-855b-4d22-a101-5b9c919c0259",
         "timestamp": 1795837523587
+      }
+    ],
+    "25.1 Implement the DOM helpers in `src/web/components.ts`": [
+      {
+        "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
+        "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
+        "timestamp": 1795838066044
+      },
+      {
+        "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
+        "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
+        "timestamp": 1795838431720
+      }
+    ],
+    "25.2 Implement `gaugeAngle`, `gaugeMax`, and `patchProgress` in `src/web/view-models.ts`": [
+      {
+        "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
+        "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
+        "timestamp": 1795838069732
+      },
+      {
+        "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
+        "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
+        "timestamp": 1795838433241
+      }
+    ],
+    "25.3 Write property test for gauge values": [
+      {
+        "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
+        "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
+        "timestamp": 1795838441435
+      },
+      {
+        "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
+        "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
+        "timestamp": 1795838910979
+      }
+    ],
+    "25.4 Write example tests for the component helpers": [
+      {
+        "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
+        "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
+        "timestamp": 1795838442325
+      },
+      {
+        "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
+        "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
+        "timestamp": 1795838912515
+      }
+    ],
+    "25. Component library": [
+      {
+        "executionId": "18b631cb-741e-46cc-9e7c-b717e94d59ef",
+        "chatSessionId": "sess_cce71439-6ef8-4aee-9289-6672433ebe27",
+        "timestamp": 1795838913207
       }
     ]
   }

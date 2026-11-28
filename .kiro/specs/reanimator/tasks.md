@@ -490,16 +490,16 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
     - Add `cpSync("src/web/assets", "dist/web/assets", { recursive: true })` to `scripts/build.mjs`, and change the `include` of `tsconfig.web.json` to `src/web/**/*.ts`
     - Add no runtime npm dependency and no framework
     - _Requirements: 15.53, 15.54_
-- [ ] 25. Component library
-  - [ ] 25.1 Implement the DOM helpers in `src/web/components.ts`
+- [x] 25. Component library
+  - [x] 25.1 Implement the DOM helpers in `src/web/components.ts`
     - `panel`, `gauge`, `badge`, `button`, `dataTable`, `svgEl`, and the `SvgNode` type, using `textContent` and attribute setters only, with the classes from the stylesheet
     - _Requirements: 15.12, 15.13, 15.48_
-  - [ ] 25.2 Implement `gaugeAngle`, `gaugeMax`, and `patchProgress` in `src/web/view-models.ts`
+  - [x] 25.2 Implement `gaugeAngle`, `gaugeMax`, and `patchProgress` in `src/web/view-models.ts`
     - _Requirements: 15.21, 15.41_
-  - [ ] 25.3 Write property test for gauge values
+  - [x] 25.3 Write property test for gauge values
     - **Property 55: Gauge values are clamped and monotonic**
     - **Validates: Requirements 15.21, 15.41**
-  - [ ] 25.4 Write example tests for the component helpers
+  - [x] 25.4 Write example tests for the component helpers
     - A fake document with `createElement` and `createElementNS`, the helpers set values through `textContent`, a value with markup stays text, buttons get the `.btn` class and a `type`, tables get a caption and `th` scope, and the source of `components.ts` has no `innerHTML`, `outerHTML`, or `insertAdjacentHTML`
     - _Requirements: 15.12, 15.13_
 - [ ] 26. Dashboard shell with the Assembly_Line bound to real step state

@@ -120,3 +120,35 @@ export function reportView(report: EquivalenceReport, jobId = ""): ReportView {
     downloads: downloadLinks(jobId),
   };
 }
+
+const MIN_GAUGE_MAX = 10;
+const GAUGE_MULTIPLIERS = [1, 2, 5] as const;
+
+export function gaugeAngle(value: number, max: number, sweepDegrees = 240): number {
+  const minAngle = -sweepDegrees / 2;
+  if (!Number.isFinite(value) || !(max > 0)) return minAngle;
+  const fraction = Math.min(1, Math.max(0, value / max));
+  return fraction * sweepDegrees + minAngle;
+}
+
+export function gaugeMax(value: number): number {
+  if (!Number.isFinite(value) || value <= MIN_GAUGE_MAX) return MIN_GAUGE_MAX;
+  for (let power = 1; ; power *= 10) {
+    for (const multiplier of GAUGE_MULTIPLIERS) {
+      const candidate = multiplier * power;
+      if (candidate >= value) return candidate;
+    }
+    if (!Number.isFinite(power * 10)) return Number.MAX_VALUE;
+  }
+}
+
+const PATCH_PROGRESS = {
+  pending: { fraction: 0, stopped: false, label: "Waiting" },
+  running: { fraction: 0.5, stopped: false, label: "Stitching" },
+  succeeded: { fraction: 1, stopped: false, label: "Stitched" },
+  failed: { fraction: 0.5, stopped: true, label: "Stopped" },
+} as const;
+
+export function patchProgress(step: StepState): { fraction: 0 | 0.5 | 1; stopped: boolean; label: string } {
+  return { ...PATCH_PROGRESS[step.status] };
+}
