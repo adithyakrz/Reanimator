@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startApp, type AppEnv } from "../../src/web/app.js";
+import { parseRoute, startApp, type AppEnv } from "../../src/web/app.js";
 
 const WEB_DIR = join(__dirname, "..", "..", "src", "web");
 const html = readFileSync(join(WEB_DIR, "index.html"), "utf8");
@@ -13,6 +13,11 @@ class FakeElement {
   listeners: Record<string, ((e: unknown) => void)[]> = {};
   attributes: Record<string, string> = {};
   hidden = false;
+  value = "";
+  focused = false;
+  focus(): void {
+    this.focused = true;
+  }
   style: Record<string, string> = {};
   className = "";
   id = "";
@@ -233,5 +238,84 @@ describe("Dashboard DOM", () => {
     for (const source of [html, css, appSource]) {
       expect(source).not.toMatch(/\p{Extended_Pictographic}/u);
     }
+  });
+});
+
+describe("parseRoute", () => {
+  it("maps the graveyard routes and sets focusForm only for #/graveyard/new", () => {
+    expect(parseRoute("#/graveyard")).toEqual({ view: "graveyard", focusForm: false });
+    expect(parseRoute("")).toEqual({ view: "graveyard", focusForm: false });
+    expect(parseRoute("#/graveyard/new")).toEqual({ view: "graveyard", focusForm: true });
+  });
+  it("keeps the job id for progress and report", () => {
+    expect(parseRoute("#/progress/a%20b")).toEqual({ view: "progress", jobId: "a b" });
+    expect(parseRoute("#/report")).toEqual({ view: "report", jobId: null });
+  });
+});
+
+describe("Resurrect_Form", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const setup = (hash: string, fetchImpl: (url: string, init?: { body?: string }) => Promise<unknown>) => {
+    const { doc, byId } = fakeDocument();
+    const hashes: string[] = [];
+    const env = envFor(doc, fetchImpl as () => Promise<unknown>, hash);
+    env.setHash = (h) => hashes.push(h);
+    startApp(env);
+    const form = byId["view-graveyard"]!.find((e) => e.tag === "form")[0]!;
+    const inputs = form.find((e) => e.tag === "input");
+    const submit = (): void => form.listeners["submit"]![0]!({ preventDefault: () => undefined });
+    return { form, inputs, submit, hashes };
+  };
+
+  it("shows a validation message and sends no request for an empty package", async () => {
+    const posts: string[] = [];
+    const { form, submit } = setup("#/graveyard", (url, init) => {
+      if (init?.body !== undefined) posts.push(url);
+      return Promise.resolve({ ok: true });
+    });
+    submit();
+    await flush();
+    expect(form.textContent).toContain("Enter a package name");
+    expect(posts).toEqual([]);
+  });
+
+  it("posts only the entered fields and opens the progress view on success", async () => {
+    const bodies: string[] = [];
+    const { inputs, submit, hashes } = setup("#/graveyard", (_url, init) => {
+      if (init?.body === undefined) return Promise.resolve({ ok: true });
+      bodies.push(init.body);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ jobId: "j 1" }) });
+    });
+    inputs[0]!.value = "left-pad@1.3.0";
+    inputs[1]!.value = "42";
+    submit();
+    await flush();
+    expect(bodies.map((b) => JSON.parse(b))).toEqual([{ package: "left-pad@1.3.0", seed: 42 }]);
+    expect(hashes).toEqual(["#/progress/j%201"]);
+  });
+
+  it("shows the server message when the request fails", async () => {
+    const { form, inputs, submit } = setup("#/graveyard", (_url, init) =>
+      Promise.resolve(
+        init?.body === undefined
+          ? { ok: true }
+          : { ok: false, status: 409, json: () => Promise.resolve({ error: "Busy." }) },
+      ),
+    );
+    inputs[0]!.value = "left-pad";
+    submit();
+    await flush();
+    expect(form.textContent).toContain("Busy.");
+  });
+
+  it("focuses the package field on #/graveyard/new", () => {
+    const { inputs } = setup("#/graveyard/new", () => Promise.resolve({ ok: true }));
+    expect(inputs[0]!.focused).toBe(true);
   });
 });

@@ -634,16 +634,16 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - [x] 32.4 Write property test for detail capping
     - **Property 35: Mismatch and timeout details are capped and complete**
     - **Validates: Requirements 14.9, 14.10, 14.11, 14.12**
-- [ ] 33. Resurrect by name
-  - [ ] 33.1 Implement `isNpmPackageSpec` and `validateResurrectForm` in `src/web/view-models.ts`
+- [x] 33. Resurrect by name
+  - [x] 33.1 Implement `isNpmPackageSpec` and `validateResurrectForm` in `src/web/view-models.ts`
     - Add `ResurrectFormFields`, `JobRequest`, and `ResurrectFormResult`, copy the `NAME_PATTERN`, `VERSION_PATTERN`, and last-`@` split rules from `src/package/package-source.ts` (a browser module cannot import that file), accept only safe integers for `seed` and `runs`, and leave blank optional fields out of the request
     - Use the messages from the design, including the one that states only npm is supported
     - _Requirements: 14.2, 14.3, 14.4, 14.5, 14.6, 14.7_
-  - [ ] 33.2 Write property test for form validation
+  - [x] 33.2 Write property test for form validation
     - **Property 34: Resurrect form validation agrees with the server rules**
     - Compare against `parsePackageSpec` and the exported `parseJobRequest`
     - **Validates: Requirements 14.2, 14.3, 14.4, 14.5, 14.6, 14.7**
-  - [ ] 33.3 Render the Resurrect_Form and the shared `submitJob` in `src/web/app.ts`
+  - [x] 33.3 Render the Resurrect_Form and the shared `submitJob` in `src/web/app.ts`
     - Extend `parseRoute` with `#/graveyard/new` and `focusForm`, render the form with `validateResurrectForm` and the Component_Library, add the single `submitJob` function used by the form and the tombstone buttons, and navigate to `#/progress/<jobId>` on 202
     - A failed response shows the server message as before. The mapped messages arrive with task 38.2.
     - Update the existing `parseRoute` tests for the `focusForm` field

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { EntryPointResult, EquivalenceReport, PropertyResult, Verdict } from "../../src/report/report.js";
 import { DISCLAIMER } from "../../src/report/report.js";
 import type { ScanEntry, ScanReason, ScanResult } from "../../src/scanner/scanner.js";
-import { reportView, tombstonesFrom } from "../../src/web/view-models.js";
+import { parsePackageSpec } from "../../src/package/package-source.js";
+import { parseJobRequest } from "../../src/server/server.js";
+import { reportView, tombstonesFrom, validateResurrectForm } from "../../src/web/view-models.js";
 
 const text = fc.string({ minLength: 1, maxLength: 12 });
 const count = fc.nat({ max: 500 });
@@ -116,6 +118,84 @@ describe("Property 33: Graveyard and report view models show all required data",
         );
       }),
       { numRuns: 100 },
+    );
+  });
+});
+
+const padding = fc.constantFrom("", " ", "\t", "  ", "\n");
+const nameLike = fc.stringMatching(/^(@[a-z0-9][a-z0-9._-]{0,5}\/)?[a-zA-Z0-9][a-zA-Z0-9._-]{0,8}$/);
+const versionLike = fc.stringMatching(/^[a-zA-Z0-9._+^~<>=*|\- !@/:]{0,8}$/);
+const specText = fc.oneof(
+  fc.string({ maxLength: 20 }),
+  nameLike,
+  fc.tuple(nameLike, versionLike).map(([n, v]) => `${n}@${v}`),
+  fc.constantFrom("left-pad@1.3.0", "@scope/pkg@^2.0.0", "github:user/repo", "https://x.y/z.tgz", "./local", "a@b@c", "@a", "UPPER"),
+);
+const intText = fc.oneof(
+  fc.integer().map(String),
+  fc.constantFrom("0", "-0", "1", "-1", "007", "+5", "1.5", "1e3", "abc", "9007199254740991", "9007199254740992", "-9007199254740991", "-9007199254740992"),
+  fc.string({ maxLength: 6 }),
+  fc.stringMatching(/^-?\d{1,18}$/),
+);
+const optionalText = fc.oneof(padding, intText);
+
+function isSafeIntegerText(text: string, pattern: RegExp, min: number): boolean {
+  const trimmed = text.trim();
+  if (!pattern.test(trimmed)) return false;
+  const value = Number(trimmed);
+  return Number.isSafeInteger(value) && value >= min;
+}
+
+function throws(fn: () => unknown): boolean {
+  try {
+    fn();
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+// Feature: reanimator, Property 34: Resurrect form validation agrees with the server rules
+// **Validates: Requirements 14.2, 14.3, 14.4, 14.5, 14.6, 14.7**
+describe("Property 34: Resurrect form validation agrees with the server rules", () => {
+  it("accepts exactly what parsePackageSpec and parseJobRequest accept", () => {
+    fc.assert(
+      fc.property(
+        fc.tuple(padding, specText, padding),
+        fc.tuple(padding, optionalText, padding),
+        fc.tuple(padding, optionalText, padding),
+        (specParts, seedParts, runsParts) => {
+          const fields = {
+            packageSpec: specParts.join(""),
+            seed: seedParts.join(""),
+            runs: runsParts.join(""),
+          };
+          const specOk = !throws(() => parsePackageSpec(fields.packageSpec));
+          const seedOk = fields.seed.trim() === "" || isSafeIntegerText(fields.seed, /^-?\d+$/, Number.MIN_SAFE_INTEGER);
+          const runsOk = fields.runs.trim() === "" || isSafeIntegerText(fields.runs, /^\d+$/, 1);
+
+          const result = validateResurrectForm(fields);
+          expect(result.ok).toBe(specOk && seedOk && runsOk);
+
+          if (result.ok) {
+            const { request } = result;
+            expect(request.package).toBe(fields.packageSpec.trim());
+            expect("seed" in request).toBe(fields.seed.trim() !== "");
+            expect("runs" in request).toBe(fields.runs.trim() !== "");
+            if ("seed" in request) expect(request.seed).toBe(Number(fields.seed.trim()));
+            if ("runs" in request) expect(request.runs).toBe(Number(fields.runs.trim()));
+            const body = JSON.parse(JSON.stringify(request)) as Record<string, unknown>;
+            expect(() => parseJobRequest(body)).not.toThrow();
+          } else {
+            const { errors } = result;
+            expect(Boolean(errors.packageSpec)).toBe(!specOk);
+            expect(Boolean(errors.seed)).toBe(!seedOk);
+            expect(Boolean(errors.runs)).toBe(!runsOk);
+            if (!specOk && fields.packageSpec.trim() !== "") expect(errors.packageSpec).toMatch(/only npm/i);
+          }
+        },
+      ),
+      { numRuns: 500 },
     );
   });
 });

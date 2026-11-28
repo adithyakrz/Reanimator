@@ -513,3 +513,62 @@ export async function sha256Hex(bytes: ArrayBuffer, subtle: Pick<SubtleCrypto, '
   const digest = await subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+export interface ResurrectFormFields {
+  packageSpec: string;
+  seed: string;
+  runs: string;
+}
+
+export interface JobRequest {
+  package: string;
+  seed?: number;
+  runs?: number;
+}
+
+export type ResurrectFormResult =
+  | { ok: true; request: JobRequest }
+  | { ok: false; errors: { packageSpec?: string; seed?: string; runs?: string } };
+
+// Copied from src/package/package-source.ts because this browser module cannot import it. Property 34 checks they agree.
+const NAME_PATTERN = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/;
+const VERSION_PATTERN = /^[\w.+^~<>=*|-]+$/;
+
+const BLANK_SPEC_MESSAGE = "Enter a package name, for example left-pad or left-pad@1.3.0.";
+const NOT_NPM_MESSAGE =
+  "That is not an npm package name. Only npm packages (name or name@version) are supported in this version.";
+const SEED_MESSAGE = "Seed must be a whole number, for example 42, or left blank.";
+const RUNS_MESSAGE = "Runs must be a whole number of at least 1, or left blank.";
+
+export function isNpmPackageSpec(input: string): boolean {
+  const text = input.trim();
+  if (text === "") return false;
+  const at = text.lastIndexOf("@");
+  const name = at <= 0 ? text : text.slice(0, at);
+  if (!NAME_PATTERN.test(name.toLowerCase()) || name !== name.toLowerCase()) return false;
+  return at <= 0 || VERSION_PATTERN.test(text.slice(at + 1));
+}
+
+function parseOptionalInteger(raw: string, pattern: RegExp, min: number): number | undefined | null {
+  const text = raw.trim();
+  if (text === "") return undefined;
+  if (!pattern.test(text)) return null;
+  const value = Number(text);
+  return Number.isSafeInteger(value) && value >= min ? value : null;
+}
+
+export function validateResurrectForm(fields: ResurrectFormFields): ResurrectFormResult {
+  const spec = fields.packageSpec.trim();
+  const seed = parseOptionalInteger(fields.seed, /^-?\d+$/, Number.MIN_SAFE_INTEGER);
+  const runs = parseOptionalInteger(fields.runs, /^\d+$/, 1);
+  const errors: { packageSpec?: string; seed?: string; runs?: string } = {};
+  if (spec === "") errors.packageSpec = BLANK_SPEC_MESSAGE;
+  else if (!isNpmPackageSpec(spec)) errors.packageSpec = NOT_NPM_MESSAGE;
+  if (seed === null) errors.seed = SEED_MESSAGE;
+  if (runs === null) errors.runs = RUNS_MESSAGE;
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  const request: JobRequest = { package: spec };
+  if (seed !== undefined && seed !== null) request.seed = seed;
+  if (runs !== undefined && runs !== null) request.runs = runs;
+  return { ok: true, request };
+}

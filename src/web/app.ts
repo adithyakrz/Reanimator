@@ -1,4 +1,4 @@
-﻿/// <reference lib="dom" />
+/// <reference lib="dom" />
 /** Dashboard entry point: hash routing, Graveyard, Progress_View, Report_View and the server health banner. */
 import type { JobEvent } from "../pipeline/events.js";
 import type { EquivalenceReport } from "../report/report.js";
@@ -21,6 +21,8 @@ import {
   STEP_ORDER,
   stripChart,
   tombstonesFrom,
+  validateResurrectForm,
+  type JobRequest,
   type ProgressState,
   type ReportView,
   type SpecSummary,
@@ -75,7 +77,7 @@ const VERDICT_TONE: Record<ReportView["verdictClass"], BadgeTone> = {
 };
 
 export type Route =
-  | { view: "graveyard" }
+  | { view: "graveyard"; focusForm: boolean }
   | { view: "progress"; jobId: string | null }
   | { view: "report"; jobId: string | null };
 
@@ -94,7 +96,7 @@ export function parseRoute(hash: string): Route {
   const jobId = id === undefined || id === "" ? null : decodeURIComponent(id);
   if (view === "progress") return { view, jobId };
   if (view === "report") return { view, jobId };
-  return { view: "graveyard" };
+  return { view: "graveyard", focusForm: view === "graveyard" && id === "new" };
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -198,13 +200,13 @@ export function startApp(env: AppEnv): void {
     for (const [key, section] of Object.entries(views)) section.hidden = key !== name;
   };
 
-  const startResurrection = async (tombstone: TombstoneView, status: HTMLElement): Promise<void> => {
-    const spec = tombstone.version === "unknown" ? tombstone.name : `${tombstone.name}@${tombstone.version}`;
+  const submitJob = async (jobRequest: JobRequest, status: HTMLElement): Promise<void> => {
+    status.textContent = "";
     try {
       const res = await request("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ package: spec }),
+        body: JSON.stringify(jobRequest),
       });
       if (!res.ok) {
         status.textContent = await apiError(res);
@@ -217,12 +219,14 @@ export function startApp(env: AppEnv): void {
     }
   };
 
+  const specOf = (t: TombstoneView): string => (t.version === "unknown" ? t.name : `${t.name}@${t.version}`);
+
   const tombstoneCard = (t: TombstoneView, status: HTMLElement): HTMLElement => {
     const card = el(doc, "article", undefined, "tombstone");
     card.append(el(doc, "h3", t.name), el(doc, "p", `Version ${t.version}`), el(doc, "p", `Last published ${t.lastPublish}`));
     const reasons = el(doc, "p");
     for (const reason of t.reasons) reasons.append(badge(doc, reason, "neutral"));
-    card.append(reasons, button(doc, { label: "Resurrect", onClick: () => void startResurrection(t, status) }));
+    card.append(reasons, button(doc, { label: "Resurrect", onClick: () => void submitJob({ package: specOf(t) }, status) }));
     return card;
   };
 
@@ -254,7 +258,53 @@ export function startApp(env: AppEnv): void {
     }
   };
 
-  const renderGraveyard = (): void => {
+  const formField = (label: string, id: string, hint?: string): { row: HTMLElement; input: HTMLInputElement; error: HTMLElement } => {
+    const input = el(doc, "input");
+    input.id = id;
+    input.type = "text";
+    const error = el(doc, "p", undefined, "step-reason");
+    error.id = `${id}-error`;
+    input.setAttribute("aria-describedby", error.id);
+    const text = el(doc, "label", label);
+    text.setAttribute("for", id);
+    const row = el(doc, "div", undefined, "field");
+    if (hint !== undefined) input.placeholder = hint;
+    row.append(text, input, error);
+    return { row, input, error };
+  };
+
+  const resurrectForm = (): { form: HTMLElement; packageInput: HTMLInputElement } => {
+    const spec = formField("Package", "resurrect-package", "left-pad or left-pad@1.3.0");
+    const seed = formField("Seed (optional)", "resurrect-seed");
+    const runs = formField("Runs (optional)", "resurrect-runs");
+    spec.input.required = true;
+    const submit = button(doc, { label: "Resurrect" });
+    submit.setAttribute("type", "submit");
+    const form = el(doc, "form");
+    form.noValidate = true;
+    const status = el(doc, "p", undefined, "step-reason");
+    status.setAttribute("role", "status");
+    form.append(spec.row, seed.row, runs.row, submit, status);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const result = validateResurrectForm({
+        packageSpec: spec.input.value,
+        seed: seed.input.value,
+        runs: runs.input.value,
+      });
+      const errors = result.ok ? {} : result.errors;
+      spec.error.textContent = errors.packageSpec ?? "";
+      seed.error.textContent = errors.seed ?? "";
+      runs.error.textContent = errors.runs ?? "";
+      spec.input.setAttribute("aria-invalid", String(errors.packageSpec !== undefined));
+      seed.input.setAttribute("aria-invalid", String(errors.seed !== undefined));
+      runs.input.setAttribute("aria-invalid", String(errors.runs !== undefined));
+      if (result.ok) void submitJob(result.request, status);
+    });
+    return { form, packageInput: spec.input };
+  };
+
+  const renderGraveyard = (focusForm: boolean): void => {
     const input = el(doc, "input");
     input.type = "file";
     input.id = "manifest-input";
@@ -265,8 +315,10 @@ export function startApp(env: AppEnv): void {
     status.setAttribute("role", "status");
     const results = el(doc, "div");
     results.id = "graveyard-results";
-    replaceContent(views.graveyard, panel(doc, { title: "Graveyard" }, label, status, results));
+    const { form, packageInput } = resurrectForm();
+    replaceContent(views.graveyard, panel(doc, { title: "Graveyard" }, form, label, status, results));
     renderTombstones(results, [], status);
+    if (focusForm) packageInput.focus();
     input.addEventListener("change", () => {
       const file = input.files?.[0];
       if (file !== undefined) void scanFile(file, results, status);
@@ -534,7 +586,7 @@ export function startApp(env: AppEnv): void {
     showView(route.view);
     if (route.view === "graveyard") {
       resetLine();
-      return renderGraveyard();
+      return renderGraveyard(route.focusForm);
     }
     if (route.view === "progress") {
       return route.jobId === null ? noJob(views.progress, "Progress") : openProgress(route.jobId);

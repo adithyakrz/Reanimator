@@ -175,6 +175,10 @@
     "31.2 Write property test for the strip chart geometry": {
       "status": "passed",
       "lastRunTimestamp": 1795852385017
+    },
+    "33.2 Write property test for form validation": {
+      "status": "passed",
+      "lastRunTimestamp": 1795858695728
     }
   },
   "executionHistory": {
@@ -2054,6 +2058,49 @@
         "executionId": "2fbd6ccc-3b88-4b6b-9c55-e0c0e1645a31",
         "chatSessionId": "sess_3759b286-965e-48bb-8e52-1113ce8bc3ed",
         "timestamp": 1795855889732
+      }
+    ],
+    "33.1 Implement `isNpmPackageSpec` and `validateResurrectForm` in `src/web/view-models.ts`": [
+      {
+        "executionId": "9e078624-0902-4fb9-b66b-473199e12373",
+        "chatSessionId": "sess_b3b46749-50a2-4803-b710-35962140eada",
+        "timestamp": 1795856676435
+      },
+      {
+        "executionId": "fe790c90-be99-4143-8875-b7d92dd950a4",
+        "chatSessionId": "sess_b3b46749-50a2-4803-b710-35962140eada",
+        "timestamp": 1795858494762
+      }
+    ],
+    "33.2 Write property test for form validation": [
+      {
+        "executionId": "fe790c90-be99-4143-8875-b7d92dd950a4",
+        "chatSessionId": "sess_b3b46749-50a2-4803-b710-35962140eada",
+        "timestamp": 1795858495597
+      },
+      {
+        "executionId": "fe790c90-be99-4143-8875-b7d92dd950a4",
+        "chatSessionId": "sess_b3b46749-50a2-4803-b710-35962140eada",
+        "timestamp": 1795858707758
+      }
+    ],
+    "33.3 Render the Resurrect_Form and the shared `submitJob` in `src/web/app.ts`": [
+      {
+        "executionId": "fe790c90-be99-4143-8875-b7d92dd950a4",
+        "chatSessionId": "sess_b3b46749-50a2-4803-b710-35962140eada",
+        "timestamp": 1795858708488
+      },
+      {
+        "executionId": "fe790c90-be99-4143-8875-b7d92dd950a4",
+        "chatSessionId": "sess_b3b46749-50a2-4803-b710-35962140eada",
+        "timestamp": 1795859672061
+      }
+    ],
+    "33. Resurrect by name": [
+      {
+        "executionId": "fe790c90-be99-4143-8875-b7d92dd950a4",
+        "chatSessionId": "sess_b3b46749-50a2-4803-b710-35962140eada",
+        "timestamp": 1795859672693
       }
     ]
   }
