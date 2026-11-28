@@ -531,37 +531,37 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
     - Run `npm test` and `npm run build`, start `reanimator serve`, save `reanimator-out/screenshots/phase1.png` (Graveyard at 1280 by 800), and STOP. Show the screenshot to the user and wait for their review before starting review phase 2.
     - _Requirements: 15.1, 15.2, 15.14, 15.43, 15.47_
 #### Review phase 2: Pipeline events, history, and the instrument views
-- [ ] 28. Pipeline log events
-  - [ ] 28.1 Add the `log` event to `src/pipeline/events.ts`
+- [x] 28. Pipeline log events
+  - [x] 28.1 Add the `log` event to `src/pipeline/events.ts`
     - Add `LogLevel` and the `{ type: "log"; step; level; message; at }` variant, add `case "log": return state` to `progressReducer`, and leave `cli.ts` unchanged because `progressLine` already ignores unknown types
     - _Requirements: 16.1, 16.7, 16.9_
-  - [ ] 28.2 Implement the message builders in `src/pipeline/log-messages.ts`
+  - [x] 28.2 Implement the message builders in `src/pipeline/log-messages.ts`
     - `oneLine`, `acquiredMessage`, `exportsMessage`, `testsMessage`, `compileMessage`, `patchMessage`, `patchSkippedMessage`, `excludedMessage`, `determinismMessage`, `propertyMessage`, `verdictMessage`, and `stopMessage`, each returning a one-line text of at most 300 characters from real values, with the level where it depends on the values
     - _Requirements: 16.2, 16.3, 16.5_
-  - [ ] 28.3 Write property test for the log messages
+  - [x] 28.3 Write property test for the log messages
     - **Property 50: Log messages are built from real values and stay on one line**
     - **Validates: Requirements 16.2, 16.3, 16.5**
-  - [ ] 28.4 Emit the log events in `src/pipeline/pipeline.ts`
+  - [x] 28.4 Emit the log events in `src/pipeline/pipeline.ts`
     - Add `logEvent(run, step, level, message)`, and call it from `acquireOriginal`, `analyzeStep`, `testStep`, `patchStep`, `proveStep`, and the `StopJob` branch of `runStep`, at the points in the design table, without changing the existing step events, their order, or the Prover, Patcher, and Test_Generator interfaces
     - _Requirements: 16.2, 16.3, 16.4, 16.5, 16.6_
-  - [ ] 28.5 Write pipeline tests for the log events
+  - [x] 28.5 Write pipeline tests for the log events
     - With the fake dependencies of `stopped-paths.test.ts` and the `cjs-pure`, `cjs-flaky`, and `dual` fixtures: the log events carry real values (version, function count, property count, patch counts, per-property counts, excluded function, verdict), stopped jobs log the stop before the `failed` step event, and filtering out the `log` events leaves exactly the old event sequence
     - Leave every existing pipeline test unchanged
     - _Requirements: 16.2, 16.4, 16.6, 16.14_
-  - [ ] 28.6 Write property test that log events are additive
+  - [x] 28.6 Write property test that log events are additive
     - **Property 49: Log events never change step state or the event order**
     - **Validates: Requirements 16.6, 16.7, 16.9, 16.10**
-  - [ ] 28.7 Store log events with a cap and stream them
+  - [x] 28.7 Store log events with a cap and stream them
     - In `src/server/jobs.ts` add `LOG_CAP = 500`, `logStored`, `logsDropped`, the cap notice, and `logsDropped` in the snapshot, leaving `isTerminal`, the held `done` event, and the one-running-job rule unchanged
     - In `streamEvents` of `src/server/server.ts` end the stream only after `done` or `error`, and add the SSE `event: log` through the existing `formatEvent`
     - _Requirements: 16.8, 16.10, 16.11, 16.12_
-  - [ ] 28.8 Write property test for the log cap
+  - [x] 28.8 Write property test for the log cap
     - **Property 48: The log cap bounds stored events and counts the rest**
     - **Validates: Requirements 16.10, 16.11, 16.12**
-  - [ ] 28.9 Write server tests for log events
+  - [x] 28.9 Write server tests for log events
     - A `log` event arrives over SSE with its id and `event: log`, the stream stays open after a `log` event, a reconnect with `Last-Event-ID` receives the missed log and step events, and past the cap the notice and `logsDropped` appear while step and `done` events still arrive
     - _Requirements: 16.8, 16.11, 16.12, 16.14_
-  - [ ] 28.10 Write a CLI test that log events change nothing
+  - [x] 28.10 Write a CLI test that log events change nothing
     - With a fake `runResurrection` that emits log events, the stdout, stderr, `--json` output, and exit code of `resurrect` equal the output without log events
     - _Requirements: 16.7, 16.14_
 - [ ] 29. Record job history on the local web server

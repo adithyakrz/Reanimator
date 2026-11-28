@@ -7,7 +7,11 @@ export interface JobSnapshot {
   package: string;
   steps: Record<StepName, { status: StepStatus; reason?: string }>;
   report?: EquivalenceReport;
+  logsDropped: number;
 }
+
+export const LOG_CAP = 500;
+const CAP_NOTICE = `Log limit of ${LOG_CAP} lines reached. Later log lines are dropped.`;
 
 export type Resurrect = (options: ResurrectOptions) => Promise<ResurrectResult>;
 export type Listener = (id: number, event: JobEvent) => void;
@@ -33,6 +37,8 @@ class JobImpl implements Job {
     STEP_NAMES.map((s) => [s, { status: "pending" }]),
   ) as JobSnapshot["steps"];
   private readonly listeners = new Set<Listener>();
+  private logStored = 0;
+  private logsDropped = 0;
 
   constructor(
     readonly id: string,
@@ -41,6 +47,27 @@ class JobImpl implements Job {
 
   push(event: JobEvent): void {
     if (this.finished) return;
+    if (event.type === "log") {
+      this.pushLog(event);
+      return;
+    }
+    this.store(event);
+  }
+
+  private pushLog(event: Extract<JobEvent, { type: "log" }>): void {
+    if (this.logStored < LOG_CAP - 1) {
+      this.logStored++;
+      this.store(event);
+    } else if (this.logStored === LOG_CAP - 1) {
+      this.logStored++;
+      this.logsDropped++;
+      this.store({ type: "log", step: event.step, level: "warn", message: CAP_NOTICE, at: event.at });
+    } else {
+      this.logsDropped++;
+    }
+  }
+
+  private store(event: JobEvent): void {
     this.events.push(event);
     if (event.type === "step") {
       this.steps[event.step] = event.reason === undefined ? { status: event.status } : { status: event.status, reason: event.reason };
@@ -55,7 +82,7 @@ class JobImpl implements Job {
   }
 
   snapshot(): JobSnapshot {
-    const base = { jobId: this.id, package: this.packageSpec, steps: structuredClone(this.steps) };
+    const base = { jobId: this.id, package: this.packageSpec, steps: structuredClone(this.steps), logsDropped: this.logsDropped };
     return this.report === undefined ? base : { ...base, report: this.report };
   }
 

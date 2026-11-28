@@ -147,6 +147,18 @@
     "26.2 Write property test for the Assembly_Line and the Alive_Station": {
       "status": "passed",
       "lastRunTimestamp": 1795839525112
+    },
+    "28.3 Write property test for the log messages": {
+      "status": "passed",
+      "lastRunTimestamp": 1795847258669
+    },
+    "28.6 Write property test that log events are additive": {
+      "status": "passed",
+      "lastRunTimestamp": 1795847446653
+    },
+    "28.8 Write property test for the log cap": {
+      "status": "passed",
+      "lastRunTimestamp": 1795847617396
     }
   },
   "executionHistory": {
@@ -1646,6 +1658,133 @@
         "executionId": "51cfeb5e-bc60-4be4-afdf-6049e3bac8b0",
         "chatSessionId": "sess_b03ba1f4-9f45-42b4-a7e5-149fdaf5354c",
         "timestamp": 1795845030049
+      }
+    ],
+    "28.1 Add the `log` event to `src/pipeline/events.ts`": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795845520010
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795845776077
+      }
+    ],
+    "28.2 Implement the message builders in `src/pipeline/log-messages.ts`": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795845784876
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795845921763
+      }
+    ],
+    "28.3 Write property test for the log messages": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795845922207
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847271313
+      }
+    ],
+    "28.4 Emit the log events in `src/pipeline/pipeline.ts`": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795845927454
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847180241
+      }
+    ],
+    "28.5 Write pipeline tests for the log events": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847271487
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847460491
+      }
+    ],
+    "28.6 Write property test that log events are additive": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847271770
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847461079
+      }
+    ],
+    "28.7 Store log events with a cap and stream them": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847272021
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847461473
+      }
+    ],
+    "28.8 Write property test for the log cap": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847465710
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847627501
+      }
+    ],
+    "28.9 Write server tests for log events": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847465990
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847628028
+      }
+    ],
+    "28.10 Write a CLI test that log events change nothing": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847466195
+      },
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847741409
+      }
+    ],
+    "28. Pipeline log events": [
+      {
+        "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
+        "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
+        "timestamp": 1795847741544
       }
     ]
   }

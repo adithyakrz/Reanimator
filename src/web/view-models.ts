@@ -86,6 +86,8 @@ export function progressReducer(state: ProgressState, event: JobEvent): Progress
           : { status: event.status };
       return withStep(state, event.step, next);
     }
+    case "log":
+      return state;
     case "done":
       return { ...state, verdict: event.verdict };
     case "error":

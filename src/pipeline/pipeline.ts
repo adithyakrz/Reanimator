@@ -27,7 +27,20 @@ import {
 } from "../report/report.js";
 import { createSandbox, type Sandbox } from "../sandbox/sandbox.js";
 import { FileTestGenerator, type TestGenerator } from "../testgen/test-generator.js";
-import type { JobEvent, ResurrectOptions, ResurrectResult, StepStatus } from "./events.js";
+import type { JobEvent, LogLevel, ResurrectOptions, ResurrectResult, StepStatus } from "./events.js";
+import {
+  acquiredMessage,
+  compileMessage,
+  determinismMessage,
+  excludedMessage,
+  exportsMessage,
+  patchMessage,
+  patchSkippedMessage,
+  propertyMessage,
+  stopMessage,
+  testsMessage,
+  verdictMessage,
+} from "./log-messages.js";
 
 export type { JobEvent, ResurrectOptions, ResurrectResult, StepName, StepStatus };
 // Re-exported so front ends validate package specs without importing the package step module.
@@ -86,6 +99,10 @@ function stepEvent(run: Run, step: StepName, status: StepStatus, reason?: string
   run.emit(e);
 }
 
+function logEvent(run: Run, step: StepName, level: LogLevel, message: string): void {
+  run.emit({ type: "log", step, level, message, at: run.deps.now().toISOString() });
+}
+
 async function runStep<T>(run: Run, step: StepName, body: () => Promise<T>): Promise<T> {
   stepEvent(run, step, "running");
   try {
@@ -93,7 +110,10 @@ async function runStep<T>(run: Run, step: StepName, body: () => Promise<T>): Pro
     stepEvent(run, step, "succeeded");
     return value;
   } catch (e) {
-    if (e instanceof StopJob) stepEvent(run, step, "failed", e.reason);
+    if (e instanceof StopJob) {
+      logEvent(run, step, "error", stopMessage(e.step, e.reason));
+      stepEvent(run, step, "failed", e.reason);
+    }
     throw e;
   }
 }
@@ -119,6 +139,7 @@ async function acquireOriginal(
     }
     throw e;
   }
+  logEvent(run, "analyze", "info", acquiredMessage(acquired.name, acquired.version));
   const jobDir = path.resolve(options.outDir, dirLabel(acquired.name, acquired.version));
   await placeJobDir(staging, jobDir);
   const installRoot = path.join(jobDir, "original");
@@ -167,7 +188,9 @@ function stoppedReport(run: Run, ctx: Context, stop: StopJob): EquivalenceReport
 
 async function analyzeStep(run: Run, ctx: Context, original: AcquiredPackage, jobDir: string): Promise<BehaviorSpec> {
   try {
-    return await run.deps.analyzer.analyze(original, jobDir, run.deps.sandbox);
+    const spec = await run.deps.analyzer.analyze(original, jobDir, run.deps.sandbox);
+    logEvent(run, "analyze", "info", exportsMessage(spec.functions.map((f) => f.name), spec.moduleFormat));
+    return spec;
   } catch (e) {
     if (e instanceof PackageNotFoundError || e instanceof NoTestableExportsError) {
       throw new StopJob("analyze", e.message);
@@ -178,8 +201,15 @@ async function analyzeStep(run: Run, ctx: Context, original: AcquiredPackage, jo
 
 async function testStep(run: Run, ctx: Context, spec: BehaviorSpec, jobDir: string): Promise<void> {
   const artifacts = await run.deps.testGenerator.generate(spec, jobDir, { seed: ctx.seed, numRuns: ctx.runs });
+  logEvent(
+    run,
+    "test",
+    "info",
+    testsMessage(artifacts.propertyFiles.length, artifacts.generators.length, ctx.seed, ctx.runs),
+  );
   if (artifacts.compileDiagnostics.length > 0) {
     const d = artifacts.compileDiagnostics[0];
+    logEvent(run, "test", "error", compileMessage(`${d.file}:${d.line}: ${d.message}`, artifacts.compileDiagnostics.length));
     const more = artifacts.compileDiagnostics.length - 1;
     const suffix = more > 0 ? ` (and ${more} more)` : "";
     throw new StopJob("test", `Generated tests do not compile: ${d.file}:${d.line}: ${d.message}${suffix}`);
@@ -188,7 +218,13 @@ async function testStep(run: Run, ctx: Context, spec: BehaviorSpec, jobDir: stri
 
 async function patchStep(run: Run, original: AcquiredPackage, jobDir: string): Promise<AcquiredPackage> {
   const result = await run.deps.patcher.patch(original, jobDir, run.deps.sandbox);
-  if (result.status !== "patched") throw new StopJob("patch", patchStopReason(result));
+  if (result.status !== "patched") {
+    const reason = patchStopReason(result);
+    logEvent(run, "patch", "warn", patchSkippedMessage(reason));
+    throw new StopJob("patch", reason);
+  }
+  const { added, modified, removed } = result.summary;
+  logEvent(run, "patch", "info", patchMessage(added.length, modified.length, removed.length));
   return result.patched;
 }
 
@@ -210,7 +246,15 @@ async function proveStep(
     throw new StopJob("prove", `Internal failure while proving equivalence: ${errorMessage(e)}`);
   }
   const functionsTotal = spec.functions.length;
-  return buildReport({
+  for (const x of result.excludedFunctions) {
+    logEvent(run, "prove", "warn", excludedMessage(x.functionName, x.reason));
+  }
+  logEvent(run, "prove", "info", determinismMessage(functionsTotal, result.excludedFunctions.length));
+  for (const property of result.properties) {
+    const { level, message } = propertyMessage(property);
+    logEvent(run, "prove", level, message);
+  }
+  const report = buildReport({
     package: ctx.pkg,
     generatedAt: deps.now().toISOString(),
     seed: ctx.seed,
@@ -221,6 +265,9 @@ async function proveStep(
     properties: result.properties,
     excludedFunctions: result.excludedFunctions,
   });
+  const verdict = verdictMessage(report.verdict, report.functionsCompared, report.functionsTotal);
+  logEvent(run, "prove", verdict.level, verdict.message);
+  return report;
 }
 
 async function execute(run: Run): Promise<ResurrectResult> {

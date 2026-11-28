@@ -1,0 +1,13 @@
+
+> reanimator@0.1.0 test
+> vitest --run
+
+
+ RUN  v5.1.1 C:/Files/Code/Reanimator
+
+
+ Test Files  69 passed (69)
+      Tests  351 passed (351)
+   Start at  11:39:56
+   Duration  191.16s (tests 95%, import 4%)
+

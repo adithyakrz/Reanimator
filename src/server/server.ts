@@ -135,7 +135,7 @@ function streamEvents(req: IncomingMessage, res: ServerResponse, job: Job, keepA
     const event = job.events[id - 1];
     if (event === undefined) return;
     stream.send(id, event);
-    if (event.type !== "step") stream.end();
+    if (event.type === "done" || event.type === "error") stream.end();
   };
   const unsubscribe = job.subscribe((id) => deliver(id));
   res.on("close", unsubscribe);
