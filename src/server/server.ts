@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import type { BehaviorSpec } from "../analyzer/behavior-spec.js";
 import { parsePackageSpec, UnsupportedSourceError } from "../pipeline/pipeline.js";
 import { toJson, toMarkdown } from "../report/report.js";
 import type { Scanner } from "../scanner/scanner.js";
@@ -28,6 +29,7 @@ export interface ServerOptions {
 
 const HOST = "127.0.0.1";
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const BEHAVIOR_SPEC_FILE = "behavior-spec.json";
 const DEFAULT_OUT_DIR = "reanimator-out";
 const PLACEHOLDER_HTML =
   "<!doctype html><html><head><meta charset=\"utf-8\"><title>Reanimator</title></head><body><h1>Reanimator</h1><p>The Dashboard assets were not found.</p></body></html>";
@@ -98,7 +100,7 @@ async function handleScan(req: IncomingMessage, res: ServerResponse, opts: Serve
   }
 }
 
-function parseJobRequest(body: Record<string, unknown>): { packageSpec: string; seed?: number; runs?: number } {
+export function parseJobRequest(body: Record<string, unknown>): { packageSpec: string; seed?: number; runs?: number } {
   if (typeof body.package !== "string") throw new HttpError(400, '"package" must be a string.');
   try {
     parsePackageSpec(body.package);
@@ -155,15 +157,30 @@ function sendReport(res: ServerResponse, job: Job, jobs: JobRunner, format: stri
   );
 }
 
-function handleJobRoute(req: IncomingMessage, res: ServerResponse, segments: string[], opts: ServerOptions, jobs: JobRunner): void {
+async function handleJobRoute(req: IncomingMessage, res: ServerResponse, segments: string[], opts: ServerOptions, jobs: JobRunner): Promise<void> {
   const job = jobs.get(segments[0] ?? "");
   if (job === undefined) throw new HttpError(404, "Unknown job.");
   const [, leaf, extra] = segments;
   if (leaf === undefined) return sendJson(res, 200, job.snapshot());
   if (leaf === "events" && extra === undefined) return streamEvents(req, res, job, opts.keepAliveMs);
+  if (leaf === "behavior-spec" && extra === undefined) return sendBehaviorSpec(res, job);
   const download = /^report\.(json|md)$/.exec(leaf);
   if (download && extra === undefined) return sendReport(res, job, jobs, download[1] as string);
   throw new HttpError(404, "Not found.");
+}
+
+async function sendBehaviorSpec(res: ServerResponse, job: Job): Promise<void> {
+  const done = job.events.find((e) => e.type === "done");
+  if (done?.type !== "done") throw new HttpError(404, "The behavior spec is not available yet.");
+  let spec: BehaviorSpec;
+  try {
+    spec = JSON.parse(await readFile(path.join(path.dirname(done.reportPaths.json), BEHAVIOR_SPEC_FILE), "utf8")) as BehaviorSpec;
+  } catch {
+    throw new HttpError(404, "The behavior spec is not available yet.");
+  }
+  sendJson(res, 200, {
+    functions: spec.functions.map((f) => ({ name: f.name, parameterCount: f.parameters.length, moduleFormat: f.moduleFormat })),
+  });
 }
 
 async function serveStatic(res: ServerResponse, webRoot: string, pathname: string): Promise<void> {
@@ -190,6 +207,7 @@ async function route(req: IncomingMessage, res: ServerResponse, opts: ServerOpti
   const method = req.method ?? "GET";
   if (method === "GET" && pathname === "/api/health") return sendJson(res, 200, { status: "ok" });
   if (method === "POST" && pathname === "/api/scan") return handleScan(req, res, opts);
+  if (method === "GET" && pathname === "/api/jobs") return sendJson(res, 200, jobs.list());
   if (method === "POST" && pathname === "/api/jobs") return handleStartJob(req, res, opts, jobs);
   if (method === "GET" && pathname.startsWith("/api/jobs/")) {
     return handleJobRoute(req, res, pathname.slice("/api/jobs/".length).split("/"), opts, jobs);

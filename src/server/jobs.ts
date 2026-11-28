@@ -1,13 +1,20 @@
 import { randomUUID } from "node:crypto";
-import type { JobEvent, ResurrectOptions, ResurrectResult, StepName, StepStatus } from "../pipeline/events.js";
-import type { EquivalenceReport } from "../report/report.js";
+import type { JobEvent, ResurrectOptions, ResurrectResult, StepName } from "../pipeline/events.js";
+import type { EquivalenceReport, Verdict } from "../report/report.js";
+import type { JobSnapshot, JobStatus, JobSummary, ReportTotals } from "./api-types.js";
 
-export interface JobSnapshot {
-  jobId: string;
-  package: string;
-  steps: Record<StepName, { status: StepStatus; reason?: string }>;
-  report?: EquivalenceReport;
-  logsDropped: number;
+export type { JobSnapshot, JobStatus, JobSummary, ReportTotals };
+
+export function reportTotals(report: EquivalenceReport): ReportTotals {
+  const sum = (pick: (p: EquivalenceReport["properties"][number]) => number): number =>
+    report.properties.reduce((total, p) => total + pick(p), 0);
+  return {
+    functionsCompared: report.functionsCompared,
+    functionsTotal: report.functionsTotal,
+    cases: sum((p) => p.casesRun),
+    mismatches: sum((p) => p.mismatches),
+    timeouts: sum((p) => p.timeouts),
+  };
 }
 
 export const LOG_CAP = 500;
@@ -39,11 +46,34 @@ class JobImpl implements Job {
   private readonly listeners = new Set<Listener>();
   private logStored = 0;
   private logsDropped = 0;
+  private errorMessage: string | null = null;
 
   constructor(
     readonly id: string,
     readonly packageSpec: string,
+    readonly startedAt: string,
   ) {}
+
+  get status(): JobStatus {
+    if (!this.finished) return "running";
+    return this.errorMessage === null ? "finished" : "error";
+  }
+
+  get verdict(): Verdict | null {
+    return this.status === "finished" ? (this.report?.verdict ?? null) : null;
+  }
+
+  summary(): JobSummary {
+    const totals = this.status === "finished" && this.report !== undefined ? reportTotals(this.report) : null;
+    return {
+      jobId: this.id,
+      package: this.packageSpec,
+      status: this.status,
+      verdict: this.verdict,
+      startedAt: this.startedAt,
+      totals,
+    };
+  }
 
   push(event: JobEvent): void {
     if (this.finished) return;
@@ -72,6 +102,7 @@ class JobImpl implements Job {
     if (event.type === "step") {
       this.steps[event.step] = event.reason === undefined ? { status: event.status } : { status: event.status, reason: event.reason };
     }
+    if (event.type === "error") this.errorMessage = event.message;
     if (isTerminal(event)) this.finished = true;
     const id = this.events.length;
     for (const listener of [...this.listeners]) listener(id, event);
@@ -82,7 +113,16 @@ class JobImpl implements Job {
   }
 
   snapshot(): JobSnapshot {
-    const base = { jobId: this.id, package: this.packageSpec, steps: structuredClone(this.steps), logsDropped: this.logsDropped };
+    const base = {
+      jobId: this.id,
+      package: this.packageSpec,
+      steps: structuredClone(this.steps),
+      startedAt: this.startedAt,
+      status: this.status,
+      verdict: this.verdict,
+      error: this.errorMessage,
+      logsDropped: this.logsDropped,
+    };
     return this.report === undefined ? base : { ...base, report: this.report };
   }
 
@@ -96,9 +136,11 @@ export interface JobRunner {
   start(packageSpec: string, options: Omit<ResurrectOptions, "onEvent" | "packageSpec">): Job | null;
   get(id: string): Job | undefined;
   report(id: string): EquivalenceReport | undefined;
+  list(): JobSummary[];
 }
 
-export function createJobRunner(resurrect: Resurrect): JobRunner {
+export function createJobRunner(resurrect: Resurrect, now: () => Date = () => new Date()): JobRunner {
+  // shortcut: the job map is unbounded and keeps every event and report until the process exits. Fine for a local single-user tool that runs one job at a time; evict old finished jobs if memory grows.
   const jobs = new Map<string, JobImpl>();
   let running: JobImpl | null = null;
 
@@ -127,7 +169,7 @@ export function createJobRunner(resurrect: Resurrect): JobRunner {
   return {
     start(packageSpec, options) {
       if (running !== null) return null;
-      const job = new JobImpl(randomUUID(), packageSpec);
+      const job = new JobImpl(randomUUID(), packageSpec, now().toISOString());
       jobs.set(job.id, job);
       running = job;
       void run(job, { ...options, packageSpec });
@@ -135,5 +177,6 @@ export function createJobRunner(resurrect: Resurrect): JobRunner {
     },
     get: (id) => jobs.get(id),
     report: (id) => jobs.get(id)?.snapshot().report,
+    list: () => [...jobs.values()].reverse().map((job) => job.summary()),
   };
 }

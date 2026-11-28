@@ -159,6 +159,14 @@
     "28.8 Write property test for the log cap": {
       "status": "passed",
       "lastRunTimestamp": 1795847617396
+    },
+    "29.3 Write property test for job summaries": {
+      "status": "passed",
+      "lastRunTimestamp": 1795848349067
+    },
+    "29.4 Write property test for report totals": {
+      "status": "passed",
+      "lastRunTimestamp": 1795848531193
     }
   },
   "executionHistory": {
@@ -1785,6 +1793,73 @@
         "executionId": "52a54a93-8290-4a25-85ed-1863af789f2d",
         "chatSessionId": "sess_56488fa2-c7f3-4736-b5b4-00f8aef022cb",
         "timestamp": 1795847741544
+      }
+    ],
+    "29.1 Add job summaries in `src/server/api-types.ts` and `src/server/jobs.ts`": [
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795847959930
+      },
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848098056
+      }
+    ],
+    "29.2 Add `GET /api/jobs` and the Behavior_Spec route to `src/server/server.ts`": [
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848098636
+      },
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848451965
+      }
+    ],
+    "29.3 Write property test for job summaries": [
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848099128
+      },
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848452118
+      }
+    ],
+    "29.4 Write property test for report totals": [
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848099588
+      },
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848542420
+      }
+    ],
+    "29.5 Write server tests for the job history": [
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848542580
+      },
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848761948
+      }
+    ],
+    "29. Record job history on the local web server": [
+      {
+        "executionId": "285ef0cb-0698-472e-bc32-37196026e559",
+        "chatSessionId": "sess_9a796fe4-704d-438e-b020-dab7729d9a0b",
+        "timestamp": 1795848762113
       }
     ]
   }

@@ -564,25 +564,25 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - [x] 28.10 Write a CLI test that log events change nothing
     - With a fake `runResurrection` that emits log events, the stdout, stderr, `--json` output, and exit code of `resurrect` equal the output without log events
     - _Requirements: 16.7, 16.14_
-- [ ] 29. Record job history on the local web server
-  - [ ] 29.1 Add job summaries in `src/server/api-types.ts` and `src/server/jobs.ts`
+- [x] 29. Record job history on the local web server
+  - [x] 29.1 Add job summaries in `src/server/api-types.ts` and `src/server/jobs.ts`
     - Create `api-types.ts` with the type-only `JobStatus`, `ReportTotals`, `JobSummary` (with `totals: ReportTotals | null`), and `JobSnapshot` (extended with `startedAt`, `status`, `verdict`, `error`, and `logsDropped`), and re-export them from `jobs.ts`
     - Add `reportTotals(report)`; `createJobRunner(resurrect, now = () => new Date())` records `startedAt`, derives `status` (`running`, `finished`, `error`), `verdict` (the report verdict for a finished job, otherwise `null`), and `totals`, and `JobRunner.list()` returns summaries newest first
     - Keep the job map in memory only and add the `shortcut:` comment for the unbounded map
     - _Requirements: 14.15, 14.16, 14.17, 14.25, 15.29_
-  - [ ] 29.2 Add `GET /api/jobs` and the Behavior_Spec route to `src/server/server.ts`
+  - [x] 29.2 Add `GET /api/jobs` and the Behavior_Spec route to `src/server/server.ts`
     - Match the exact path `/api/jobs` before the `/api/jobs/` prefix route, return `JobRunner.list()`, and export `parseJobRequest` for tests
     - Add `GET /api/jobs/:id/behavior-spec` that returns the function names, parameter counts, and module format from `behavior-spec.json` in the directory of the report, with 404 until the job has finished
     - Leave `POST /api/jobs` (202, 400, 409, 413), the SSE replay, and the report downloads unchanged
     - _Requirements: 14.16, 14.29, 14.30, 15.19_
-  - [ ] 29.3 Write property test for job summaries
+  - [x] 29.3 Write property test for job summaries
     - **Property 37: Job summaries reflect the job history**
     - Use a fake `resurrect` with scripted outcomes and an injected clock
     - **Validates: Requirements 14.15, 14.16, 14.17, 14.25**
-  - [ ] 29.4 Write property test for report totals
+  - [x] 29.4 Write property test for report totals
     - **Property 54: Report totals equal the report sums**
     - **Validates: Requirements 15.29, 15.32**
-  - [ ] 29.5 Write server tests for the job history
+  - [x] 29.5 Write server tests for the job history
     - `GET /api/jobs` is empty on a new server, lists started jobs newest first with status, verdict, and totals, `GET /api/jobs/:id` includes `startedAt`, `status`, `verdict`, and `logsDropped`, a second concurrent job still gets 409, an unknown id gets 404, and the Behavior_Spec route answers 404 before the job ends and the function list after
     - _Requirements: 14.15, 14.16, 14.17, 14.23, 14.29, 15.29_
 - [ ] 30. Package analysis and the Anatomy_Diagram
