@@ -2015,6 +2015,46 @@
         "chatSessionId": "sess_342fafef-a1e5-4045-8a99-5511a7e969cd",
         "timestamp": 1795853000185
       }
+    ],
+    "32. Mismatch details: view models": [
+      {
+        "executionId": "18b0bfa7-9048-4804-8d4a-fd5e66906e56",
+        "chatSessionId": "sess_3759b286-965e-48bb-8e52-1113ce8bc3ed",
+        "timestamp": 1795854158452
+      },
+      {
+        "executionId": "18b0bfa7-9048-4804-8d4a-fd5e66906e56",
+        "chatSessionId": "sess_3759b286-965e-48bb-8e52-1113ce8bc3ed",
+        "timestamp": 1795854345634
+      }
+    ],
+    "32.1 Implement `formatWire` and `formatOutcome` in `src/web/view-models.ts`": [
+      {
+        "executionId": "2fbd6ccc-3b88-4b6b-9c55-e0c0e1645a31",
+        "chatSessionId": "sess_3759b286-965e-48bb-8e52-1113ce8bc3ed",
+        "timestamp": 1795855882695
+      }
+    ],
+    "32.2 Implement `propertyDetails` and extend `reportView` with `details`": [
+      {
+        "executionId": "2fbd6ccc-3b88-4b6b-9c55-e0c0e1645a31",
+        "chatSessionId": "sess_3759b286-965e-48bb-8e52-1113ce8bc3ed",
+        "timestamp": 1795855884071
+      }
+    ],
+    "32.3 Write property test for value formatting": [
+      {
+        "executionId": "2fbd6ccc-3b88-4b6b-9c55-e0c0e1645a31",
+        "chatSessionId": "sess_3759b286-965e-48bb-8e52-1113ce8bc3ed",
+        "timestamp": 1795855885081
+      }
+    ],
+    "32.4 Write property test for detail capping": [
+      {
+        "executionId": "2fbd6ccc-3b88-4b6b-9c55-e0c0e1645a31",
+        "chatSessionId": "sess_3759b286-965e-48bb-8e52-1113ce8bc3ed",
+        "timestamp": 1795855889732
+      }
     ]
   }
 }

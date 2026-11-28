@@ -1,7 +1,16 @@
 /** Pure Dashboard view models. No DOM or server imports, so they run in the browser and in tests. */
 import type { JobEvent, StepStatus } from "../pipeline/events.js";
-import type { EquivalenceReport, PropertyResult, StepName, Verdict } from "../report/report.js";
+import type {
+  EquivalenceReport,
+  MismatchRecord,
+  PropertyResult,
+  StepName,
+  TimeoutRecord,
+  Verdict,
+} from "../report/report.js";
+import type { CallOutcome } from "../sandbox/sandbox.js";
 import type { ScanEntry, ScanResult } from "../scanner/scanner.js";
+import type { Wire } from "../wire/codec.js";
 
 export const STEP_ORDER: readonly StepName[] = ["analyze", "test", "patch", "prove"];
 
@@ -40,6 +49,7 @@ export interface ReportView {
   excluded: { functionName: string; reason: string }[];
   disclaimer: string;
   downloads: { json: string; markdown: string };
+  details: PropertyDetailView[];
 }
 
 const VERDICT_TEXT = { pass: "PASS", fail: "FAIL", inconclusive: "INCONCLUSIVE" } as const;
@@ -120,6 +130,169 @@ export function reportView(report: EquivalenceReport, jobId = ""): ReportView {
     excluded: report.excludedFunctions.map((e) => ({ functionName: e.functionName, reason: e.reason })),
     disclaimer: report.disclaimer,
     downloads: downloadLinks(jobId),
+    details: report.properties.flatMap((p) => propertyDetails(p) ?? []),
+  };
+}
+
+export const DETAIL_CAP = 10;
+export const MAX_VALUE_LENGTH = 500;
+export const SHORTENED_MARKER = "… [shortened]";
+
+const UNKNOWN_VALUE = "[unknown value]";
+const WIRE_TAG = "$t";
+
+function isWireRecord(value: unknown): value is { [key: string]: Wire } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function bounded(text: string, maxLength: number): string {
+  const limit = Math.max(0, maxLength);
+  return text.length <= limit ? text : text.slice(0, limit) + SHORTENED_MARKER;
+}
+
+function fullTagged(wire: { [key: string]: Wire }): string {
+  switch (wire[WIRE_TAG]) {
+    case "undefined":
+      return "undefined";
+    case "nan":
+      return "NaN";
+    case "inf":
+      return wire.s === -1 ? "-Infinity" : "Infinity";
+    case "negzero":
+      return "-0";
+    case "bigint":
+      return `${String(wire.v)}n`;
+    case "obj":
+      return isWireRecord(wire.v) ? fullPlainObject(wire.v) : UNKNOWN_VALUE;
+    case "unserializable":
+      return `[unserializable ${String(wire.type)}]`;
+    case "oversize":
+      return `[oversize value, ${String(wire.bytes)} bytes]`;
+    default:
+      return UNKNOWN_VALUE;
+  }
+}
+
+function fullPlainObject(wire: { [key: string]: Wire }): string {
+  const entries = Object.keys(wire).map((key) => `${JSON.stringify(key)}: ${fullWire(wire[key]!)}`);
+  return `{${entries.join(", ")}}`;
+}
+
+function fullWire(wire: Wire): string {
+  if (wire === null) return "null";
+  if (typeof wire === "string") return JSON.stringify(wire);
+  if (typeof wire === "number" || typeof wire === "boolean") return String(wire);
+  if (Array.isArray(wire)) return `[${wire.map(fullWire).join(", ")}]`;
+  if (!isWireRecord(wire)) return UNKNOWN_VALUE;
+  return typeof wire[WIRE_TAG] === "string" ? fullTagged(wire) : fullPlainObject(wire);
+}
+
+function safely(format: () => string): string {
+  try {
+    return format();
+  } catch {
+    return UNKNOWN_VALUE;
+  }
+}
+
+export function formatWire(value: Wire, maxLength = MAX_VALUE_LENGTH): string {
+  return bounded(safely(() => fullWire(value)), maxLength);
+}
+
+function fullOutcome(outcome: CallOutcome): string {
+  switch (outcome.kind) {
+    case "return":
+      return `return ${fullWire(outcome.value)}`;
+    case "throw":
+      return `throw ${String(outcome.name)}: ${String(outcome.message)}`;
+    case "timeout":
+      return `timeout (${String(outcome.reason)})`;
+    case "crash":
+      return `crash (exit code ${String(outcome.exitCode)}, signal ${String(outcome.signal)})`;
+    case "load-error":
+      return `load error: ${String(outcome.message)}`;
+    default:
+      return "[unknown outcome]";
+  }
+}
+
+export function formatOutcome(outcome: CallOutcome, maxLength = MAX_VALUE_LENGTH): string {
+  return bounded(safely(() => fullOutcome(outcome)), maxLength);
+}
+
+export interface MismatchView {
+  functionName: string;
+  entryPoint: "CJS" | "ESM";
+  caseIndex: number;
+  input: string;
+  originalResult: string;
+  patchedResult: string;
+}
+
+export interface TimeoutView {
+  functionName: string;
+  entryPoint: "CJS" | "ESM";
+  caseIndex: number;
+  side: "Original_Version" | "Patched_Version";
+  reason: "per-call" | "overall";
+}
+
+export interface PropertyDetailView {
+  functionName: string;
+  mismatchCount: number;
+  mismatches: MismatchView[];
+  mismatchesNotShown: number;
+  timeoutCount: number;
+  timeouts: TimeoutView[];
+  timeoutsNotShown: number;
+}
+
+const ENTRY_POINT_LABEL = { cjs: "CJS", esm: "ESM" } as const;
+const ENTRY_POINT_RANK = { cjs: 0, esm: 1 } as const;
+const SIDE_LABEL = { original: "Original_Version", patched: "Patched_Version" } as const;
+
+function byCaseThenEntryPoint(a: MismatchRecord | TimeoutRecord, b: MismatchRecord | TimeoutRecord): number {
+  return a.caseIndex - b.caseIndex || ENTRY_POINT_RANK[a.entryPoint] - ENTRY_POINT_RANK[b.entryPoint];
+}
+
+function firstOrdered<T extends MismatchRecord | TimeoutRecord>(records: T[], cap: number): T[] {
+  return [...records].sort(byCaseThenEntryPoint).slice(0, Math.max(0, cap));
+}
+
+function mismatchView(record: MismatchRecord): MismatchView {
+  return {
+    functionName: record.functionName,
+    entryPoint: ENTRY_POINT_LABEL[record.entryPoint],
+    caseIndex: record.caseIndex,
+    input: record.input.map((arg) => formatWire(arg)).join(", "),
+    originalResult: formatOutcome(record.originalResult),
+    patchedResult: formatOutcome(record.patchedResult),
+  };
+}
+
+function timeoutView(record: TimeoutRecord): TimeoutView {
+  return {
+    functionName: record.functionName,
+    entryPoint: ENTRY_POINT_LABEL[record.entryPoint],
+    caseIndex: record.caseIndex,
+    side: SIDE_LABEL[record.side],
+    reason: record.reason,
+  };
+}
+
+export function propertyDetails(property: PropertyResult, cap = DETAIL_CAP): PropertyDetailView | null {
+  if (property.mismatches === 0 && property.timeouts === 0) return null;
+  const { cjs, esm } = property.entryPoints;
+  const mismatches = firstOrdered([...cjs.mismatchDetails, ...esm.mismatchDetails], cap).map(mismatchView);
+  const timeouts = firstOrdered([...cjs.timeoutDetails, ...esm.timeoutDetails], cap).map(timeoutView);
+  return {
+    functionName: property.functionName,
+    mismatchCount: property.mismatches,
+    mismatches,
+    mismatchesNotShown: Math.max(0, property.mismatches - mismatches.length),
+    timeoutCount: property.timeouts,
+    timeouts,
+    timeoutsNotShown: Math.max(0, property.timeouts - timeouts.length),
   };
 }
 

@@ -620,18 +620,18 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - [x] 31.7 Write example tests for the Instrument trees
     - The Strip_Chart has one tick for each property with the right shapes, the Patch seam follows the step state, the Certificate shows the verdict, coverage, seed, Disclaimer, and both hash texts including the "not a digital signature" sentence, the Apparatus has the right `data-state` and `data-arcs` for each state, a stopped report shows the Disclaimer, and PASS appears only for a `pass` report
     - _Requirements: 15.20, 15.21, 15.22, 15.23, 15.26, 15.50, 14.38, 14.39_
-- [ ] 32. Mismatch details: view models
-  - [ ] 32.1 Implement `formatWire` and `formatOutcome` in `src/web/view-models.ts`
+- [x] 32. Mismatch details: view models
+  - [x] 32.1 Implement `formatWire` and `formatOutcome` in `src/web/view-models.ts`
     - Add `DETAIL_CAP`, `MAX_VALUE_LENGTH`, and `SHORTENED_MARKER`, format every tagged form of `Wire` without runtime imports from `src/wire`, never throw, and shorten text longer than the maximum length
     - _Requirements: 14.13, 14.14_
-  - [ ] 32.2 Implement `propertyDetails` and extend `reportView` with `details`
+  - [x] 32.2 Implement `propertyDetails` and extend `reportView` with `details`
     - Merge the `cjs` and `esm` records ordered by case index then entry point, keep the first `DETAIL_CAP` mismatches and timeouts, and compute the not-shown counts from the exact property totals
     - Add `MismatchView`, `TimeoutView`, and `PropertyDetailView`, and keep every existing `ReportView` field unchanged
     - _Requirements: 14.9, 14.10, 14.11, 14.12_
-  - [ ] 32.3 Write property test for value formatting
+  - [x] 32.3 Write property test for value formatting
     - **Property 36: Values are shown as bounded text**
     - **Validates: Requirements 14.13, 14.14**
-  - [ ] 32.4 Write property test for detail capping
+  - [x] 32.4 Write property test for detail capping
     - **Property 35: Mismatch and timeout details are capped and complete**
     - **Validates: Requirements 14.9, 14.10, 14.11, 14.12**
 - [ ] 33. Resurrect by name
