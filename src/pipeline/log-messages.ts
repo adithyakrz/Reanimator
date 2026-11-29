@@ -58,6 +58,10 @@ export function patchMessage(added: number, modified: number, removed: number): 
   return oneLine(`Patched: ${added} files added, ${modified} modified, ${removed} removed.`);
 }
 
+export function packedMessage(file: string, bytes: number): string {
+  return oneLine(`Packed the patched package as ${file} (${plural(bytes, "byte")}).`);
+}
+
 export function patchSkippedMessage(reason: string): string {
   return oneLine(`Patch not applied: ${reason}`);
 }

@@ -14,6 +14,7 @@ import {
   type AcquiredPackage,
   type PackageSource,
 } from "../package/package-source.js";
+import { buildDeliverable, type Deliverable } from "../patcher/deliverable.js";
 import { createPatcher, type Patcher, type PatchResult } from "../patcher/patcher.js";
 import { selectSeed } from "../prover/compare.js";
 import { DEFAULT_RUNS, createProver, type Prover } from "../prover/prover.js";
@@ -34,6 +35,8 @@ import {
   determinismMessage,
   excludedMessage,
   exportsMessage,
+  oneLine,
+  packedMessage,
   patchMessage,
   patchSkippedMessage,
   propertyMessage,
@@ -279,7 +282,12 @@ async function testStep(run: Run, ctx: Context, spec: BehaviorSpec, jobDir: stri
   }
 }
 
-async function patchStep(run: Run, original: AcquiredPackage, jobDir: string): Promise<AcquiredPackage> {
+interface PatchOutcome {
+  patched: AcquiredPackage;
+  deliverable: Deliverable;
+}
+
+async function patchStep(run: Run, original: AcquiredPackage, jobDir: string): Promise<PatchOutcome> {
   const result = await run.deps.patcher.patch(original, jobDir, run.deps.sandbox);
   if (result.status !== "patched") {
     const reason = patchStopReason(result);
@@ -288,7 +296,10 @@ async function patchStep(run: Run, original: AcquiredPackage, jobDir: string): P
   }
   const { added, modified, removed } = result.summary;
   logEvent(run, "patch", "info", patchMessage(added.length, modified.length, removed.length));
-  return result.patched;
+  const { deliverable, warnings } = await buildDeliverable(run.deps.sandbox, original, result.patched, jobDir, result.summary);
+  for (const warning of warnings) logEvent(run, "patch", "warn", oneLine(warning));
+  if (deliverable.tarball !== null) logEvent(run, "patch", "info", packedMessage(deliverable.tarball.file, deliverable.tarball.bytes));
+  return { patched: result.patched, deliverable };
 }
 
 async function proveStep(
@@ -345,6 +356,7 @@ async function execute(run: Run): Promise<ResurrectResult> {
   };
   let jobDir = path.resolve(options.outDir, dirLabel(spec.name, spec.version ?? "unknown"));
   let report: EquivalenceReport;
+  let deliverable: Deliverable | null = null;
   try {
     const acquired = await runStep(run, "analyze", async () => {
       const a = await acquireOriginal(run, spec);
@@ -355,15 +367,16 @@ async function execute(run: Run): Promise<ResurrectResult> {
     });
     const behaviorSpec = ctx.spec as BehaviorSpec;
     await runStep(run, "test", () => testStep(run, ctx, behaviorSpec, jobDir));
-    const patched = await runStep(run, "patch", () => patchStep(run, acquired, jobDir));
-    report = await runStep(run, "prove", () => proveStep(run, ctx, behaviorSpec, acquired, patched));
+    const patch = await runStep(run, "patch", () => patchStep(run, acquired, jobDir));
+    deliverable = patch.deliverable;
+    report = await runStep(run, "prove", () => proveStep(run, ctx, behaviorSpec, acquired, patch.patched));
   } catch (e) {
     if (!(e instanceof StopJob)) throw e;
     report = stoppedReport(run, ctx, e);
   }
   const reportPaths = await writeReport(jobDir, report);
   run.emit({ type: "done", verdict: report.verdict, reportPaths });
-  return { report, jobDir };
+  return { report, jobDir, deliverable };
 }
 
 export async function runResurrection(

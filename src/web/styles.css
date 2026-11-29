@@ -2101,3 +2101,61 @@ svg text {
 .shelf-board {
   fill: var(--green-dim);
 }
+.revived .badge {
+  white-space: normal;
+}
+.revived-note,
+.revived-install-label {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+.revived-description {
+  max-width: 70ch;
+}
+.revived-failures {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+  font-family: var(--font-mono);
+  font-size: var(--step-small);
+  color: var(--fail);
+}
+.revived-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.revived-missing {
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--amber);
+}
+.command-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.5rem;
+  min-width: 0;
+}
+.command-pre {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  overflow-x: auto;
+  background: var(--bg);
+  border: 1px solid var(--green-dim);
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.command-text {
+  font-family: var(--font-mono);
+  font-size: var(--step-small);
+  color: var(--green-hi);
+}
+.copy-status {
+  min-width: 10ch;
+  font-size: var(--step-small);
+  color: var(--green-hi);
+}

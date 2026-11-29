@@ -1,7 +1,8 @@
 /**
  * Local Dashboard server: serves the web assets and exposes the scanner and the resurrection pipeline over HTTP and SSE.
  */
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -9,7 +10,7 @@ import type { BehaviorSpec } from "../analyzer/behavior-spec.js";
 import { parsePackageSpec, UnsupportedSourceError } from "../pipeline/pipeline.js";
 import { toJson, toMarkdown } from "../report/report.js";
 import type { Scanner } from "../scanner/scanner.js";
-import { createJobRunner, type Job, type JobRunner, type Resurrect } from "./jobs.js";
+import { createJobRunner, type ArtifactKind, type Job, type JobRunner, type Resurrect } from "./jobs.js";
 import { openStream, parseLastEventId } from "./sse.js";
 import { cacheControlFor, PAGE_TYPES, resolveAsset } from "./static.js";
 
@@ -166,7 +167,35 @@ async function handleJobRoute(req: IncomingMessage, res: ServerResponse, segment
   if (leaf === "behavior-spec" && extra === undefined) return sendBehaviorSpec(res, job);
   const download = /^report\.(json|md)$/.exec(leaf);
   if (download && extra === undefined) return sendReport(res, job, jobs, download[1] as string);
+  const artifact = ARTIFACT_ROUTES.get(leaf);
+  if (artifact !== undefined && extra === undefined) return sendArtifact(res, job, artifact);
   throw new HttpError(404, "Not found.");
+}
+
+const ARTIFACT_ROUTES = new Map<string, { kind: ArtifactKind; type: string }>([
+  ["package.tgz", { kind: "tarball", type: "application/gzip" }],
+  ["patch.diff", { kind: "diff", type: "text/x-diff; charset=utf-8" }],
+]);
+
+// Only the path the pipeline recorded is opened; nothing from the URL reaches the filesystem.
+async function sendArtifact(res: ServerResponse, job: Job, route: { kind: ArtifactKind; type: string }): Promise<void> {
+  const found = job.artifact(route.kind);
+  if (!found.ok) throw new HttpError(404, found.reason);
+  let size: number;
+  try {
+    size = (await stat(found.file.path)).size;
+  } catch {
+    throw new HttpError(404, `The file ${found.file.file} is missing from the job folder.`);
+  }
+  res.writeHead(200, {
+    "Content-Type": route.type,
+    "Content-Length": size,
+    "Content-Disposition": `attachment; filename="${found.file.file}"`,
+    "X-Content-Type-Options": "nosniff",
+  });
+  const stream = createReadStream(found.file.path);
+  stream.on("error", () => res.destroy());
+  stream.pipe(res);
 }
 
 async function sendBehaviorSpec(res: ServerResponse, job: Job): Promise<void> {

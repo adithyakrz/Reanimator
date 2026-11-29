@@ -421,9 +421,33 @@ Patch algorithm:
    export const add = m.add;
    export default m;
    ```
-4. Update only the `exports` field (and `module` as a convenience) of the patched `package.json`. The generated map is `{ ".": { "import": "./esm/index.mjs", "require": "./<main>" }, "./package.json": "./package.json", "./*": "./*" }`. The `"./*"` pattern preserves existing deep imports. No dependency field is touched.
+4. Update only the `exports` field (and `module` as a convenience) of the patched `package.json`. The generated map is `{ ".": { "import": "./esm/index.mjs", "require": "./<main>" }, "./package.json": "./package.json", "./*": "./*" }`. The `"./*"` pattern preserves existing deep imports. No dependency field is touched. When the original `package.json` has `types` (or else `typings`), a `types` condition pointing at that file (normalized to `./...`) comes first in `exports["."]`, before `import` and `require`; no `.d.mts` file is generated. When the original has a `files` allow-list, `esm/index.mjs` is appended to it so `npm pack` includes the new entry.
 5. Load the ESM entry through `Sandbox.listExports`. `diffExportNames(original, esm)` returns the missing names; any missing name stops the job (Requirement 5.7).
-6. Compute `diffTrees(hashTree(original) , hashTree(patched))` and write `patch-summary.json`.
+6. Compute `diffTrees(hashTree(original) , hashTree(patched))` and write `patch-summary.json`. Its paths are relative to `patched/` (for example `node_modules/left-pad/esm/index.mjs`).
+
+`patched/` is an npm install tree, not the package itself: it holds the staging `package.json` written by PackageSource, `package-lock.json` and `node_modules/`. The real package root is `patched/node_modules/<name>/` (`packageDirFor`), and the same holds for `original/`.
+
+#### Deliverable (`src/patcher/deliverable.ts`)
+
+After a `patched` result, the pipeline's Patch step calls `buildDeliverable(sandbox, original, patched, jobDir, summary)`:
+
+1. **Tarball.** `Sandbox.runNpm(["pack", "--json", "--pack-destination", <relative path from the package root to jobDir, forward slashes>], cwd = patched/node_modules/<name>)`. `runNpm` appends `--ignore-scripts` for `pack` (prepack, prepare and postpack never run), and the relative destination keeps backslashes out of the arguments on Windows. The JSON result must list `package.json` and `esm/index.mjs`; the produced file is renamed (overwriting an earlier one) to `<name>-<version>-reanimated.tgz`, with a scoped `@scope/pkg` becoming `scope-pkg-<version>-reanimated.tgz` and any other character outside `[A-Za-z0-9._-]` replaced by `_`.
+2. **Diff.** `patch.diff` is a unified diff (`--- a/<path>`, `+++ b/<path>`, `/dev/null` for added or removed files, `@@` hunks with 3 lines of context) of `original/node_modules/<name>/` against `patched/node_modules/<name>/`, covering exactly the files in `patch-summary.json`, with paths relative to the package root. `src/patcher/unified-diff.ts` is a pure LCS line diff; files over 512 KiB or that are not UTF-8 text print `Binary or large file not shown`.
+3. **Failure handling.** A failure of either artifact never fails the job: the Patch step logs a `warn` (`Packing the patched package failed: <reason>` or `Writing patch.diff failed: <reason>`), the artifact is `null`, the reason goes into `unavailableReason`, and Prove still runs.
+
+```ts
+interface DeliverableFile { file: string; path: string; bytes: number }
+interface Deliverable {
+  tarball: DeliverableFile | null;
+  diff: DeliverableFile | null;
+  summary: PatchSummary;          // paths relative to the package root
+  packageRoot: string;            // "patched/node_modules/<name>"
+  typesCondition: boolean;
+  unavailableReason?: string;
+}
+```
+
+`ResurrectResult.deliverable` carries it; runs that stopped at or before Patch have `deliverable: null` and the reason is `report.stoppedAt`. The EquivalenceReport schema is unchanged, so the Report_Hash still covers the same report. A patched package whose verdict is `fail` is **not verified equivalent**; a `pass` means only that no differences were found on the sampled inputs, which is evidence, not formal proof.
 
 ### Prover
 
@@ -659,6 +683,10 @@ Requirement 14 extends the local web server and the Dashboard. The Scanner, Sand
 | `GET /api/jobs/:id` | `JobSnapshot` gains `startedAt`, `status`, `verdict`, and `error`. The Dashboard uses it to restore both the Progress_View and the Report_View (Requirements 14.21 to 14.24). Unknown ids, including ids from before a server restart, return `404 {"error":"Unknown job."}`. It also carries `logsDropped` (Requirement 16.11). |
 | `POST /api/jobs` | Behavior unchanged: `202`, `400` for a non-npm source with the `UnsupportedSourceError` message, `400` for a bad `seed` or `runs`, `409` while a job runs, `413` for a large body. `parseJobRequest` is exported so Property 34 can test it. |
 | `GET /api/jobs/:id/behavior-spec` | New (Requirement 15.19). Returns `{ functions: [{ name, parameterCount, moduleFormat }] }` from `behavior-spec.json` next to the report, for the Anatomy_Diagram. `404` until the job has finished. |
+| `GET /api/jobs/:id/package.tgz` | Streams the recorded `<name>-<version>-reanimated.tgz` with `Content-Type: application/gzip`, `Content-Length` and `Content-Disposition: attachment; filename="<file>"`. Only the path stored in the job's deliverable is opened; no part of the URL is used as a path. `404 {"error": <reason>}` while running, after an error, for runs that stopped without patching (reason from `stoppedAt`), or when packing failed (`unavailableReason`). |
+| `GET /api/jobs/:id/patch.diff` | Same rules for `patch.diff`, served as `text/x-diff; charset=utf-8`. |
+
+`JobSnapshot.deliverable` is `null` while running, after an error and for stopped runs. Otherwise it is `{ tarball: { file, bytes } | null, diff: { file, bytes } | null, summary, packageRoot, typesCondition, unavailableReason?, downloads: { tarball, diff } }`, where `downloads` holds the two endpoint URLs (or `null` for a missing artifact). Absolute filesystem paths stay on the server. The report page shows a "Revived package" section above the Evidence downloads built from it.
 `src/server/api-types.ts` holds the shared types (`JobStatus`, `JobSummary`, `JobSnapshot`) with no runtime code and no Node imports. `jobs.ts` re-exports them, and `src/web` imports them as types only, so the browser build compiles without pulling in server code.
 Server behavior:
 - `createJobRunner(resurrect, now = () => new Date())` records `startedAt` when a job is created. `now` is injectable for tests.
@@ -1353,11 +1381,16 @@ export type RequestAction = { type: 'begin' | 'end'; request: 'scan' | 'start' }
 ```
 <out>/<name>-<version>/
   original/                  npm install tree of the Original_Version (never modified)
-  patched/                   Working_Copy with the Patched_Version
+    package.json             staging manifest written by PackageSource, not the package
+    node_modules/<name>/     the Original_Version package root
+  patched/                   Working_Copy: a copy of the install tree with the Patched_Version
+    node_modules/<name>/     the Patched_Version package root (adds esm/index.mjs, rewrites package.json)
   behavior-spec.json
   tests/generators.ts
   tests/<function>.property.ts
-  patch-summary.json
+  patch-summary.json         paths relative to patched/
+  <name>-<version>-reanimated.tgz   npm pack of the patched package root (only after a successful Patch)
+  patch.diff                 unified diff of the package root, original vs patched (only after a successful Patch)
   equivalence-report.json
   equivalence-report.md
 ```

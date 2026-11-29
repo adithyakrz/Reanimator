@@ -21,7 +21,7 @@ afterEach(async () => {
 describe("dual end to end", () => {
   it("stops at patch because the package is already dual", { timeout: 240_000 }, async () => {
     const deps = { ...defaultDeps(), packages: new FixturePackageSource(FIXTURE) };
-    const { report, jobDir } = await runResurrection(
+    const { report, jobDir, deliverable } = await runResurrection(
       { packageSpec: "dual", outDir: path.join(tmp, "out"), seed: 20240607, runs: 20 },
       deps,
     );
@@ -30,6 +30,7 @@ describe("dual end to end", () => {
     expect(report.stoppedAt?.step).toBe("patch");
     expect(report.stoppedAt?.reason).toMatch(/already dual/i);
     expect(report.functionsCompared).toBe(0);
+    expect(deliverable).toBeNull();
     expect(report.disclaimer).toBe(DISCLAIMER);
 
     const jsonText = await readFile(path.join(jobDir, REPORT_JSON), "utf8");

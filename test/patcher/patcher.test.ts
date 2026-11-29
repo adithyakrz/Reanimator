@@ -26,6 +26,31 @@ describe("patcher pure functions", () => {
     expect(pkg).not.toHaveProperty("exports");
   });
 
+  it("adds a types condition first when the package declares types", () => {
+    const out = patchPackageJson({ name: "x", types: "lib/index.d.ts" }, "lib/i.js");
+    const root = (out.exports as Record<string, Record<string, string>>)["."]!;
+    expect(root).toEqual({ types: "./lib/index.d.ts", import: "./esm/index.mjs", require: "./lib/i.js" });
+    expect(Object.keys(root)[0]).toBe("types");
+  });
+
+  it("uses typings when types is absent and normalizes the path", () => {
+    const out = patchPackageJson({ name: "x", typings: ".\\index.d.ts" }, "index.js");
+    expect(Object.keys((out.exports as Record<string, object>)["."]!)).toEqual(["types", "import", "require"]);
+    expect((out.exports as Record<string, Record<string, string>>)["."]!.types).toBe("./index.d.ts");
+  });
+
+  it("adds no types condition when the package declares no types", () => {
+    const out = patchPackageJson({ name: "x", main: "index.js" }, "index.js");
+    expect((out.exports as Record<string, object>)["."]).not.toHaveProperty("types");
+    expect(patchPackageJson({ name: "x", types: "" }, "index.js").exports).not.toHaveProperty([".", "types"]);
+  });
+
+  it("adds the ESM entry to a files allow-list so npm pack includes it", () => {
+    expect(patchPackageJson({ name: "x", files: ["index.js"] }, "index.js").files).toEqual(["index.js", "esm/index.mjs"]);
+    expect(patchPackageJson({ name: "x", files: ["index.js", "esm/index.mjs"] }, "index.js").files).toEqual(["index.js", "esm/index.mjs"]);
+    expect(patchPackageJson({ name: "x" }, "index.js")).not.toHaveProperty("files");
+  });
+
   it("generates a wrapper handling unusual names", () => {
     const src = generateEsmWrapper(["add", "default", "class", "a-b", "m"], "../index.js");
     expect(src).toContain('require("../index.js")');

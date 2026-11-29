@@ -436,6 +436,11 @@ const tokenPairTable: PairRow[] = [
   stroke(".gauge-dial", "stroke", "green"),
   stroke(".gauge-needle", "stroke", "green-hi"),
   stroke(".shelf-board", "fill", "green-dim"),
+  colorOnly(".revived-note, .revived-install-label", "muted", ["panel"]),
+  colorOnly(".revived-failures", "fail", ["panel"]),
+  backgroundOnly(".command-pre", "bg", ["green-hi"]),
+  colorOnly(".command-text", "green-hi", ["bg"]),
+  colorOnly(".copy-status", "green-hi", ["panel"]),
 ];
 
 describe("Property 44: every stylesheet class is in the Token_Pair table", () => {

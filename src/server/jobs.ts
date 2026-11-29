@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { JobEvent, ResurrectOptions, ResurrectResult, StepName } from "../pipeline/events.js";
+import type { Deliverable, JobEvent, ResurrectOptions, ResurrectResult, StepName } from "../pipeline/events.js";
+import type { DeliverableFile } from "../patcher/deliverable.js";
 import type { EquivalenceReport, Verdict } from "../report/report.js";
-import type { JobSnapshot, JobStatus, JobSummary, ReportTotals } from "./api-types.js";
+import type { DeliverableView, JobSnapshot, JobStatus, JobSummary, ReportTotals } from "./api-types.js";
 
-export type { JobSnapshot, JobStatus, JobSummary, ReportTotals };
+export type { DeliverableView, JobSnapshot, JobStatus, JobSummary, ReportTotals };
 
 export function reportTotals(report: EquivalenceReport): ReportTotals {
   const sum = (pick: (p: EquivalenceReport["properties"][number]) => number): number =>
@@ -23,12 +24,29 @@ const CAP_NOTICE = `Log limit of ${LOG_CAP} lines reached. Later log lines are d
 export type Resurrect = (options: ResurrectOptions) => Promise<ResurrectResult>;
 export type Listener = (id: number, event: JobEvent) => void;
 
+export type ArtifactKind = "tarball" | "diff";
+export type ArtifactLookup = { ok: true; file: DeliverableFile } | { ok: false; reason: string };
+
+const ARTIFACT_LABEL: Record<ArtifactKind, string> = { tarball: "patched package", diff: "patch diff" };
+
+export function downloadLinks(jobId: string): { tarball: string; diff: string } {
+  const base = `/api/jobs/${encodeURIComponent(jobId)}`;
+  return { tarball: `${base}/package.tgz`, diff: `${base}/patch.diff` };
+}
+
+function noDeliverableReason(report: EquivalenceReport | undefined): string {
+  const stop = report?.stoppedAt;
+  if (stop === null || stop === undefined) return "No patched package was produced for this job.";
+  return `No patched package: the run stopped at ${stop.step}: ${stop.reason}`;
+}
+
 export interface Job {
   id: string;
   packageSpec: string;
   events: JobEvent[];
   finished: boolean;
   snapshot(): JobSnapshot;
+  artifact(kind: ArtifactKind): ArtifactLookup;
   subscribe(listener: Listener): () => void;
 }
 
@@ -40,6 +58,7 @@ class JobImpl implements Job {
   readonly events: JobEvent[] = [];
   finished = false;
   private report: EquivalenceReport | undefined;
+  private deliverable: Deliverable | null = null;
   private readonly steps = Object.fromEntries(
     STEP_NAMES.map((s) => [s, { status: "pending" }]),
   ) as JobSnapshot["steps"];
@@ -108,8 +127,36 @@ class JobImpl implements Job {
     for (const listener of [...this.listeners]) listener(id, event);
   }
 
-  setReport(report: EquivalenceReport): void {
-    this.report = report;
+  setResult(result: ResurrectResult): void {
+    this.report = result.report;
+    this.deliverable = result.deliverable ?? null;
+  }
+
+  artifact(kind: ArtifactKind): ArtifactLookup {
+    if (this.status === "running") return { ok: false, reason: "The job is still running, so there is no patched package yet." };
+    if (this.status === "error") return { ok: false, reason: `The job ended with an error, so there is no patched package: ${this.errorMessage}` };
+    if (this.deliverable === null) return { ok: false, reason: noDeliverableReason(this.report) };
+    const file = this.deliverable[kind];
+    if (file === null) {
+      const why = this.deliverable.unavailableReason ?? "it was not produced";
+      return { ok: false, reason: `The ${ARTIFACT_LABEL[kind]} is not available: ${why}` };
+    }
+    return { ok: true, file };
+  }
+
+  private deliverableView(): DeliverableView | null {
+    if (this.status !== "finished" || this.deliverable === null) return null;
+    const { tarball, diff, summary, packageRoot, typesCondition, unavailableReason } = this.deliverable;
+    const links = downloadLinks(this.id);
+    return {
+      tarball: tarball === null ? null : { file: tarball.file, bytes: tarball.bytes },
+      diff: diff === null ? null : { file: diff.file, bytes: diff.bytes },
+      summary: structuredClone(summary),
+      packageRoot,
+      typesCondition,
+      ...(unavailableReason === undefined ? {} : { unavailableReason }),
+      downloads: { tarball: tarball === null ? null : links.tarball, diff: diff === null ? null : links.diff },
+    };
   }
 
   snapshot(): JobSnapshot {
@@ -122,6 +169,7 @@ class JobImpl implements Job {
       verdict: this.verdict,
       error: this.errorMessage,
       logsDropped: this.logsDropped,
+      deliverable: this.deliverableView(),
     };
     return this.report === undefined ? base : { ...base, report: this.report };
   }
@@ -157,7 +205,7 @@ export function createJobRunner(resurrect: Resurrect, now: () => Date = () => ne
     };
     try {
       const result = await resurrect({ ...options, onEvent });
-      job.setReport(result.report);
+      job.setResult(result);
       job.push(heldDone ?? { type: "error", message: "The pipeline ended without a verdict." });
     } catch (e) {
       job.push({ type: "error", message: e instanceof Error ? e.message : String(e) });

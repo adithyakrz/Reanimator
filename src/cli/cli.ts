@@ -4,7 +4,7 @@
  */
 import { helpText, parseCliArgs, type ParsedCommand } from "./args.js";
 import { EXIT_INTERNAL, EXIT_OK, EXIT_USAGE, exitCodeForScan, exitCodeForVerdict, type ExitCode } from "./exit-codes.js";
-import type { JobEvent, ResurrectOptions, ResurrectResult } from "../pipeline/events.js";
+import type { Deliverable, JobEvent, ResurrectOptions, ResurrectResult } from "../pipeline/events.js";
 import { startServer as realStartServer, type DashboardServer, type ServerOptions } from "../server/server.js";
 import { ManifestError } from "../scanner/manifest.js";
 import type { ScanResult, Scanner } from "../scanner/scanner.js";
@@ -42,7 +42,16 @@ function progressLine(e: JobEvent): string | undefined {
   return undefined;
 }
 
-export function humanSummary(report: EquivalenceReport, jobDir: string): string {
+const quoteIfSpaced = (p: string): string => (/\s/.test(p) ? `"${p}"` : p);
+
+export function deliverableLines(report: EquivalenceReport, deliverable: Deliverable | null | undefined): string[] {
+  const tarball = deliverable?.tarball;
+  if (tarball === null || tarball === undefined) return [];
+  const status = report.verdict === "pass" ? "" : " (not verified equivalent)";
+  return [`Patched package: ${tarball.path}${status}`, `Install it with: npm install ${quoteIfSpaced(tarball.path)}`];
+}
+
+export function humanSummary(report: EquivalenceReport, jobDir: string, deliverable?: Deliverable | null): string {
   const lines = [
     `Package: ${report.package.name}@${report.package.version}`,
     `Verdict: ${report.verdict}`,
@@ -52,7 +61,7 @@ export function humanSummary(report: EquivalenceReport, jobDir: string): string 
   ];
   if (report.stoppedAt !== null) lines.push(`Stopped at ${report.stoppedAt.step}: ${report.stoppedAt.reason}`);
   for (const w of report.warnings) lines.push(`Warning: ${w}`);
-  lines.push(`Reports written to: ${jobDir}`, report.disclaimer);
+  lines.push(`Reports written to: ${jobDir}`, ...deliverableLines(report, deliverable), report.disclaimer);
   return lines.join("\n");
 }
 
@@ -109,9 +118,9 @@ async function resurrect(
       if (text !== undefined) line(io.stderr, text);
     },
   };
-  const { report, jobDir } = await deps.runResurrection(options);
+  const { report, jobDir, deliverable } = await deps.runResurrection(options);
   if (cmd.json) io.stdout(`${toJson(report)}\n`);
-  else line(io.stdout, humanSummary(report, jobDir));
+  else line(io.stdout, humanSummary(report, jobDir, deliverable));
   return exitCodeForVerdict(report.verdict);
 }
 

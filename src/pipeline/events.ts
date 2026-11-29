@@ -1,5 +1,8 @@
 import type { EquivalenceReport, StepName, Verdict } from "../report/report.js";
+import type { Deliverable } from "../patcher/deliverable.js";
 import type { SandboxLimits } from "../sandbox/sandbox.js";
+
+export type { Deliverable };
 
 export type { StepName };
 
@@ -25,4 +28,6 @@ export interface ResurrectOptions {
 export interface ResurrectResult {
   report: EquivalenceReport;
   jobDir: string;
+  /** Null when the run stopped at or before Patch. */
+  deliverable?: Deliverable | null;
 }

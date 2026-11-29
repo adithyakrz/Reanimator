@@ -39,17 +39,34 @@ export function isDualPackage(pkgJson: PackageJson): boolean {
   return hasCondition(root, "import") && hasCondition(root, "require");
 }
 
+const ESM_ENTRY = "esm/index.mjs";
+
+const toRelativeSpecifier = (file: string): string => `./${file.replace(/\\/g, "/").replace(/^\.\//, "")}`;
+
+export function typesFileOf(pkgJson: PackageJson): string | undefined {
+  const types = typeof pkgJson.types === "string" && pkgJson.types !== "" ? pkgJson.types : pkgJson.typings;
+  return typeof types === "string" && types !== "" ? toRelativeSpecifier(types) : undefined;
+}
+
+// A "files" allow-list would otherwise leave the new ESM entry out of `npm pack`.
+function withEsmInFiles(files: unknown): unknown {
+  return Array.isArray(files) && !files.includes(ESM_ENTRY) ? [...files, ESM_ENTRY] : files;
+}
+
 export function patchPackageJson(pkgJson: PackageJson, mainFile: string): PackageJson {
-  const main = mainFile.replace(/\\/g, "/").replace(/^\.\//, "");
-  return {
+  const types = typesFileOf(pkgJson);
+  const conditions = { import: `./${ESM_ENTRY}`, require: toRelativeSpecifier(mainFile) };
+  const patched: PackageJson = {
     ...pkgJson,
-    module: "./esm/index.mjs",
+    module: `./${ESM_ENTRY}`,
     exports: {
-      ".": { import: "./esm/index.mjs", require: `./${main}` },
+      ".": types === undefined ? conditions : { types, ...conditions },
       "./package.json": "./package.json",
       "./*": "./*",
     },
   };
+  if (pkgJson.files !== undefined) patched.files = withEsmInFiles(pkgJson.files);
+  return patched;
 }
 
 export type PatchResult =

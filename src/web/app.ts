@@ -3,7 +3,8 @@
 import type { JobEvent, LogLevel } from "../pipeline/events.js";
 import type { EquivalenceReport, StepName } from "../report/report.js";
 import type { ScanResult } from "../scanner/scanner.js";
-import type { JobSnapshot, JobSummary } from "../server/api-types.js";
+import type { DeliverableView, JobSnapshot, JobSummary } from "../server/api-types.js";
+import { revivedView } from "./revived-view.js";
 import { badge, button, clockTime, dataTable, frame, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone, type TableCell } from "./components.js";
 import { analyzeInstrument } from "./svg/analyze.js";
 import { apparatusInstrument, apparatusText } from "./svg/apparatus.js";
@@ -93,7 +94,11 @@ interface RunModel {
   tickers: (() => void)[];
   dropped: number;
   logNode?: HTMLElement;
+  /** Undefined until a finished snapshot has been read. */
+  deliverable?: DeliverableView | null;
 }
+
+const COMPARISON_ID = "original-vs-patched";
 
 type SnapshotResult = { kind: "ok"; snapshot: JobSnapshot } | { kind: "unknown" } | { kind: "error"; message: string };
 
@@ -151,6 +156,7 @@ export interface AppEnv {
   fetch: typeof fetch;
   EventSource: typeof EventSource;
   subtle?: Pick<SubtleCrypto, "digest">;
+  clipboard?: Pick<Clipboard, "writeText">;
   getHash(): string;
   setHash(hash: string): void;
   onHashChange(listener: () => void): void;
@@ -792,8 +798,8 @@ export function startApp(env: AppEnv): void {
     return item;
   };
 
-  const downloadButton = (label: string, href: string, filename: string): HTMLElement => {
-    const anchor = button(doc, { label, href, tone: "quiet" }) as HTMLAnchorElement;
+  const downloadButton = (label: string, href: string, filename: string, tone: "primary" | "quiet" = "quiet"): HTMLElement => {
+    const anchor = button(doc, { label, href, tone }) as HTMLAnchorElement;
     anchor.href = href;
     anchor.download = filename;
     return anchor;
@@ -1044,7 +1050,10 @@ export function startApp(env: AppEnv): void {
         className: "value-table comparison-table",
       });
     }
-    return region("Original vs Patched", "comparison", body);
+    const section = region("Original vs Patched", "comparison", body);
+    section.id = COMPARISON_ID;
+    section.setAttribute("tabindex", "-1");
+    return section;
   };
 
   const bannerBlock = (report: EquivalenceReport): HTMLElement => {
@@ -1075,7 +1084,74 @@ export function startApp(env: AppEnv): void {
     return block;
   };
 
-  const reportDetails = (jobId: string, report: EquivalenceReport): Node[] => {
+  const selectText = (node: HTMLElement): void => {
+    const range = doc.createRange?.();
+    const selection = doc.defaultView?.getSelection?.();
+    if (range === undefined || selection === null || selection === undefined) return;
+    range.selectNodeContents(node);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
+  const commandBlock = (command: string): HTMLElement => {
+    const holder = el(doc, "div", undefined, "command-block");
+    const code = el(doc, "code", command, "command-text");
+    code.setAttribute("tabindex", "0");
+    const status = el(doc, "span", "", "copy-status");
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    const copy = async (): Promise<void> => {
+      try {
+        if (env.clipboard === undefined) throw new Error("Clipboard unavailable");
+        await env.clipboard.writeText(command);
+        status.textContent = "Copied";
+      } catch {
+        selectText(code);
+        code.focus();
+        status.textContent = "Press Ctrl+C to copy";
+      }
+    };
+    const copyButton = button(doc, { label: "Copy", tone: "quiet", onClick: () => void copy() });
+    copyButton.setAttribute("aria-label", `Copy the install command: ${command}`);
+    const pre = el(doc, "pre", undefined, "command-pre");
+    pre.append(code);
+    holder.append(pre, copyButton, status);
+    return holder;
+  };
+
+  const jumpToComparison = (): void => {
+    const target = doc.getElementById(COMPARISON_ID);
+    target?.scrollIntoView?.({ block: "start" });
+    target?.focus();
+  };
+
+  const revivedSection = (m: RunModel, report: EquivalenceReport): HTMLElement[] => {
+    if (m.deliverable === undefined) return [];
+    const view = revivedView(report, m.deliverable);
+    const opts = { title: "Revived package", headingLevel: 3 as const, className: "revived" };
+    if (view.kind === "none") return [panel(doc, opts, el(doc, "p", view.message, "revived-none"))];
+    const status = el(doc, "p", undefined, "revived-status");
+    status.append(badge(doc, view.label, view.tone));
+    const nodes: Node[] = [status];
+    if (view.note !== null) nodes.push(el(doc, "p", view.note, "revived-note"));
+    if (view.failures.length > 0) {
+      const list = el(doc, "ul", undefined, "revived-failures");
+      list.append(...view.failures.map((line) => el(doc, "li", line)));
+      nodes.push(list, button(doc, { label: "Go to Original vs Patched", tone: "quiet", onClick: jumpToComparison }));
+    }
+    nodes.push(el(doc, "p", view.description, "revived-description"));
+    if (view.downloads.length > 0) {
+      const row = el(doc, "p", undefined, "revived-downloads");
+      row.append(...view.downloads.map((d) => downloadButton(d.label, d.href, d.file, d.file.endsWith(".tgz") && view.tone === "pass" ? "primary" : "quiet")));
+      nodes.push(row);
+    }
+    if (view.installCommand !== null) nodes.push(el(doc, "p", "Install it in your project:", "revived-install-label"), commandBlock(view.installCommand));
+    if (view.missing !== null) nodes.push(el(doc, "p", view.missing, "revived-missing"));
+    return [panel(doc, opts, ...nodes)];
+  };
+
+  const reportDetails = (m: RunModel, report: EquivalenceReport): Node[] => {
+    const jobId = m.jobId;
     const view = reportView(report, jobId);
     const table = dataTable(doc, {
       caption: "Property comparison",
@@ -1097,6 +1173,7 @@ export function startApp(env: AppEnv): void {
         { title: "Excluded functions", headingLevel: 3 },
         view.excluded.length === 0 ? el(doc, "p", "None.", "muted") : excluded,
       ),
+      ...revivedSection(m, report),
       panel(
         doc,
         { title: "Evidence", headingLevel: 3 },
@@ -1157,7 +1234,7 @@ export function startApp(env: AppEnv): void {
       ...(m.report === null ? [noData(m)] : []),
       ...plateNodes("prove"),
     ),
-    region("Details", "details", ...(m.report === null ? stepDetails(m) : reportDetails(m.jobId, m.report))),
+    region("Details", "details", ...(m.report === null ? stepDetails(m) : reportDetails(m, m.report))),
     logRegion(m),
   ];
 
@@ -1253,6 +1330,7 @@ export function startApp(env: AppEnv): void {
     model.dropped = result.snapshot.logsDropped;
     model.startedAt = result.snapshot.startedAt;
     model.ended = result.snapshot.status !== "running";
+    if (model.ended) model.deliverable = result.snapshot.deliverable;
     const ownsHeader = (): boolean => streamJobId === jobId;
     if (result.snapshot.status === "running") {
       streamJobId = jobId;
@@ -1309,9 +1387,13 @@ export function startApp(env: AppEnv): void {
     const refreshDropped = async (): Promise<void> => {
       try {
         const latest = await fetchSnapshot(jobId);
-        if (latest.kind !== "ok" || !isCurrent() || latest.snapshot.logsDropped === model.dropped) return;
+        if (latest.kind !== "ok" || !isCurrent()) return;
+        const droppedChanged = latest.snapshot.logsDropped !== model.dropped;
+        const deliverableChanged = latest.snapshot.deliverable !== undefined && model.deliverable === undefined;
+        if (!droppedChanged && !deliverableChanged) return;
         model.dropped = latest.snapshot.logsDropped;
-        model.logNode = buildLog(model);
+        model.deliverable = latest.snapshot.deliverable;
+        if (droppedChanged) model.logNode = buildLog(model);
         rerender();
       } catch {
         return;
@@ -1353,6 +1435,7 @@ export function startApp(env: AppEnv): void {
     }
     if (availability.kind === "failed") return failedLoad(views.report, availability.message);
     model.dropped = result.snapshot.logsDropped;
+    model.deliverable = result.snapshot.deliverable;
     const rerender = (): void => {
       const report = model.report;
       if (report === null) return;
@@ -1426,6 +1509,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     fetch: window.fetch.bind(window),
     EventSource: window.EventSource,
     ...(window.crypto?.subtle === undefined ? {} : { subtle: window.crypto.subtle }),
+    ...(navigator.clipboard === undefined ? {} : { clipboard: navigator.clipboard }),
     getHash: () => window.location.hash,
     setHash: (hash) => {
       window.location.hash = hash;

@@ -1590,3 +1590,110 @@ describe("Report page summary, comparison table, labels and gauges", () => {
     expect(failed.textContent).not.toContain("The verdict is fail");
   });
 });
+
+describe("Revived package section", () => {
+  const deliverable = {
+    tarball: { file: "demo-1.0.0-reanimated.tgz", bytes: 900 },
+    diff: { file: "patch.diff", bytes: 700 },
+    summary: { added: ["esm/index.mjs"], modified: ["package.json"], removed: [] },
+    packageRoot: "patched/node_modules/demo",
+    typesCondition: true,
+    downloads: { tarball: "/api/jobs/job1/package.tgz", diff: "/api/jobs/job1/patch.diff" },
+  };
+  const side = (result: string, mismatches: number) => ({ casesRun: 50, mismatches, timeouts: 0, result, mismatchDetails: [], timeoutDetails: [] });
+  const failing = {
+    ...report,
+    verdict: "fail",
+    stoppedAt: null,
+    disclaimer: "Random testing is evidence, not formal proof.",
+    properties: [{ name: "forever", functionName: "forever", casesRun: 50, mismatches: 2, timeouts: 0, result: "fail", entryPoints: { cjs: side("fail", 2), esm: side("pass", 0) } }],
+  };
+
+  async function openReport(body: Record<string, unknown>, delivered: unknown, clipboard?: AppEnv["clipboard"]): Promise<FakeElement> {
+    const { doc, byId } = fakeDocument();
+    const finished = { ...runningSnapshot, status: "finished", verdict: body.verdict, report: body, deliverable: delivered };
+    const env = envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, "#/report/job1");
+    if (clipboard !== undefined) env.clipboard = clipboard;
+    startApp(env);
+    await flush();
+    return byId["view-report"]!;
+  }
+
+  const section = (view: FakeElement): FakeElement => view.find((e) => e.className === "panel revived")[0]!;
+  const copyButtonOf = (root: FakeElement): FakeElement => root.find((e) => e.tag === "button" && e.textContent === "Copy")[0]!;
+  const statusOf = (root: FakeElement): FakeElement => root.find((e) => e.className === "copy-status")[0]!;
+
+  it("renders both downloads with real names, the install command and the description, above the Evidence downloads", async () => {
+    const view = await openReport({ ...report, stoppedAt: null }, deliverable);
+    const revived = section(view);
+    expect(revived.textContent).toContain("Revived package");
+    expect(revived.textContent).toContain("Patched, no differences found on the sampled inputs");
+    expect(revived.textContent.match(/not formal proof/g)).toHaveLength(1);
+    const anchors = revived.find((e) => e.tag === "a");
+    expect(anchors.map((a) => [a.textContent, hrefOf(a), a.download])).toEqual([
+      ["Download patched package (.tgz)", "/api/jobs/job1/package.tgz", "demo-1.0.0-reanimated.tgz"],
+      ["Download patch (.diff)", "/api/jobs/job1/patch.diff", "patch.diff"],
+    ]);
+    expect(revived.find((e) => e.tag === "code")[0]!.textContent).toBe("npm install ./demo-1.0.0-reanimated.tgz");
+    expect(revived.textContent).toContain(
+      "Added an ESM entry (esm/index.mjs) and an exports map in package.json so the package works with both require() and import.",
+    );
+    expect(revived.textContent).toContain("types condition");
+    expect(revived.textContent).toContain("No source code was modified.");
+    const labels = linksIn(view).map(([label]) => label);
+    expect(labels.indexOf("Download patch (.diff)")).toBeLessThan(labels.indexOf("Download JSON"));
+  });
+
+  it("copies the command and announces it politely", async () => {
+    const written: string[] = [];
+    const view = await openReport({ ...report, stoppedAt: null }, deliverable, { writeText: async (t: string) => void written.push(t) });
+    const revived = section(view);
+    expect(statusOf(revived).attributes["aria-live"]).toBe("polite");
+    copyButtonOf(revived).listeners.click![0]!({});
+    await flush();
+    expect(written).toEqual(["npm install ./demo-1.0.0-reanimated.tgz"]);
+    expect(statusOf(revived).textContent).toBe("Copied");
+  });
+
+  it("falls back to selecting the command when the clipboard fails", async () => {
+    const view = await openReport({ ...report, stoppedAt: null }, deliverable, { writeText: () => Promise.reject(new Error("denied")) });
+    const revived = section(view);
+    copyButtonOf(revived).listeners.click![0]!({});
+    await flush();
+    expect(statusOf(revived).textContent).toBe("Press Ctrl+C to copy");
+    expect(revived.find((e) => e.tag === "code")[0]!.focused).toBe(true);
+  });
+
+  it("labels a FAIL download as not verified equivalent and names the function that differed", async () => {
+    const revived = section(await openReport(failing, deliverable));
+    const badge = revived.find((e) => e.className.startsWith("badge"))[0]!;
+    expect(badge.textContent).toBe("Patched, not verified equivalent");
+    expect(badge.className).toBe("badge fail");
+    expect(revived.textContent).toContain("forever differed through CJS: 2 mismatches in 50 cases.");
+    expect(revived.find((e) => e.tag === "button").map((b) => b.textContent)).toContain("Go to Original vs Patched");
+  });
+
+  it("labels a run with nothing compared as not verified", async () => {
+    const revived = section(await openReport({ ...report, verdict: "inconclusive", functionsCompared: 0, stoppedAt: null }, deliverable));
+    expect(revived.textContent).toContain("Patched, not verified (no function was compared)");
+  });
+
+  it("explains why a stopped run has nothing to download", async () => {
+    const stopped = {
+      ...report,
+      verdict: "fail",
+      functionsCompared: 0,
+      stoppedAt: { step: "patch", reason: "The package already ships both import and require entry points; there is nothing to patch (already dual)." },
+    };
+    const revived = section(await openReport(stopped, null));
+    expect(revived.textContent).toContain("No patched package: the package already provides both CommonJS and ESM entry points, so nothing was patched.");
+    expect(revived.find((e) => e.tag === "a")).toHaveLength(0);
+  });
+
+  it("shows the pack failure when the tarball is missing", async () => {
+    const partial = { ...deliverable, tarball: null, downloads: { ...deliverable.downloads, tarball: null }, unavailableReason: "Packing the patched package failed: E404" };
+    const revived = section(await openReport({ ...report, stoppedAt: null }, partial));
+    expect(revived.textContent).toContain("Packing the patched package failed: E404");
+    expect(revived.find((e) => e.tag === "code")).toHaveLength(0);
+  });
+});

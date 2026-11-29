@@ -287,12 +287,13 @@ async function listIn(cwd: string, target: ModuleTarget, lim: SandboxLimits): Pr
   throw new Error(result.error ?? `could not list exports (exit ${exit.code}, signal ${exit.signal})`);
 }
 
-const INSTALL_COMMANDS = new Set(["install", "i", "add", "ci", "install-test", "it"]);
+// `pack` runs prepack, prepare and postpack scripts unless told not to.
+const SCRIPTED_COMMANDS = new Set(["install", "i", "add", "ci", "install-test", "it", "pack"]);
 const SAFE_ARG = /^[\w@./=:^~+-]+$/;
 
-function withIgnoreScripts(args: string[]): string[] {
-  const installing = args.length > 0 && INSTALL_COMMANDS.has(args[0]);
-  return installing && !args.includes("--ignore-scripts") ? [...args, "--ignore-scripts"] : args;
+export function withIgnoreScripts(args: string[]): string[] {
+  const scripted = args.length > 0 && SCRIPTED_COMMANDS.has(args[0]);
+  return scripted && !args.includes("--ignore-scripts") ? [...args, "--ignore-scripts"] : args;
 }
 
 function killTree(child: ChildProcess): void {

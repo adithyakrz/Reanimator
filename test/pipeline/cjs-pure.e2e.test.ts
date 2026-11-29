@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -38,6 +39,14 @@ describe("cjs-pure end to end", () => {
     expect(json.functionsCompared).toBeGreaterThanOrEqual(1);
     const md = await readFile(path.join(first.jobDir, REPORT_MD), "utf8");
     expect(md).toContain(DISCLAIMER);
+
+    const tarball = first.deliverable?.tarball;
+    expect(tarball?.file).toBe("cjs-pure-1.0.0-reanimated.tgz");
+    const listing = execFileSync("tar", ["-tzf", tarball!.file], { cwd: first.jobDir, encoding: "utf8" });
+    expect(listing.split(/\r?\n/)).toEqual(expect.arrayContaining(["package/package.json", "package/esm/index.mjs"]));
+    const packedManifest = JSON.parse(execFileSync("tar", ["-xzOf", tarball!.file, "package/package.json"], { cwd: first.jobDir, encoding: "utf8" }));
+    expect(Object.keys(packedManifest.exports["."])).toEqual(["types", "import", "require"]);
+    expect(await readFile(path.join(first.jobDir, "patch.diff"), "utf8")).toContain("+++ b/esm/index.mjs");
 
     const second = await run("b");
     expect(second.report.verdict).toBe("pass");
