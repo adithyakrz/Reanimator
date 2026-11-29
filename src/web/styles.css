@@ -806,6 +806,168 @@ legend {
 .step-reason {
   color: var(--fail);
 }
+#view-progress > .live-run {
+  grid-column: 1 / -1;
+}
+.run-elapsed {
+  margin: 0 0 1rem;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: var(--step-h4);
+}
+.run-elapsed-label {
+  color: var(--muted);
+}
+.run-elapsed-value {
+  color: var(--green-hi);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.stage-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.85rem 1rem 1rem;
+  background: var(--raised);
+  border: 1px solid var(--green-dim);
+  border-top-width: 4px;
+}
+.stage-card[data-state="active"] {
+  border-color: var(--green);
+}
+.stage-card[data-state="done"] {
+  border-top-color: var(--pass);
+}
+.stage-card[data-state="failed"] {
+  border-color: var(--crimson);
+  border-top-color: var(--fail);
+}
+.stage-head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+.stage-head .gravestone {
+  flex: none;
+  width: 48px;
+  height: auto;
+}
+.stage-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+}
+.stage-name {
+  font-family: var(--font-display);
+  font-size: var(--step-h4);
+}
+.stage-state {
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: var(--step-body);
+  font-style: italic;
+}
+.stage-card[data-state="active"] .stage-state {
+  color: var(--green-hi);
+}
+.stage-card[data-state="done"] .stage-state {
+  color: var(--pass);
+}
+.stage-card[data-state="failed"] .stage-state {
+  color: var(--fail);
+}
+.stage-time {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--step-small);
+  font-variant-numeric: tabular-nums;
+}
+.stage-activity {
+  margin: 0;
+  color: var(--green-hi);
+  font-family: var(--font-display);
+  font-size: var(--step-body);
+  font-style: italic;
+}
+.stage-lines {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--green-dim);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--step-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.stage-lines li + li {
+  margin-top: 0.35rem;
+}
+.stage-lines [data-level="warn"] {
+  color: var(--inconclusive);
+}
+.stage-lines [data-level="error"] {
+  color: var(--fail);
+}
+.stage-lines .stage-more {
+  color: var(--muted);
+}
+.run-failure {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  background: var(--panel);
+  border: 2px solid var(--crimson);
+  color: var(--fail);
+}
+.failure-skull {
+  grid-row: span 2;
+}
+.run-failure-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-h4);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.run-failure-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0;
+}
+.latest-log {
+  margin: 0.75rem 0 0;
+  padding: 0.4rem 0.6rem;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--green-dim);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--step-small);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.latest-log time,
+.latest-step {
+  color: var(--muted);
+}
 .verdict {
   display: inline-block;
   padding: 0.5rem 2rem;
@@ -927,6 +1089,19 @@ td {
   .grave-running .grave-glow {
     animation: grave-glow 2.4s infinite ease-in-out;
   }
+  .stage-card[data-state="active"] {
+    animation: stage-charge 2.4s infinite ease-in-out;
+  }
+  @keyframes stage-charge {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+    50% {
+      box-shadow: 0 0 14px 0 var(--green-dim);
+    }
+  }
+
   @keyframes grave-glow {
     0%,
     100% {

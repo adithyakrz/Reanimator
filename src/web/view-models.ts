@@ -89,6 +89,13 @@ function withStep(state: ProgressState, step: StepName, next: StepState): Progre
   return { ...state, steps: { ...state.steps, [step]: next } };
 }
 
+// An unexpected pipeline exception sends only `error`, which would leave its stage "running" forever.
+function failRunning(state: ProgressState, reason: string): ProgressState {
+  const steps = { ...state.steps };
+  for (const step of STEP_ORDER) if (steps[step].status === "running") steps[step] = { status: "failed", reason };
+  return { ...state, steps };
+}
+
 export function progressReducer(state: ProgressState, event: JobEvent): ProgressState {
   switch (event.type) {
     case "step": {
@@ -103,7 +110,7 @@ export function progressReducer(state: ProgressState, event: JobEvent): Progress
     case "done":
       return { ...state, verdict: event.verdict };
     case "error":
-      return { ...state, error: event.message };
+      return { ...failRunning(state, event.message), error: event.message };
   }
 }
 
@@ -453,7 +460,7 @@ export type AliveLamp = "unlit" | "lit" | "cracked" | "sputtering";
 export type ApparatusState = "dormant" | "charging" | "discharging" | "alive" | "failed" | "inconclusive";
 
 const STATION_STATE = { pending: "idle", running: "active", succeeded: "done", failed: "failed" } as const;
-const STEP_LABEL: Record<StepName, string> = { analyze: "Analyze", test: "Test", patch: "Patch", prove: "Prove" };
+export const STEP_LABEL: Readonly<Record<StepName, string>> = { analyze: "Analyze", test: "Test", patch: "Patch", prove: "Prove" };
 const LAMP_FOR_STATE: Record<ApparatusState, AliveLamp> = {
   dormant: "unlit",
   charging: "unlit",
@@ -709,8 +716,8 @@ export function progressFromSnapshot(snapshot: JobSnapshot): ProgressState {
   }
   const state: ProgressState = { steps };
   if (snapshot.verdict !== null) state.verdict = snapshot.verdict;
-  if (snapshot.error !== null) state.error = snapshot.error;
-  return state;
+  if (snapshot.error === null) return state;
+  return { ...failRunning(state, snapshot.error), error: snapshot.error };
 }
 
 export function reportAvailability(snapshot: JobSnapshot): ReportAvailability {
@@ -778,6 +785,138 @@ export function describeStop(stop: { step: StepName; reason: string }, packageSp
     "step-failed": `Stopped at the ${stop.step} step: ${stop.reason}`,
   };
   return { kind, step: stop.step, message: messages[kind], reason: stop.reason };
+}
+
+export type StageCardState = "waiting" | "active" | "done" | "failed";
+
+const CARD_STATE: Record<StepStatus, StageCardState> = {
+  pending: "waiting",
+  running: "active",
+  succeeded: "done",
+  failed: "failed",
+};
+
+export function stageCardState(status: StepStatus): StageCardState {
+  return CARD_STATE[status];
+}
+
+export const STAGE_ACTIVITY: Readonly<Record<StepName, string>> = {
+  analyze: "Analyzing exports…",
+  test: "Generating property tests…",
+  patch: "Patching a copy…",
+  prove: "Comparing original and patched on seeded inputs…",
+};
+
+export interface StageTiming {
+  start?: string;
+  end?: string;
+}
+
+export function stageTimings(events: readonly JobEvent[]): Record<StepName, StageTiming> {
+  const timings: Record<StepName, StageTiming> = { analyze: {}, test: {}, patch: {}, prove: {} };
+  for (const event of events) {
+    if (event.type !== "step") continue;
+    if (event.status === "pending") timings[event.step] = {};
+    else if (event.status === "running") timings[event.step] = { start: event.at };
+    else timings[event.step] = { ...timings[event.step], end: event.at };
+  }
+  return timings;
+}
+
+function epochOf(at: string | undefined): number | null {
+  if (at === undefined) return null;
+  const ms = Date.parse(at);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Null when the event timestamps needed for an honest duration are missing. Negative spans from clock skew become 0. */
+export function stageDurationMs(status: StepStatus, timing: StageTiming, nowMs: number): number | null {
+  const start = epochOf(timing.start);
+  if (start === null) return null;
+  if (status === "running") return Math.max(0, nowMs - start);
+  if (status === "pending") return null;
+  const end = epochOf(timing.end);
+  return end === null ? null : Math.max(0, end - start);
+}
+
+export function jobEnded(events: readonly JobEvent[]): boolean {
+  return events.some((event) => event.type === "done" || event.type === "error");
+}
+
+function lastEventAt(events: readonly JobEvent[]): string | undefined {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    if (event.type === "step" || event.type === "log") return event.at;
+  }
+  return undefined;
+}
+
+/** Running: server start to now. Ended: server start to the last server timestamp, so client clock skew cannot stretch it. */
+export function elapsedMs(startedAt: string, events: readonly JobEvent[], ended: boolean, nowMs: number): number | null {
+  const start = epochOf(startedAt);
+  if (start === null) return null;
+  if (!ended) return Math.max(0, nowMs - start);
+  const last = epochOf(lastEventAt(events));
+  return last === null ? null : Math.max(0, last - start);
+}
+
+export function formatDuration(ms: number): string {
+  const total = Math.floor(Math.max(0, ms) / 1000);
+  const hours = Math.floor(total / 3600);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  const rest = `${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
+  return hours > 0 ? `${hours}:${rest}` : rest;
+}
+
+export function latestLogLine(events: readonly JobEvent[]): LogLineView | null {
+  const lines = logLines([...events]);
+  return lines[lines.length - 1] ?? null;
+}
+
+export interface StageSummary {
+  lines: LogLineView[];
+  notShown: string[];
+}
+
+// shortcut: like describeStop, this matches the wording of src/pipeline/log-messages.ts. Structured Prove results in the events would remove it.
+const PROVE_SHOWN = [/^Original determinism check:/, /^Verdict:/, /^Stopped at /];
+const PROVE_EXCLUDED = /^Excluded /;
+
+function countLine(count: number, noun: string): string[] {
+  return count === 0 ? [] : [`${count} ${noun} line${count === 1 ? "" : "s"} in the log`];
+}
+
+export function stageSummary(step: StepName, events: readonly JobEvent[]): StageSummary {
+  const lines = logLines([...events]).filter((line) => line.step === step);
+  if (step !== "prove") return { lines, notShown: [] };
+  const shown = lines.filter((line) => PROVE_SHOWN.some((pattern) => pattern.test(line.message)));
+  const rest = lines.filter((line) => !shown.includes(line));
+  const excluded = rest.filter((line) => PROVE_EXCLUDED.test(line.message)).length;
+  return {
+    lines: shown,
+    notShown: [...countLine(rest.length - excluded, "property"), ...countLine(excluded, "excluded-function")],
+  };
+}
+
+export interface RunFailure {
+  step: StepName | null;
+  kind: StopKind | "error";
+  text: string;
+}
+
+export function runFailure(progress: ProgressState, packageSpec: string): RunFailure | null {
+  const error = progress.error;
+  if (error !== undefined) {
+    const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed" && progress.steps[s].reason === error) ?? null;
+    const text = step === null ? `The run failed: ${error}` : `Failed during ${STEP_LABEL[step]}: ${error}`;
+    return { step, kind: "error", text };
+  }
+  const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed");
+  if (step === undefined) return null;
+  const reason = progress.steps[step].reason ?? "";
+  const notice = describeStop({ step, reason }, packageSpec);
+  const detail = notice.kind === "step-failed" ? reason : notice.message;
+  return { step, kind: notice.kind, text: detail === "" ? `Failed at ${STEP_LABEL[step]}` : `Failed at ${STEP_LABEL[step]}: ${detail}` };
 }
 
 export type ApiFailure = { kind: "network" } | { kind: "http"; status: number; message: string };

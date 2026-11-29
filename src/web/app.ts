@@ -4,11 +4,11 @@ import type { JobEvent, LogLevel } from "../pipeline/events.js";
 import type { EquivalenceReport, StepName } from "../report/report.js";
 import type { ScanResult } from "../scanner/scanner.js";
 import type { JobSnapshot, JobSummary } from "../server/api-types.js";
-import { badge, button, dataTable, frame, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone } from "./components.js";
+import { badge, button, clockTime, dataTable, frame, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone } from "./components.js";
 import { analyzeInstrument } from "./svg/analyze.js";
 import { apparatusInstrument, apparatusText, chargeFraction } from "./svg/apparatus.js";
 import { jarGlyph } from "./svg/jar.js";
-import { gravestone, ledgerBook, type GraveState } from "./svg/ornaments.js";
+import { gravestone, ledgerBook, skull, type GraveState } from "./svg/ornaments.js";
 import { patchInstrument } from "./svg/patch.js";
 import { proveInstrument, type HashState } from "./svg/prove.js";
 import { emptyTable, failedExperiment, warmingMachine } from "./svg/states.js";
@@ -20,7 +20,18 @@ import {
   controlsDisabled,
   describeApiError,
   describeStop,
+  elapsedMs,
+  formatDuration,
+  jobEnded,
+  latestLogLine,
   requestReducer,
+  runFailure,
+  STAGE_ACTIVITY,
+  stageCardState,
+  stageDurationMs,
+  stageSummary,
+  stageTimings,
+  STEP_LABEL,
   assemblyLine,
   gaugeMax,
   historyView,
@@ -63,6 +74,10 @@ interface RunModel {
   spec?: SpecSummary;
   hash: HashState;
   logEvents: JobEvent[];
+  events: JobEvent[];
+  startedAt: string;
+  ended: boolean;
+  tickers: (() => void)[];
   dropped: number;
   logNode?: HTMLElement;
 }
@@ -101,6 +116,9 @@ function totalsOf(report: EquivalenceReport): { cases: number; mismatches: numbe
 }
 
 export const HEALTH_POLL_MS = 5000;
+export const CLOCK_TICK_MS = 1000;
+const RESURRECT_LABEL = "Resurrect";
+const STARTING_LABEL = "Starting…";
 
 const STEP_TONE: Record<ProgressState["steps"][keyof ProgressState["steps"]]["status"], BadgeTone> = {
   pending: "neutral",
@@ -275,6 +293,7 @@ export function startApp(env: AppEnv): void {
   let busyHost: HTMLElement | null = null;
   let busyTargets: HTMLElement[] = [];
   let tombstoneButtons: HTMLElement[] = [];
+  let startTrigger: HTMLElement | null = null;
   let figureCount = 0;
   let plates: Plate[] = [];
 
@@ -311,6 +330,8 @@ export function startApp(env: AppEnv): void {
       (control as HTMLInputElement | HTMLButtonElement).disabled = disabled;
       control.setAttribute("aria-busy", String(disabled));
     }
+    if (startTrigger !== null) startTrigger.textContent = requests.start ? STARTING_LABEL : RESURRECT_LABEL;
+    if (!requests.start) startTrigger = null;
     const message = busyMessage(requests);
     busyHost?.replaceChildren(...(message === null ? [] : [busyBlock(message)]));
   };
@@ -449,8 +470,9 @@ export function startApp(env: AppEnv): void {
     if (hero !== null) hero.hidden = name !== "landing";
   };
 
-  const submitJob = (jobRequest: JobRequest, status: HTMLElement): Promise<void> =>
-    guarded("start", async () => {
+  const submitJob = (jobRequest: JobRequest, status: HTMLElement, trigger: HTMLElement): Promise<void> => {
+    if (!controlsDisabled(requests)) startTrigger = trigger;
+    return guarded("start", async () => {
       status.replaceChildren();
       try {
         const res = await request("/api/jobs", {
@@ -465,6 +487,7 @@ export function startApp(env: AppEnv): void {
         await showCaught(status, e, "start");
       }
     });
+  };
 
   const specOf = (t: TombstoneView): string => (t.version === "unknown" ? t.name : `${t.name}@${t.version}`);
 
@@ -473,7 +496,10 @@ export function startApp(env: AppEnv): void {
     card.append(frame(doc, false), svgEl(doc, gravestone("analyze", "dormant")), el(doc, "h3", t.name), el(doc, "p", `Version ${t.version}`), el(doc, "p", `Last published ${t.lastPublish}`));
     const reasons = el(doc, "p");
     for (const reason of t.reasons) reasons.append(badge(doc, reason, "neutral"));
-    const resurrect = button(doc, { label: "Resurrect", onClick: () => void submitJob({ package: specOf(t) }, status) });
+    const resurrect: HTMLElement = button(doc, {
+      label: RESURRECT_LABEL,
+      onClick: () => void submitJob({ package: specOf(t) }, status, resurrect),
+    });
     tombstoneButtons.push(resurrect);
     card.append(reasons, resurrect);
     return card;
@@ -526,7 +552,7 @@ export function startApp(env: AppEnv): void {
     const seed = formField("Seed (optional)", "resurrect-seed");
     const runs = formField("Runs (optional)", "resurrect-runs");
     spec.input.required = true;
-    const submit = button(doc, { label: "Resurrect" });
+    const submit = button(doc, { label: RESURRECT_LABEL });
     submit.setAttribute("type", "submit");
     const form = el(doc, "form");
     form.noValidate = true;
@@ -546,7 +572,7 @@ export function startApp(env: AppEnv): void {
       spec.input.setAttribute("aria-invalid", String(errors.packageSpec !== undefined));
       seed.input.setAttribute("aria-invalid", String(errors.seed !== undefined));
       runs.input.setAttribute("aria-invalid", String(errors.runs !== undefined));
-      if (result.ok) void submitJob(result.request, status);
+      if (result.ok) void submitJob(result.request, status, submit);
     });
     return { form, packageInput: spec.input, submit };
   };
@@ -738,10 +764,117 @@ export function startApp(env: AppEnv): void {
   const region = (title: string, className: string, ...children: Node[]): HTMLElement =>
     panel(doc, { title, headingLevel: 3, className }, ...children);
 
-  const noData = (): HTMLElement => el(doc, "p", "No data yet.", "muted");
+  const noData = (m: RunModel): HTMLElement =>
+    el(
+      doc,
+      "p",
+      m.progress.error === undefined ? "Fills in when Prove finishes." : "No data: the run failed before a report was written.",
+      "muted pending-note",
+    );
 
   const countGauge = (label: string, value: number, tone: GaugeTone): HTMLElement =>
     gauge(doc, { label, value, max: gaugeMax(value), tone });
+
+  const latestLine = (m: RunModel): HTMLElement[] => {
+    const line = latestLogLine(m.logEvents);
+    if (line === null) return [];
+    const time = clockTime(line.at);
+    const node = el(doc, "p", undefined, "latest-log");
+    node.setAttribute("data-level", line.level);
+    node.setAttribute("title", `${time} ${STEP_LABEL[line.step]} ${line.message}`);
+    node.append(el(doc, "time", time), el(doc, "span", ` ${STEP_LABEL[line.step]} `, "latest-step"), el(doc, "span", line.message));
+    return [node];
+  };
+
+  const ticking = (m: RunModel, node: HTMLElement, text: () => string): HTMLElement => {
+    node.textContent = text();
+    m.tickers.push(() => {
+      const next = text();
+      if (node.textContent !== next) node.textContent = next;
+    });
+    return node;
+  };
+
+  const elapsedClock = (m: RunModel): HTMLElement => {
+    const holder = el(doc, "p", undefined, "run-elapsed");
+    const label = el(doc, "span", "Elapsed", "run-elapsed-label");
+    figureCount += 1;
+    label.id = `run-elapsed-${figureCount}`;
+    const value = el(doc, "span", undefined, "run-elapsed-value");
+    value.setAttribute("role", "timer");
+    value.setAttribute("aria-live", "off");
+    value.setAttribute("aria-labelledby", label.id);
+    holder.append(label, " ", ticking(m, value, () => {
+      const ms = elapsedMs(m.startedAt, m.events, m.ended, Date.now());
+      return ms === null ? "" : formatDuration(ms);
+    }));
+    return holder;
+  };
+
+  const stageResult = (m: RunModel, step: StepName): HTMLElement[] => {
+    const status = m.progress.steps[step].status;
+    if (status === "pending") return [];
+    if (status === "running") return [el(doc, "p", STAGE_ACTIVITY[step], "stage-activity")];
+    const summary = stageSummary(step, m.logEvents);
+    if (summary.lines.length === 0 && summary.notShown.length === 0) return [];
+    const list = el(doc, "ul", undefined, "stage-lines");
+    for (const line of summary.lines) {
+      const item = el(doc, "li", line.message);
+      item.setAttribute("data-level", line.level);
+      list.append(item);
+    }
+    for (const note of summary.notShown) list.append(el(doc, "li", note, "stage-more"));
+    return [list];
+  };
+
+  const stageCard = (m: RunModel, step: StepName, timing: ReturnType<typeof stageTimings>[StepName]): HTMLElement => {
+    const status = m.progress.steps[step].status;
+    const state = stageCardState(status);
+    const card = el(doc, "li", undefined, "stage-card");
+    card.setAttribute("data-state", state);
+    if (state === "active") card.setAttribute("aria-current", "step");
+    const head = el(doc, "div", undefined, "stage-head");
+    const names = el(doc, "p", undefined, "stage-names");
+    names.append(el(doc, "strong", STEP_LABEL[step], "stage-name"), el(doc, "span", state, "stage-state"));
+    head.append(svgEl(doc, gravestone(step, GRAVE_STATE[status])), names);
+    const duration = (): string => {
+      const ms = stageDurationMs(m.progress.steps[step].status, timing, Date.now());
+      return ms === null ? "" : formatDuration(ms);
+    };
+    if (duration() !== "") names.append(ticking(m, el(doc, "span", undefined, "stage-time"), duration));
+    card.append(head, ...stageResult(m, step));
+    return card;
+  };
+
+  const failureSkull = (): SVGElement =>
+    svgEl(doc, {
+      tag: "svg",
+      attrs: { viewBox: "0 0 26 28", width: 34, height: 37, class: "failure-skull", "aria-hidden": "true", focusable: "false" },
+      children: [skull(1, 1, 1, "grave-skull")],
+    });
+
+  const failureBlock = (m: RunModel): HTMLElement[] => {
+    const failure = runFailure(m.progress, m.packageSpec);
+    if (failure === null) return [];
+    const block = el(doc, "div", undefined, `run-failure failure-${failure.kind}`);
+    block.setAttribute("role", "alert");
+    const links = el(doc, "p", undefined, "run-failure-links");
+    if (m.report !== null || m.progress.verdict !== undefined) {
+      links.append(button(doc, { label: "View report", href: `#/report/${encodeURIComponent(m.jobId)}`, tone: "quiet" }));
+    }
+    links.append(button(doc, { label: "Start a new resurrection", href: "#/resurrect" }));
+    block.append(failureSkull(), el(doc, "p", failure.text, "run-failure-text"), links);
+    return [block];
+  };
+
+  const liveRun = (m: RunModel): HTMLElement => {
+    m.tickers = [];
+    const timings = stageTimings(m.events);
+    const stages = el(doc, "ol", undefined, "stage-cards");
+    stages.setAttribute("aria-label", "Stages");
+    stages.append(...STEP_ORDER.map((step) => stageCard(m, step, timings[step])));
+    return panel(doc, { title: `Reviving ${m.packageSpec}`, className: "live-run" }, elapsedClock(m), stages, ...failureBlock(m));
+  };
 
   const apparatusRegion = (m: RunModel, state: ReturnType<typeof apparatusState>): HTMLElement => {
     const options = {
@@ -755,6 +888,7 @@ export function startApp(env: AppEnv): void {
       "apparatus",
       svgEl(doc, apparatusInstrument(options)),
       el(doc, "p", apparatusText(options), "apparatus-state"),
+      ...latestLine(m),
       gauge(doc, { label: "Charge", value: Math.round(chargeFraction(state, m.progress) * 100), max: 100, unit: "%" }),
       ...plateNodes("apparatus"),
     );
@@ -762,7 +896,7 @@ export function startApp(env: AppEnv): void {
 
   const analyzeRegion = (m: RunModel): HTMLElement => {
     const anatomy = anatomyFrom(m.report, m.spec);
-    const compared = m.report === null ? [noData()] : [
+    const compared = m.report === null ? [noData(m)] : [
       gauge(doc, {
         label: "Functions_Compared",
         value: m.report.functionsCompared,
@@ -781,7 +915,7 @@ export function startApp(env: AppEnv): void {
 
   const testRegion = (m: RunModel): HTMLElement => {
     const chart = stripChart(m.report?.properties ?? []);
-    const gauges = m.report === null ? [noData()] : (() => {
+    const gauges = m.report === null ? [noData(m)] : (() => {
       const totals = totalsOf(m.report);
       return [
         countGauge("Cases", totals.cases, "brass"),
@@ -924,6 +1058,7 @@ export function startApp(env: AppEnv): void {
       "Prove",
       "instrument prove",
       svgEl(doc, proveInstrument({ id: "run-prove", report: m.report, hash: m.hash })),
+      ...(m.report === null ? [noData(m)] : []),
       ...plateNodes("prove"),
     ),
     region("Details", "details", ...(m.report === null ? stepDetails(m) : reportDetails(m.jobId, m.report))),
@@ -938,6 +1073,10 @@ export function startApp(env: AppEnv): void {
     report: null,
     hash: { kind: "unavailable" },
     logEvents: [],
+    events: [],
+    startedAt: "",
+    ended: true,
+    tickers: [],
     dropped: 0,
   });
 
@@ -1016,6 +1155,8 @@ export function startApp(env: AppEnv): void {
     if (result.kind === "error") return failedLoad(views.progress, result.message);
     const model = newModel(jobId, result.snapshot.package, progressFromSnapshot(result.snapshot), true);
     model.dropped = result.snapshot.logsDropped;
+    model.startedAt = result.snapshot.startedAt;
+    model.ended = result.snapshot.status !== "running";
     const ownsHeader = (): boolean => streamJobId === jobId;
     if (result.snapshot.status === "running") {
       streamJobId = jobId;
@@ -1024,19 +1165,32 @@ export function startApp(env: AppEnv): void {
     } else {
       void checkLab();
     }
-    const rerender = (): void => replaceContent(views.progress, progressTitle(jobId), ...runRegions(model));
+    const rerender = (): void => replaceContent(views.progress, progressTitle(jobId), liveRun(model), ...runRegions(model));
     rerender();
     const source = new env.EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
     let finished = false;
+    let clock: ReturnType<typeof setInterval> | undefined;
+    const stopClock = (): void => {
+      if (clock !== undefined) clearInterval(clock);
+      clock = undefined;
+    };
+    const tick = (): void => {
+      if (!isCurrent() || model.ended) return stopClock();
+      for (const update of model.tickers) update();
+    };
+    if (!model.ended) clock = setInterval(tick, CLOCK_TICK_MS);
     const finish = (): void => {
       finished = true;
       source.close();
+      stopClock();
     };
     const apply = (message: Event): void => {
       const data = (message as MessageEvent<string>).data;
       if (typeof data !== "string") return;
       const event = JSON.parse(data) as JobEvent;
       model.progress = progressReducer(model.progress, event);
+      model.events.push(event);
+      model.ended ||= jobEnded([event]);
       if (event.type === "log") {
         model.logEvents.push(event);
         model.logNode = buildLog(model);

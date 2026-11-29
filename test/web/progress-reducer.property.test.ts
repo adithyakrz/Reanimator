@@ -63,10 +63,13 @@ describe("Property 32: Progress reducer keeps four consistent steps", () => {
     fc.assert(
       fc.property(events, (sequence) => {
         let state = initialProgress();
-        const last = new Map<StepName, JobEvent & { type: "step" }>();
+        const last = new Map<StepName, { status: StepStatus; reason?: string }>();
         for (const event of sequence) {
           state = progressReducer(state, event);
           if (event.type === "step") last.set(event.step, event);
+          if (event.type === "error") {
+            for (const [name, step] of last) if (step.status === "running") last.set(name, { status: "failed", reason: event.message });
+          }
           expectConsistent(state);
           for (const name of STEP_ORDER) {
             const expected = last.get(name);
@@ -74,6 +77,30 @@ describe("Property 32: Progress reducer keeps four consistent steps", () => {
             if (expected?.status === "failed") expect(state.steps[name].reason).toBe(expected.reason);
           }
         }
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("marks the running stage failed with the error message and keeps the error", () => {
+    fc.assert(
+      fc.property(stepName, reason, (step, message) => {
+        const running = progressReducer(initialProgress(), { type: "step", step, status: "running", at: "2024-01-01T00:00:00.000Z" });
+        const state = progressReducer(running, { type: "error", message });
+        expect(state.steps[step]).toEqual({ status: "failed", reason: message });
+        expect(state.error).toBe(message);
+        for (const other of STEP_ORDER.filter((s) => s !== step)) expect(state.steps[other]).toEqual({ status: "pending" });
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("leaves every stage alone when an error arrives with no stage running", () => {
+    fc.assert(
+      fc.property(reason, (message) => {
+        const state = progressReducer(initialProgress(), { type: "error", message });
+        expect(state.steps).toEqual(initialProgress().steps);
+        expect(state.error).toBe(message);
       }),
       { numRuns: 100 },
     );

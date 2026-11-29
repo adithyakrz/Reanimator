@@ -204,7 +204,7 @@ export function dataTable(
 const LOG_LEVELS: readonly LogLevel[] = ["info", "warn", "error"];
 const PIN_TOLERANCE_PX = 8;
 
-function clockTime(at: string): string {
+export function clockTime(at: string): string {
   const time = new Date(at);
   return Number.isNaN(time.getTime()) ? at : time.toISOString().slice(11, 19);
 }

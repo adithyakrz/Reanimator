@@ -44,6 +44,8 @@ describe("reduced-motion block in styles.css", () => {
     ["connector", /\.connector\s*\{[^}]*transition:\s*opacity/],
     ["Alive lamp", /\.station\[data-lamp\]\s*\{[^}]*transition:/],
     ["warming", /\[aria-busy="true"\] \.tube\s*\{[^}]*animation:\s*tube-warm/],
+    ["active stage card", /\.stage-card\[data-state="active"\]\s*\{[^}]*animation:\s*stage-charge/],
+    ["active gravestone glow", /\.grave-running \.grave-glow\s*\{[^}]*animation:\s*grave-glow/],
   ])("contains the %s rule", (_name, pattern) => {
     expect(inside).toMatch(pattern);
   });

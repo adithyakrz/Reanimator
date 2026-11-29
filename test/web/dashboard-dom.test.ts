@@ -858,6 +858,7 @@ describe("Dashboard states and errors", () => {
     await flush();
     const submitButton = view.find((e) => e.attributes.type === "submit")[0]!;
     expect(disabledOf(submitButton)).toBe(true);
+    expect(submitButton.textContent).toBe("Starting…");
     expect(view.textContent).toContain("Starting resurrection...");
     expect(hasSpinner(view)).toBe(false);
     submit();
@@ -866,6 +867,7 @@ describe("Dashboard states and errors", () => {
     held.release();
     await flush();
     expect(disabledOf(submitButton)).toBe(false);
+    expect(submitButton.textContent).toBe("Resurrect");
     expect(view.textContent).toContain("The server could not complete the request (status 500).");
     expect(view.textContent).not.toContain("Starting resurrection...");
   });
@@ -1087,5 +1089,261 @@ describe("Skip link", () => {
 
   it("gives main a tabindex so it can take focus", () => {
     expect(html).toMatch(/<main id="main" tabindex="-1">/);
+  });
+});
+
+describe("Live run section on the Progress_View", () => {
+  const START = "2024-01-01T00:00:00.000Z";
+  const at = (seconds: number): string => new Date(Date.parse(START) + seconds * 1000).toISOString();
+  const step = (name: string, status: string, seconds: number, reason?: string) =>
+    ({ type: "step", step: name, status, at: at(seconds), ...(reason === undefined ? {} : { reason }) });
+  const log = (name: string, level: string, message: string, seconds: number) => ({ type: "log", step: name, level, message, at: at(seconds) });
+  const done = (verdict = "pass") => ({ type: "done", verdict, reportPaths: { json: "r.json", markdown: "r.md" } });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(Date.parse(START) + 65_000));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const openRun = async (snapshot: unknown = { ...runningSnapshot, package: "left-pad@1.3.0" }) => {
+    const { doc, byId } = fakeDocument();
+    const sources: FakeEventSource[] = [];
+    let hash = "#/progress/job1";
+    let onHash: () => void = () => undefined;
+    const env = envFor(doc, snapshotFetch(snapshot) as () => Promise<unknown>, hash);
+    env.getHash = () => hash;
+    env.onHashChange = (listener) => {
+      onHash = listener;
+    };
+    env.EventSource = class extends FakeEventSource {
+      constructor(url: string) {
+        super(url);
+        sources.push(this);
+      }
+    } as unknown as typeof EventSource;
+    startApp(env);
+    await flush();
+    const view = byId["view-progress"]!;
+    const live = (): FakeElement => view.find((e) => e.className === "panel live-run")[0]!;
+    const card = (name: string): FakeElement =>
+      live().find((e) => e.className === "stage-card")[STEPS.indexOf(name as (typeof STEPS)[number])]!;
+    const emit = async (...events: { type: string }[]): Promise<void> => {
+      for (const event of events) sources[0]!.emit(event.type, event);
+      await flush();
+    };
+    const navigate = (next: string): void => {
+      hash = next;
+      onHash();
+    };
+    return { view, live, card, emit, navigate };
+  };
+
+  const textOf = (root: FakeElement, className: string): string =>
+    root.find((e) => e.className === className).map((e) => e.textContent).join("|");
+
+  it("puts the section first, titled with the package, with four stages in an ordered list", async () => {
+    const { view, live } = await openRun();
+    const panels = view.children.filter((c) => c.tag === "section");
+    expect(panels[0]!.className).toBe("panel live-run");
+    expect(live().find((e) => e.tag === "h2")[0]!.textContent).toBe("Reviving left-pad@1.3.0");
+    const list = live().find((e) => e.tag === "ol" && e.className === "stage-cards")[0]!;
+    expect(list.attributes["aria-label"]).toBe("Stages");
+    expect(list.children.map((c) => textOf(c, "stage-name"))).toEqual(["Analyze", "Test", "Patch", "Prove"]);
+  });
+
+  it("shows waiting, active, done and failed from real events, with the matching gravestone", async () => {
+    const { card, emit } = await openRun();
+    expect(STEPS.map((s) => card(s).attributes["data-state"])).toEqual(["waiting", "waiting", "waiting", "waiting"]);
+    await emit(step("analyze", "running", 1));
+    expect(textOf(card("analyze"), "stage-state")).toBe("active");
+    expect(card("analyze").attributes["aria-current"]).toBe("step");
+    expect(card("analyze").find((e) => e.tag === "svg")[0]!.attributes["data-state"]).toBe("running");
+    await emit(step("analyze", "succeeded", 3), step("test", "running", 3), step("test", "succeeded", 5), step("patch", "running", 5));
+    await emit(step("patch", "failed", 6, "Package uuid is already dual."));
+    expect(STEPS.map((s) => textOf(card(s), "stage-state"))).toEqual(["done", "done", "failed", "waiting"]);
+    expect(card("patch").find((e) => e.tag === "svg")[0]!.attributes["data-state"]).toBe("failed");
+    expect(card("test").find((e) => e.tag === "svg")[0]!.attributes["data-state"]).toBe("succeeded");
+  });
+
+  it("describes what an active stage does and reveals its summary lines only once it succeeds", async () => {
+    const { card, emit } = await openRun();
+    await emit(step("analyze", "running", 1));
+    expect(textOf(card("analyze"), "stage-activity")).toBe("Analyzing exports…");
+    await emit(log("analyze", "info", "Acquired left-pad@1.3.0 from the npm registry.", 2));
+    expect(card("analyze").find((e) => e.className === "stage-lines")).toHaveLength(0);
+    expect(card("test").textContent).not.toContain("Generating");
+    await emit(log("analyze", "info", "Found 1 exported function (cjs): leftPad.", 2), step("analyze", "succeeded", 2));
+    const lines = card("analyze").find((e) => e.className === "stage-lines")[0]!;
+    expect(lines.children.map((c) => c.textContent)).toEqual([
+      "Acquired left-pad@1.3.0 from the npm registry.",
+      "Found 1 exported function (cjs): leftPad.",
+    ]);
+    expect(card("analyze").find((e) => e.className === "stage-activity")).toHaveLength(0);
+  });
+
+  it("summarizes Prove with its determinism and verdict lines and counts the property lines", async () => {
+    const { card, emit } = await openRun();
+    await emit(
+      step("prove", "running", 10),
+      log("prove", "info", "Original determinism check: 2 of 2 functions are deterministic.", 20),
+      log("prove", "info", "a: 100 cases, 0 mismatches, 0 timeouts (CJS 50/0/0, ESM 50/0/0).", 20),
+      log("prove", "info", "b: 100 cases, 0 mismatches, 0 timeouts (CJS 50/0/0, ESM 50/0/0).", 20),
+      log("prove", "info", "Verdict: pass. Functions compared: 2 of 2.", 20),
+      step("prove", "succeeded", 20),
+    );
+    const lines = card("prove").find((e) => e.className === "stage-lines")[0]!;
+    expect(lines.children.map((c) => c.textContent)).toEqual([
+      "Original determinism check: 2 of 2 functions are deterministic.",
+      "Verdict: pass. Functions compared: 2 of 2.",
+      "2 property lines in the log",
+    ]);
+  });
+
+  it("shows stage durations from event timestamps, ticking only while the stage runs", async () => {
+    const { card, emit } = await openRun();
+    expect(card("analyze").find((e) => e.className === "stage-time")).toHaveLength(0);
+    await emit(step("analyze", "running", 60));
+    expect(textOf(card("analyze"), "stage-time")).toBe("00:05");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(textOf(card("analyze"), "stage-time")).toBe("00:08");
+    await emit(step("analyze", "succeeded", 72));
+    expect(textOf(card("analyze"), "stage-time")).toBe("00:12");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(textOf(card("analyze"), "stage-time")).toBe("00:12");
+  });
+
+  it("derives the elapsed timer from startedAt, ticks each second, and freezes at the last event when done", async () => {
+    const { live, emit } = await openRun();
+    const value = (): FakeElement => live().find((e) => e.className === "run-elapsed-value")[0]!;
+    expect(value().textContent).toBe("01:05");
+    expect(value().attributes.role).toBe("timer");
+    expect(value().attributes["aria-live"]).toBe("off");
+    expect(textOf(live(), "run-elapsed-label")).toBe("Elapsed");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(value().textContent).toBe("01:07");
+    await emit(step("prove", "running", 30), step("prove", "succeeded", 90), done());
+    expect(value().textContent).toBe("01:30");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(value().textContent).toBe("01:30");
+  });
+
+  it("clamps a server start time in the client's future to 00:00", async () => {
+    vi.setSystemTime(new Date(Date.parse(START) - 30_000));
+    const { live } = await openRun();
+    expect(textOf(live(), "run-elapsed-value")).toBe("00:00");
+  });
+
+  it("shows the latest log line under the apparatus with its full text in the title, not live", async () => {
+    const { view, emit } = await openRun();
+    const latest = (): FakeElement | undefined => view.find((e) => e.className === "latest-log")[0];
+    expect(latest()).toBeUndefined();
+    await emit(log("analyze", "info", "Acquired left-pad@1.3.0 from the npm registry.", 2));
+    expect(latest()!.attributes.title).toBe("00:00:02 Analyze Acquired left-pad@1.3.0 from the npm registry.");
+    await emit(log("test", "warn", "Generated 1 property test and 1 input generator (seed 1, 100 cases each).", 4));
+    expect(latest()!.textContent).toBe("00:00:04 Test Generated 1 property test and 1 input generator (seed 1, 100 cases each).");
+    expect(latest()!.attributes["aria-live"]).toBeUndefined();
+    const apparatus = view.find((e) => e.className === "panel apparatus")[0]!;
+    expect(apparatus.find((e) => e.className === "latest-log")).toHaveLength(1);
+  });
+
+  it("capitalizes the running stage in the apparatus sentence", async () => {
+    const { view, emit } = await openRun();
+    await emit(step("analyze", "succeeded", 1), step("test", "running", 1));
+    expect(textOf(view, "apparatus-state")).toBe("Charging. Test is running.");
+  });
+
+  it("names the stage and the reason of a StopJob failure, with links to the report and a new resurrection", async () => {
+    const reason = "The package already provides both CommonJS and ESM entry points (already dual).";
+    const stopped = {
+      ...report,
+      verdict: "inconclusive",
+      functionsCompared: 0,
+      disclaimer: "Random testing is evidence, not formal proof.",
+      stoppedAt: { step: "patch", reason },
+    };
+    const { live, emit } = await openRun({ ...runningSnapshot, package: "uuid@9.0.1", report: stopped });
+    await emit(
+      step("analyze", "running", 1),
+      step("analyze", "succeeded", 2),
+      step("patch", "running", 3),
+      log("patch", "warn", `Patch not applied: ${reason}`, 4),
+      log("patch", "error", `Stopped at patch: ${reason}`, 4),
+      step("patch", "failed", 4, reason),
+      done("inconclusive"),
+    );
+    const block = live().find((e) => e.className.startsWith("run-failure "))[0]!;
+    expect(block.attributes.role).toBe("alert");
+    expect(textOf(block, "run-failure-text")).toBe(
+      "Failed at Patch: No patch applied: the package already provides both CommonJS and ESM entry points.",
+    );
+    expect(block.find((e) => (e.attributes.class ?? "").includes("grave-skull"))).toHaveLength(1);
+    expect(linksIn(block)).toEqual([
+      ["View report", "#/report/job1"],
+      ["Start a new resurrection", "#/resurrect"],
+    ]);
+  });
+
+  it("uses the raw reason for a stop kind without a known message", async () => {
+    const { live, emit } = await openRun();
+    await emit(step("test", "running", 1), step("test", "failed", 2, "Generated tests do not compile."));
+    expect(textOf(live(), "run-failure-text")).toBe("Failed at Test: Generated tests do not compile.");
+    expect(linksIn(live())).toEqual([["Start a new resurrection", "#/resurrect"]]);
+  });
+
+  it("names the stage that was running when an unexpected error arrived", async () => {
+    const { live, card, emit } = await openRun();
+    await emit(step("analyze", "running", 1), step("analyze", "succeeded", 2), step("test", "running", 2), { type: "error", message: "EPERM: disk said no" });
+    expect(textOf(live(), "run-failure-text")).toBe("Failed during Test: EPERM: disk said no");
+    expect(textOf(card("test"), "stage-state")).toBe("failed");
+    expect(card("test").find((e) => e.className === "stage-time")).toHaveLength(0);
+  });
+
+  it("says the run failed when an error arrives with no stage running", async () => {
+    const { live, view, emit } = await openRun();
+    await emit({ type: "error", message: "Registry unreachable" });
+    expect(textOf(live(), "run-failure-text")).toBe("The run failed: Registry unreachable");
+    expect(textOf(view, "muted pending-note")).toContain("No data: the run failed before a report was written.");
+  });
+
+  it("says the instrument panels fill in when Prove finishes while the run is going", async () => {
+    const { view, emit } = await openRun();
+    await emit(step("analyze", "running", 1));
+    const notes = view.find((e) => e.className === "muted pending-note").map((e) => e.textContent);
+    expect(notes).toEqual(["Fills in when Prove finishes.", "Fills in when Prove finishes.", "Fills in when Prove finishes."]);
+    expect(view.textContent).not.toContain("No data yet.");
+  });
+
+  it("restores the failed stage of an errored job from the snapshot", async () => {
+    const errored = {
+      ...runningSnapshot,
+      status: "error",
+      error: "boom",
+      steps: { ...runningSnapshot.steps, analyze: { status: "succeeded" }, test: { status: "running" } },
+    };
+    const { live } = await openRun(errored);
+    expect(textOf(live(), "run-failure-text")).toBe("Failed during Test: boom");
+  });
+
+  it("clears the clock interval when navigating away and starts none for a finished job", async () => {
+    const before = vi.getTimerCount();
+    const { navigate } = await openRun();
+    expect(vi.getTimerCount()).toBe(before + 2);
+    navigate("#/resurrect");
+    await flush();
+    expect(vi.getTimerCount()).toBe(before + 1);
+    vi.clearAllTimers();
+    await openRun({ ...runningSnapshot, status: "finished", verdict: "pass", report });
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("stops the clock interval when the run ends", async () => {
+    const before = vi.getTimerCount();
+    const { emit } = await openRun();
+    expect(vi.getTimerCount()).toBe(before + 2);
+    await emit({ type: "error", message: "boom" });
+    expect(vi.getTimerCount()).toBe(before + 1);
   });
 });

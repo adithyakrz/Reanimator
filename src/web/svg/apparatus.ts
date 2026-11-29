@@ -1,7 +1,7 @@
 /** Apparatus: a Tesla coil whose look follows the Apparatus_State. */
 import type { SvgNode } from "../components.js";
 import type { ApparatusState, ProgressState } from "../view-models.js";
-import { arcsOn, STEP_ORDER } from "../view-models.js";
+import { arcsOn, STEP_LABEL, STEP_ORDER } from "../view-models.js";
 import { hatchPattern, path, ring, skull } from "./ornaments.js";
 import { decorative, instrumentSvg, line, rect, textNode } from "./shared.js";
 
@@ -62,7 +62,12 @@ function failureText(progress: ProgressState): string {
   const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed");
   if (step === undefined) return "The verdict is fail.";
   const reason = progress.steps[step].reason;
-  return reason === undefined ? `${step} failed.` : `${step} failed: ${reason}`;
+  return reason === undefined ? `${STEP_LABEL[step]} failed.` : `${STEP_LABEL[step]} failed: ${reason}`;
+}
+
+function runningText(progress: ProgressState): string {
+  const step = STEP_ORDER.find((s) => progress.steps[s].status === "running");
+  return step === undefined ? "Waiting for the next stage." : `${STEP_LABEL[step]} is running.`;
 }
 
 export function apparatusText(opts: ApparatusOptions): string {
@@ -71,7 +76,7 @@ export function apparatusText(opts: ApparatusOptions): string {
     case "dormant":
       return "Dormant. Waiting for a specimen.";
     case "charging":
-      return `Charging. ${STEP_ORDER.find((s) => progress.steps[s].status === "running") ?? "Waiting"} is running.`;
+      return `Charging. ${runningText(progress)}`;
     case "discharging":
       return "Discharging. Proving equivalence.";
     case "alive":
@@ -156,7 +161,7 @@ function crack(): SvgNode {
   const arcState = arcsOn(state) ? "on" : "off";
   const svg = instrumentSvg({
     id,
-    viewBox: "0 0 320 360",
+    viewBox: "0 -56 320 416",
     title: `Apparatus: ${state}`,
     desc: `${text} Charge ${fraction}. Arcs ${arcState}.`,
     className: `instrument instrument-apparatus apparatus-${state}`,
@@ -171,7 +176,7 @@ function crack(): SvgNode {
       rect(60, 340, GAUGE_WIDTH, 6, "gauge-track"),
       rect(60, 340, GAUGE_WIDTH * fraction, 6, `gauge-fill gauge-${GAUGE_TONE[state]}`, { "data-fraction": fraction }),
       line(60, 336, 60, 350, "gauge-tick"),
-      textNode(state.charAt(0).toUpperCase() + state.slice(1), 160, 20, "apparatus-text", { "text-anchor": "middle" }),
+      textNode(state.charAt(0).toUpperCase() + state.slice(1), 160, -32, "apparatus-text", { "text-anchor": "middle" }),
     ],
   });
   return { ...svg, attrs: { ...svg.attrs, "data-state": state, "data-arcs": arcState } };
