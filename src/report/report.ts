@@ -36,6 +36,56 @@ export type Verdict = "pass" | "fail" | "inconclusive";
 
 export type StepName = "analyze" | "test" | "patch" | "prove";
 
+export type StopCode =
+  | "not-found"
+  | "no-testable-exports"
+  | "native-addon"
+  | "esm-only"
+  | "load-failed"
+  | "tests-do-not-compile"
+  | "already-dual"
+  | "missing-exports"
+  | "unsupported-format"
+  | "prove-failed";
+
+export const STOP_CODES: readonly StopCode[] = [
+  "not-found",
+  "no-testable-exports",
+  "native-addon",
+  "esm-only",
+  "load-failed",
+  "tests-do-not-compile",
+  "already-dual",
+  "missing-exports",
+  "unsupported-format",
+  "prove-failed",
+];
+
+export const MAX_STOP_DETAIL = 4000;
+
+/** Reports written before stop codes existed have only step and reason. */
+export interface StoppedAt {
+  step: StepName;
+  reason: string;
+  code?: StopCode;
+  /** Raw error text, stack included, at most MAX_STOP_DETAIL characters. */
+  detail?: string;
+}
+
+export function boundDetail(text: string, max: number = MAX_STOP_DETAIL): string {
+  const chars = Array.from(text);
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`;
+}
+
+export function stoppedAtOf(step: StepName, reason: string, code?: StopCode, detail?: string): StoppedAt {
+  return {
+    step,
+    reason,
+    ...(code === undefined ? {} : { code }),
+    ...(detail === undefined || detail === "" ? {} : { detail: boundDetail(detail) }),
+  };
+}
+
 export type EntryPointName = "cjs" | "esm";
 
 export type CallOutcomeJson = CallOutcome;
@@ -91,7 +141,7 @@ export interface EquivalenceReport {
   seedSource: "user" | "generated";
   casesPerProperty: number;
   verdict: Verdict;
-  stoppedAt: null | { step: StepName; reason: string };
+  stoppedAt: null | StoppedAt;
   /** Exported functions in the BehaviorSpec (M). */
   functionsTotal: number;
   /** Functions actually compared (N), not excluded as flaky. */
@@ -127,6 +177,8 @@ export interface ReportInput extends BaseInput {
 export interface StoppedInput extends BaseInput {
   step: StepName;
   reason: string;
+  code?: StopCode;
+  detail?: string;
 }
 
 export function buildReport(input: ReportInput): EquivalenceReport {
@@ -162,7 +214,7 @@ export function buildStoppedReport(input: StoppedInput): EquivalenceReport {
     seedSource: input.seedSource,
     casesPerProperty: input.casesPerProperty,
     verdict: "fail",
-    stoppedAt: { step: input.step, reason: input.reason },
+    stoppedAt: stoppedAtOf(input.step, input.reason, input.code, input.detail),
     functionsTotal: input.functionsTotal,
     functionsCompared: 0,
     properties: [],

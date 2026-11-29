@@ -4,7 +4,13 @@
  */
 import { cp, mkdir, rename as fsRename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createAnalyzer, NoTestableExportsError, PackageNotFoundError, type Analyzer } from "../analyzer/analyzer.js";
+import {
+  AnalyzeFailedError,
+  createAnalyzer,
+  NoTestableExportsError,
+  PackageNotFoundError,
+  type Analyzer,
+} from "../analyzer/analyzer.js";
 import type { BehaviorSpec } from "../analyzer/behavior-spec.js";
 import {
   createPackageSource,
@@ -23,8 +29,11 @@ import {
   buildStoppedReport,
   toJson,
   toMarkdown,
+  boundDetail,
+  stoppedAtOf,
   type EquivalenceReport,
   type StepName,
+  type StopCode,
 } from "../report/report.js";
 import { createSandbox, type Sandbox } from "../sandbox/sandbox.js";
 import { FileTestGenerator, type TestGenerator } from "../testgen/test-generator.js";
@@ -77,16 +86,20 @@ export function defaultDeps(): PipelineDeps {
 export const REPORT_JSON = "equivalence-report.json";
 export const REPORT_MD = "equivalence-report.md";
 
-class StopJob extends Error {
+export class StopJob extends Error {
   constructor(
     public readonly step: StepName,
     public readonly reason: string,
+    public readonly code?: StopCode,
+    public readonly detail?: string,
   ) {
     super(reason);
   }
 }
 
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+const errorDetail = (e: unknown): string => boundDetail(e instanceof Error && typeof e.stack === "string" ? e.stack : String(e));
 
 const dirLabel = (name: string, version: string): string => `${name.replace(/[\\/]/g, "__")}-${version}`;
 
@@ -96,10 +109,11 @@ interface Run {
   emit: (e: JobEvent) => void;
 }
 
-function stepEvent(run: Run, step: StepName, status: StepStatus, reason?: string): void {
-  const e: JobEvent = { type: "step", step, status, at: run.deps.now().toISOString() };
-  if (reason !== undefined) e.reason = reason;
-  run.emit(e);
+function stepEvent(run: Run, step: StepName, status: StepStatus, stop?: StopJob): void {
+  const at = run.deps.now().toISOString();
+  if (stop === undefined) return run.emit({ type: "step", step, status, at });
+  const { reason, code, detail } = stoppedAtOf(step, stop.reason, stop.code, stop.detail);
+  run.emit({ type: "step", step, status, reason, ...(code === undefined ? {} : { code }), ...(detail === undefined ? {} : { detail }), at });
 }
 
 function logEvent(run: Run, step: StepName, level: LogLevel, message: string): void {
@@ -115,7 +129,7 @@ async function runStep<T>(run: Run, step: StepName, body: () => Promise<T>): Pro
   } catch (e) {
     if (e instanceof StopJob) {
       logEvent(run, step, "error", stopMessage(e.step, e.reason));
-      stepEvent(run, step, "failed", e.reason);
+      stepEvent(run, step, "failed", e);
     }
     throw e;
   }
@@ -201,7 +215,7 @@ async function acquireOriginal(
   } catch (e) {
     await rm(staging, { recursive: true, force: true });
     if (e instanceof NpmPackageNotFoundError || e instanceof PackageNotFoundError) {
-      throw new StopJob("analyze", e.message);
+      throw new StopJob("analyze", e.message, "not-found");
     }
     throw e;
   }
@@ -221,6 +235,12 @@ export function patchStopReason(result: Exclude<PatchResult, { status: "patched"
     return `The ESM entry point is missing exports: ${result.missingNames.join(", ")}`;
   }
   return `Unsupported package format: ${result.detail}`;
+}
+
+export function patchStopCode(result: Exclude<PatchResult, { status: "patched" }>): StopCode {
+  if (result.status === "no-patch") return "already-dual";
+  if (result.reason === "missing-exports") return "missing-exports";
+  return result.format === "esm-only" ? "esm-only" : "unsupported-format";
 }
 
 async function writeReport(jobDir: string, report: EquivalenceReport): Promise<{ json: string; markdown: string }> {
@@ -249,7 +269,16 @@ function stoppedReport(run: Run, ctx: Context, stop: StopJob): EquivalenceReport
     functionsTotal: ctx.spec?.functions.length ?? 0,
     step: stop.step,
     reason: stop.reason,
+    ...(stop.code === undefined ? {} : { code: stop.code }),
+    ...(stop.detail === undefined ? {} : { detail: stop.detail }),
   });
+}
+
+export function analyzeStopFor(e: unknown): StopJob | undefined {
+  if (e instanceof PackageNotFoundError) return new StopJob("analyze", e.message, "not-found");
+  if (e instanceof NoTestableExportsError) return new StopJob("analyze", e.message, "no-testable-exports");
+  if (e instanceof AnalyzeFailedError) return new StopJob("analyze", e.reason, e.kind, e.detail);
+  return undefined;
 }
 
 async function analyzeStep(run: Run, ctx: Context, original: AcquiredPackage, jobDir: string): Promise<BehaviorSpec> {
@@ -258,10 +287,7 @@ async function analyzeStep(run: Run, ctx: Context, original: AcquiredPackage, jo
     logEvent(run, "analyze", "info", exportsMessage(spec.functions.map((f) => f.name), spec.moduleFormat));
     return spec;
   } catch (e) {
-    if (e instanceof PackageNotFoundError || e instanceof NoTestableExportsError) {
-      throw new StopJob("analyze", e.message);
-    }
-    throw e;
+    throw analyzeStopFor(e) ?? e;
   }
 }
 
@@ -278,7 +304,8 @@ async function testStep(run: Run, ctx: Context, spec: BehaviorSpec, jobDir: stri
     logEvent(run, "test", "error", compileMessage(`${d.file}:${d.line}: ${d.message}`, artifacts.compileDiagnostics.length));
     const more = artifacts.compileDiagnostics.length - 1;
     const suffix = more > 0 ? ` (and ${more} more)` : "";
-    throw new StopJob("test", `Generated tests do not compile: ${d.file}:${d.line}: ${d.message}${suffix}`);
+    const reason = `Generated tests do not compile: ${d.file}:${d.line}: ${d.message}${suffix}`;
+    throw new StopJob("test", reason, "tests-do-not-compile");
   }
 }
 
@@ -292,7 +319,7 @@ async function patchStep(run: Run, original: AcquiredPackage, jobDir: string): P
   if (result.status !== "patched") {
     const reason = patchStopReason(result);
     logEvent(run, "patch", "warn", patchSkippedMessage(reason));
-    throw new StopJob("patch", reason);
+    throw new StopJob("patch", reason, patchStopCode(result));
   }
   const { added, modified, removed } = result.summary;
   logEvent(run, "patch", "info", patchMessage(added.length, modified.length, removed.length));
@@ -317,7 +344,7 @@ async function proveStep(
       deps.sandbox,
     );
   } catch (e) {
-    throw new StopJob("prove", `Internal failure while proving equivalence: ${errorMessage(e)}`);
+    throw new StopJob("prove", `Internal failure while proving equivalence: ${errorMessage(e)}`, "prove-failed", errorDetail(e));
   }
   const functionsTotal = spec.functions.length;
   for (const x of result.excludedFunctions) {
@@ -394,7 +421,7 @@ export async function runResurrection(
   try {
     return await execute({ options, deps, emit });
   } catch (e) {
-    emit({ type: "error", message: errorMessage(e) });
+    emit({ type: "error", message: errorMessage(e), detail: errorDetail(e) });
     throw e;
   }
 }

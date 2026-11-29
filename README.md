@@ -1,43 +1,225 @@
 # Reanimator
 
-Revives abandoned npm packages. A chosen package goes through Analyze, Test, Patch, Prove.
+Reanimator adds an ES module entry point to abandoned CommonJS-only npm packages and compares the patched package with the original on seeded random inputs.
 
-## Warning
+<img src="docs/images/landing.webp" alt="Reanimator landing page with the title, a short description, and buttons to resurrect a package or scan a manifest" width="900">
 
-The Sandbox is not a security boundary. Run Reanimator on untrusted packages only inside a disposable environment such as a container or a virtual machine.
+## What it does
+
+A package goes through four stages:
+
+1. **Analyze**: install the package from npm and list the functions it exports.
+2. **Test**: generate seeded property tests and input generators for those functions.
+3. **Patch**: write the patched copy (see [Output](#output)).
+4. **Prove**: call each function in the original and the patched copy with identical seeded inputs, through `require` and through `import`, and compare the results.
+
+Reanimator also has a scanner that reads a `package.json` or `package-lock.json` and flags deprecated or stale dependencies.
+
+```mermaid
+flowchart TD
+  A["Analyze"] -->|"package not found / no testable exports"| S["Stopped report"]
+  A --> T["Test"]
+  T -->|"generated tests do not compile"| S
+  T --> P["Patch"]
+  P -->|"already dual / ESM-only / missing exports"| S
+  P --> V["Prove"]
+  V --> R["Equivalence report: pass, fail or inconclusive"]
+  S --> R2["Report with verdict fail and the stop reason"]
+```
+
+A stopped job still writes `equivalence-report.json` and `.md`. Its verdict is `fail`.
+
+## Screenshots
+
+The Dashboard, captured from real runs.
+
+| | |
+|---|---|
+| <img src="docs/images/run-active.webp" alt="Progress view for left-pad 1.3.0 with Analyze, Test and Patch done and Prove running" width="440"><br>A live run: three stages done, Prove running. | <img src="docs/images/report-pass.webp" alt="Report for is-odd 3.0.1 with a PASS stamp, the revived package download buttons and the install command" width="440"><br>Report with verdict PASS (is-odd 3.0.1). |
+| <img src="docs/images/report-fail.webp" alt="Report for request 2.88.2 with a FAIL stamp and the label Patched, not verified equivalent" width="440"><br>Report with verdict FAIL (request 2.88.2). | <img src="docs/images/report-fail-diff.webp" alt="Original vs Patched table listing inputs with the thrown TypeError from the original and from the patched ESM build" width="440"><br>The Original vs Patched table of that report. |
+| <img src="docs/images/report-stopped.webp" alt="Report for uuid 9.0.1 stopped because the package already supports both require and import" width="440"><br>A stopped job (uuid 9.0.1 is already dual). | <img src="docs/images/ledger.webp" alt="The ledger page listing earlier runs" width="440"><br>The ledger of earlier runs. |
+
+<img src="docs/images/report-mobile.webp" alt="The PASS report at 390 pixels wide" width="195">
+
+## Requirements and install
+
+Node 20 or newer and npm. Chrome or Edge is only needed to take screenshots.
+
+```
+git clone <repository-url>
+cd Reanimator
+npm install
+npm run build
+```
+
+`npm run build` compiles to `dist/` and copies the Dashboard assets. The `reanimator` bin in `package.json` points at `dist/cli/main.js`; the examples below call that file directly.
 
 ## Usage
 
 ```
-npm run build
-node dist/cli/main.js resurrect <name>[@version] [--seed N] [--runs N] [--out DIR] [--json]
-node dist/cli/main.js serve [--port N]
+node dist/cli/main.js scan <manifest> [--threshold <days>] [--json]
+node dist/cli/main.js resurrect <package[@version]> [--seed <n>] [--runs <n>] [--out <dir>] [--json]
+node dist/cli/main.js serve [--port <n>]
 ```
 
-The `reanimator` bin points at `dist/cli/main.js`.
+| Flag | Meaning |
+|---|---|
+| `--threshold <days>` | Staleness threshold for `scan`. Default 730. |
+| `--seed <n>` | Integer seed for `resurrect`. Without it a random seed is chosen and recorded in the report. |
+| `--runs <n>` | Cases per property. Default 100. |
+| `--out <dir>` | Output directory. Default `reanimator-out` in the current directory. |
+| `--json` | Print the scan result or the equivalence report as one JSON document on stdout. |
+| `--port <n>` | Port for `serve`. Default 7777. `0` picks a free port. |
+
+Only npm packages are accepted. `git:`, `github:`, `file:`, `http(s):` and similar sources are rejected.
+
+Scan a manifest. It reads `dependencies`, `devDependencies` and `optionalDependencies` of a `package.json`, or the entries of a `package-lock.json`, and queries `registry.npmjs.org`. A dependency is flagged as `deprecated` if its resolved version carries a deprecation message, and as `stale` if the newest publish date of any version is older than the threshold. If the registry lookup fails or the version cannot be resolved, the entry is `unknown`.
+
+```
+$ node dist/cli/main.js scan demo/package.json
+Manifest: demo/package.json
+Staleness threshold: 730 days
+Dependencies scanned: 4
+Flagged: 3
+  request@2.88.2: deprecated (deprecated, stale), last published 2020-02-11T16:35:36.122Z
+  left-pad@1.3.0: deprecated (deprecated, stale), last published 2018-04-09T01:10:45.796Z
+  node-uuid@1.4.8: deprecated (deprecated, stale), last published 2017-03-22T00:30:38.543Z
+  semver@7.6.0: ok, last published 2026-11-02T19:47:44.122Z
+```
+
+Resurrect a package. Progress lines and the Sandbox warning go to stderr; the summary goes to stdout.
+
+```
+$ node dist/cli/main.js resurrect is-odd@3.0.1 --seed 42 --out ./out
+Package: is-odd@3.0.1
+Verdict: pass
+Functions compared: 1 of 1
+Seed: 42 (user)
+Cases per property: 100
+Reports written to: <cwd>/out/is-odd-3.0.1
+Patched package: <cwd>/out/is-odd-3.0.1/is-odd-3.0.1-reanimated.tgz
+Install it with: npm install <cwd>/out/is-odd-3.0.1/is-odd-3.0.1-reanimated.tgz
+Random testing is evidence of equivalence, not formal proof.
+```
+
+Start the Dashboard:
+
+```
+node dist/cli/main.js serve
+```
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | `resurrect`: verdict `pass`. `scan`: nothing flagged. `serve` and `--help` also return 0. |
+| 1 | `resurrect`: verdict `fail` or `inconclusive`. `scan`: at least one dependency flagged. |
+| 2 | Usage error, or a manifest file name other than `package.json` or `package-lock.json`. |
+| 3 | Internal error, including an unreadable or invalid manifest. |
+
+## Dashboard
+
+`serve` listens on `127.0.0.1` only. It runs one resurrection at a time and answers a second start request with 409. Navigation uses hash routes:
+
+| Route | Shows |
+|---|---|
+| `#/` | Landing page. |
+| `#/resurrect` | Package form and the ledger of earlier runs. |
+| `#/scan` | Upload a `package.json` or `package-lock.json` and scan it. |
+| `#/progress/<id>` | Live stage status and log of a running job, fed by server-sent events. |
+| `#/report/<id>` | The equivalence report with the downloads described below. |
 
 ## Output
 
-Each run writes `<out>/<name>-<version>/` (default `reanimator-out/`):
+Each run writes `<out>/<name>-<version>/` (a scoped name `@scope/pkg` becomes `@scope__pkg`):
 
 | Path | Contents |
 |---|---|
 | `original/` | npm install tree of the original version. Its `package.json` is a staging manifest; the package itself is `original/node_modules/<name>/`. |
-| `patched/` | Copy of that install tree with the patch applied. The real package root is `patched/node_modules/<name>/`. |
+| `patched/` | Copy of that install tree with the patch applied. The package root is `patched/node_modules/<name>/`. |
 | `behavior-spec.json`, `tests/` | Analyzed exports and the generated property tests. |
 | `patch-summary.json` | Files added, modified and removed, relative to `patched/`. |
-| `<name>-<version>-reanimated.tgz` | The patched package root packed with `npm pack` (scoped `@scope/pkg` becomes `scope-pkg-<version>-reanimated.tgz`). Install it with `npm install ./<file>.tgz`. |
+| `<name>-<version>-reanimated.tgz` | The patched package root packed with `npm pack`. Install it with `npm install ./<file>.tgz`. |
 | `patch.diff` | Unified diff of the package root, original vs patched. |
 | `equivalence-report.json`, `.md` | The equivalence report. |
 
-The tarball and `patch.diff` exist only when Patch succeeded. Runs that stop earlier, packages that are already dual (CommonJS and ESM) and ESM-only packages produce neither. If packing fails, the run continues and the log says why. `npm pack` runs through the Sandbox with `--ignore-scripts`.
+The tarball and `patch.diff` exist only when Patch succeeded. If packing fails, the run continues and the log says why.
 
-The patch adds `esm/index.mjs` and an `exports` map in `package.json` (with a `types` condition first when the package declares `types` or `typings`). No source file is changed.
+The patch changes two things in the package root and nothing else:
 
-A patched package with a FAIL verdict is **not verified equivalent** to the original. Check the report before you install it.
+- Adds `esm/index.mjs`. It loads the original entry with `createRequire`, re-exports each named export found in the original, and exports the whole module object as `default`.
+- Rewrites `package.json`: sets `module`, and sets `exports` to `"."` (with `types` first if the package declares `types` or `typings`, then `import` and `require`), plus `./package.json` and `./*`. If the package has a `files` allow-list, `esm/index.mjs` is appended so `npm pack` includes it.
 
-The Dashboard (`serve`) offers the same files at `GET /api/jobs/:id/package.tgz` and `GET /api/jobs/:id/patch.diff`, and on the report page under "Revived package".
+A patched package with a FAIL verdict is not verified equivalent to the original. Read the report before installing it.
 
-## Equivalence evidence
+With `serve`, a job's files are available at these endpoints (`:id` is the job id):
 
-The Prover compares the original and patched versions on identical seeded random inputs. Random testing is evidence, not formal proof.
+| Endpoint | Returns |
+|---|---|
+| `GET /api/jobs/:id` | Snapshot of the job. |
+| `GET /api/jobs/:id/events` | Server-sent event stream. |
+| `GET /api/jobs/:id/report.json`, `report.md` | The equivalence report. |
+| `GET /api/jobs/:id/behavior-spec` | Function names, parameter counts and module format. |
+| `GET /api/jobs/:id/package.tgz`, `patch.diff` | The patched package and the diff. |
+
+The server also exposes `GET /api/health`, `GET` and `POST /api/jobs`, and `POST /api/scan`.
+
+## How equivalence is checked
+
+- Inputs are generated from the seed, so the same seed gives the same inputs. Original and patched receive identical inputs.
+- The patched package is called through `require` (CJS) and through `import` (ESM). Both must match the original.
+- Return values are compared with deep strict equality. Thrown errors are compared by name and message.
+- Each call has a 5 s timeout. A batch of calls has a 30 s overall limit. A timeout on either side counts as a timeout case, not a mismatch.
+- The original is run twice per function on the same inputs. If the two runs differ, the function is excluded as flaky and listed in the report.
+
+| Verdict | Rule |
+|---|---|
+| `fail` | The job stopped, or any function has a mismatch or timeout case in the CJS or ESM entry. |
+| `inconclusive` | No stop and no mismatch, but no function was compared. |
+| `pass` | No stop, no mismatch, no timeout, and at least one function compared. |
+
+Limits:
+
+- Random testing is evidence, not formal proof. A `pass` means no difference showed up on the sampled inputs.
+- Only CommonJS-only packages are patched. Packages that already provide `import` and `require`, and ESM-only packages, stop the job.
+- The ESM wrapper reads each export once from the object returned by `require`. A package whose export object is mutated after load, or is not extensible, can behave differently through `import`.
+- `request@2.88.2` shows this. In its stored report (seed 17576117), 14 of 15 functions pass. For `Request`, the CJS entry matches and the ESM entry differs in 97 of 100 cases: the original throws `TypeError: self.init is not a function`, the patched ESM entry throws `TypeError: Cannot add property _events, object is not extensible`. The verdict is `fail`. The report does not establish the root cause.
+
+Two write-ups are in `docs/`: [benchmark.md](docs/benchmark.md) records resurrection runs of three real packages inside Docker, and [mutation-check.md](docs/mutation-check.md) checks that the Prover reports a `fail` when a patched copy is deliberately altered.
+
+## Security
+
+The Sandbox is not a security boundary. Run Reanimator on untrusted packages only inside a disposable environment such as a container or a virtual machine.
+
+What it does: npm runs with `--ignore-scripts`, so install scripts do not run. Package code runs in a child process, in a throwaway working directory under the system temp folder, with the timeouts above and a 1 MiB output cap. Package code can still read and write your files, use the network and read your credentials. It runs with your user's permissions.
+
+## Development
+
+```
+npm test           # fast tests (Vitest and fast-check)
+npm run test:slow  # *.slow.test.ts, which start real child processes; 120 s timeout
+npm run build
+```
+
+Layout of `src/`:
+
+| Folder | Purpose |
+|---|---|
+| `cli/` | Argument parsing, exit codes, command output. |
+| `server/` | Dashboard HTTP server, job runner, event stream, static files. |
+| `web/` | Dashboard front end (TypeScript, CSS, SVG drawing code, fonts, images). |
+| `pipeline/` | Sequences the four stages and builds the stopped report. |
+| `package/` | Downloads a package from npm into a job folder. |
+| `analyzer/` | Finds exported functions and writes the behavior spec. |
+| `testgen/` | Generates property tests and input generators. |
+| `patcher/` | ESM wrapper, `package.json` rewrite, tarball and diff. |
+| `prover/` | Runs and compares original and patched calls. |
+| `report/` | Report types, verdict rules, JSON and Markdown output. |
+| `sandbox/` | Runs package code and npm in child processes. |
+| `scanner/` | Manifest parsing and registry lookups for `scan`. |
+| `wire/` | Encodes values for transfer between processes. |
+
+Requirements, design and tasks are in `.kiro/specs/reanimator`.
+
+`scripts/screenshot.mjs` captures Dashboard pages through headless Chrome or Edge. It needs Node 22 or newer. Set `CHROME_PATH` if the browser is not found.
+

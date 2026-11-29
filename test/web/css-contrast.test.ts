@@ -453,6 +453,14 @@ const tokenPairTable: PairRow[] = [
   backgroundOnly(".command-pre", "bg", ["green-hi"]),
   colorOnly(".command-text", "green-hi", ["bg"]),
   colorOnly(".copy-status", "green-hi", ["panel"]),
+  colorOnly(".tech-details", "text", ["panel"]),
+  colorOnly(".tech-details > summary", "text", ["panel"]),
+  backgroundOnly(".tech-pre", "bg", ["text"]),
+  colorOnly(".tech-pre", "text", ["bg"]),
+  colorOnly(".job-meta", "muted", ["panel"]),
+  colorOnly(".job-id", "muted", ["panel"]),
+  colorOnly(".example-label", "muted", ["panel"]),
+  colorOnly(".btn.chip", "green-hi", ["panel", "raised"]),
 ];
 
 describe("Property 44: every stylesheet class is in the Token_Pair table", () => {

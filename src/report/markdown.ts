@@ -48,8 +48,22 @@ function warningsSection(report: EquivalenceReport): string[] {
 }
 
 function stoppedLines(report: EquivalenceReport): string[] {
-  if (report.stoppedAt === null) return [];
-  return [`Stopped at step: ${report.stoppedAt.step}`, `Reason: ${report.stoppedAt.reason}`, ""];
+  const stop = report.stoppedAt;
+  if (stop === null) return [];
+  const code = stop.code === undefined ? [] : [`Stop code: ${stop.code}`];
+  return [`Stopped at step: ${stop.step}`, `Reason: ${stop.reason}`, ...code, ""];
+}
+
+function fenceFor(text: string): string {
+  const longest = Math.max(2, ...Array.from(text.matchAll(/`+/g), (m) => m[0].length));
+  return "`".repeat(longest + 1);
+}
+
+function technicalDetailsSection(report: EquivalenceReport): string[] {
+  const detail = report.stoppedAt?.detail;
+  if (detail === undefined || detail === "") return [];
+  const fence = fenceFor(detail);
+  return ["## Technical details", "", `${fence}text`, detail.replace(/\r\n/g, "\n"), fence, ""];
 }
 
 export function toMarkdown(report: EquivalenceReport): string {
@@ -68,6 +82,7 @@ export function toMarkdown(report: EquivalenceReport): string {
     ...propertiesSection(report),
     ...excludedSection(report),
     ...warningsSection(report),
+    ...technicalDetailsSection(report),
     DISCLAIMER,
   ];
   return lines.join("\n") + "\n";

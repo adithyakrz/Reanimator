@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Deliverable, JobEvent, ResurrectOptions, ResurrectResult, StepName } from "../pipeline/events.js";
 import type { DeliverableFile } from "../patcher/deliverable.js";
 import type { EquivalenceReport, Verdict } from "../report/report.js";
-import type { DeliverableView, JobSnapshot, JobStatus, JobSummary, ReportTotals } from "./api-types.js";
+import type { DeliverableView, JobSnapshot, JobStatus, JobSummary, ReportTotals, StepSnapshot } from "./api-types.js";
 
 export type { DeliverableView, JobSnapshot, JobStatus, JobSummary, ReportTotals };
 
@@ -54,6 +54,16 @@ const STEP_NAMES: StepName[] = ["analyze", "test", "patch", "prove"];
 
 const isTerminal = (e: JobEvent): boolean => e.type === "done" || e.type === "error";
 
+function stepSnapshot(event: Extract<JobEvent, { type: "step" }>): StepSnapshot {
+  const { status, reason, code, detail } = event;
+  return {
+    status,
+    ...(reason === undefined ? {} : { reason }),
+    ...(code === undefined ? {} : { code }),
+    ...(detail === undefined ? {} : { detail }),
+  };
+}
+
 class JobImpl implements Job {
   readonly events: JobEvent[] = [];
   finished = false;
@@ -66,6 +76,7 @@ class JobImpl implements Job {
   private logStored = 0;
   private logsDropped = 0;
   private errorMessage: string | null = null;
+  private errorDetail: string | undefined;
 
   constructor(
     readonly id: string,
@@ -118,10 +129,11 @@ class JobImpl implements Job {
 
   private store(event: JobEvent): void {
     this.events.push(event);
-    if (event.type === "step") {
-      this.steps[event.step] = event.reason === undefined ? { status: event.status } : { status: event.status, reason: event.reason };
+    if (event.type === "step") this.steps[event.step] = stepSnapshot(event);
+    if (event.type === "error") {
+      this.errorMessage = event.message;
+      this.errorDetail = event.detail;
     }
-    if (event.type === "error") this.errorMessage = event.message;
     if (isTerminal(event)) this.finished = true;
     const id = this.events.length;
     for (const listener of [...this.listeners]) listener(id, event);
@@ -168,6 +180,7 @@ class JobImpl implements Job {
       status: this.status,
       verdict: this.verdict,
       error: this.errorMessage,
+      ...(this.errorDetail === undefined ? {} : { errorDetail: this.errorDetail }),
       logsDropped: this.logsDropped,
       deliverable: this.deliverableView(),
     };

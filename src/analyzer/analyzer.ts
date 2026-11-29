@@ -7,7 +7,15 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
 import type { AcquiredPackage } from "../package/package-source.js";
-import type { ExportListing, ModuleTarget, Sandbox } from "../sandbox/sandbox.js";
+import { SandboxLoadError, type ExportListing, type ModuleTarget, type Sandbox } from "../sandbox/sandbox.js";
+import {
+  ANALYZE_FAILURE_REASON,
+  classifyAnalyzeFailure,
+  failureDetail,
+  readPackageContents,
+  type AnalyzeFailureKind,
+} from "./classify-failure.js";
+import { resolveCjsEntry, type CjsEntry, type EntryFields } from "./entry.js";
 import {
   writeBehaviorSpec,
   type BehaviorSpec,
@@ -28,6 +36,18 @@ export class NoTestableExportsError extends Error {
   constructor(public readonly packageName: string) {
     super(`No testable exports were found in ${packageName}`);
     this.name = "NoTestableExportsError";
+  }
+}
+
+/** Analyze could not read the package for a package-side reason (native code, ESM-only, load error). */
+export class AnalyzeFailedError extends Error {
+  constructor(
+    public readonly kind: AnalyzeFailureKind,
+    public readonly reason: string,
+    public readonly detail?: string,
+  ) {
+    super(reason);
+    this.name = "AnalyzeFailedError";
   }
 }
 
@@ -355,6 +375,7 @@ interface PackageJsonFields {
   version?: string;
   main?: string;
   type?: string;
+  exports?: unknown;
   types?: string;
   typings?: string;
 }
@@ -443,16 +464,49 @@ async function readDeclarations(pkg: PackageJsonFields, packageDir: string): Pro
   return text === undefined ? [] : [{ path: file, text }];
 }
 
+/** The base path of the CommonJS entry (before extension probing), or undefined for ESM-only packages. */
+export function cjsEntryBase(packageDir: string, entry: CjsEntry): string | undefined {
+  return entry.kind === "cjs" ? path.resolve(packageDir, entry.file) : undefined;
+}
+
+export async function resolveCjsEntryPath(packageDir: string, pkg: EntryFields): Promise<string | undefined> {
+  const base = cjsEntryBase(packageDir, resolveCjsEntry(pkg));
+  if (base === undefined) return undefined;
+  return (await resolveFile(base)) ?? base;
+}
+
+async function loadFailure(error: SandboxLoadError, packageDir: string): Promise<AnalyzeFailedError> {
+  const evidence = { name: error.name, message: error.message, code: error.code, stack: error.childStack };
+  const kind = classifyAnalyzeFailure(evidence, await readPackageContents(packageDir));
+  return new AnalyzeFailedError(kind, ANALYZE_FAILURE_REASON[kind], failureDetail({ ...evidence, stderr: error.stderr }));
+}
+
+async function listRuntimeExports(sandbox: Sandbox, target: ModuleTarget, packageDir: string): Promise<ExportListing> {
+  try {
+    return await sandbox.listExports(target);
+  } catch (e) {
+    if (e instanceof SandboxLoadError) throw await loadFailure(e, packageDir);
+    throw e;
+  }
+}
+
+function esmOnlyFailure(json: PackageJsonFields): AnalyzeFailedError {
+  const fields = { type: json.type, main: json.main, exports: json.exports };
+  const detail = `No CommonJS entry point in package.json: ${JSON.stringify(fields, null, 2)}`;
+  return new AnalyzeFailedError("esm-only", ANALYZE_FAILURE_REASON["esm-only"], detail);
+}
+
 export function createAnalyzer(): Analyzer {
   return {
     async analyze(pkg, outDir, sandbox) {
       const json = await readJson(path.join(pkg.packageDir, "package.json"));
       if (!json) throw new PackageNotFoundError(pkg.name);
-      const format = detectModuleFormat(json);
-      const entryBase = path.resolve(pkg.packageDir, json.main ?? "index.js");
+      const format: ModuleFormat = "commonjs";
+      const entryBase = cjsEntryBase(pkg.packageDir, resolveCjsEntry(json));
+      if (entryBase === undefined) throw esmOnlyFailure(json);
       const entry = (await resolveFile(entryBase)) ?? entryBase;
-      const target: ModuleTarget = { kind: format === "esm" ? "esm" : "cjs", entryPath: entry };
-      const runtimeExports = await sandbox.listExports(target);
+      const target: ModuleTarget = { kind: "cjs", entryPath: entry };
+      const runtimeExports = await listRuntimeExports(sandbox, target, pkg.packageDir);
       const functions = analyzeSource({
         files: await collectReachable(entryBase, pkg.packageDir),
         declarations: await readDeclarations(json, pkg.packageDir),

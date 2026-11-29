@@ -4,7 +4,7 @@
  * Not a security boundary: this process has the same filesystem, network and environment access as the host.
  *
  * Request:  { mode: 'calls' | 'list', target: {kind, entryPath}, fn, inputs, startIndex }
- * Messages: { type: 'load-error', message } | { type: 'exports', listing }
+ * Messages: { type: 'load-error', message, code?, stack? } | { type: 'exports', listing }
  *           | { type: 'start', i } | { type: 'done', i, outcome } | { type: 'finished' }
  */
 const fs = require('node:fs');
@@ -50,6 +50,14 @@ function describeThrown(thrown) {
   return { name: typeof thrown, message: String(thrown) };
 }
 
+function describeLoadError(error) {
+  const { message } = describeThrown(error);
+  const isObject = error !== null && typeof error === 'object';
+  const code = isObject && typeof error.code === 'string' ? error.code : undefined;
+  const stack = isObject && typeof error.stack === 'string' ? error.stack : undefined;
+  return { message, ...(code === undefined ? {} : { code }), ...(stack === undefined ? {} : { stack }) };
+}
+
 async function invoke(mod, fnName, args) {
   try {
     const fn = resolveFunction(mod, fnName);
@@ -89,8 +97,7 @@ async function handle(request) {
   try {
     mod = await loadModule(request.target);
   } catch (error) {
-    const message = describeThrown(error).message;
-    return new Promise((resolve) => send({ type: 'load-error', message }, resolve));
+    return new Promise((resolve) => send({ type: 'load-error', ...describeLoadError(error) }, resolve));
   }
   if (request.mode === 'list') {
     return new Promise((resolve) =>

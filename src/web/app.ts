@@ -24,7 +24,7 @@ import {
 import { analyzeInstrument } from "./svg/analyze.js";
 import { apparatusInstrument, apparatusText } from "./svg/apparatus.js";
 import { jarGlyph } from "./svg/jar.js";
-import { gravestone, skull, type GraveState } from "./svg/ornaments.js";
+import { gravestone, type GraveState } from "./svg/ornaments.js";
 import { patchInstrument } from "./svg/patch.js";
 import { proveInstrument, type HashState } from "./svg/prove.js";
 import { emptyTable, failedExperiment, warmingMachine } from "./svg/states.js";
@@ -49,6 +49,11 @@ import {
   controlsDisabled,
   describeApiError,
   describeStop,
+  failedStep,
+  INTERNAL_ERROR_SENTENCE,
+  internalErrorDetail,
+  runSubject,
+  runTitle,
   elapsedMs,
   formatDuration,
   jobEnded,
@@ -149,7 +154,7 @@ function progressFromReport(report: EquivalenceReport): ProgressState {
   const progress = initialProgress();
   STEP_ORDER.forEach((step, index) => {
     if (index < stopIndex) progress.steps[step] = { status: "succeeded" };
-    else if (index === stopIndex && stopped !== null) progress.steps[step] = { status: "failed", reason: stopped.reason };
+    else if (index === stopIndex && stopped !== null) progress.steps[step] = failedStep(stopped);
   });
   return { ...progress, verdict: report.verdict };
 }
@@ -159,6 +164,7 @@ export const CLOCK_TICK_MS = 1000;
 export const LEDGER_TICK_MS = 60_000;
 export const LEDGER_COLUMNS = ["Package", "Status", "Verdict", "When", "View"] as const;
 const RESURRECT_LABEL = "Resurrect";
+export const EXAMPLE_PACKAGES = ["mkdirp", "left-pad", "is-odd"] as const;
 const STARTING_LABEL = "Starting…";
 
 const TIMEOUT_REASON = { "per-call": "per call", overall: "overall limit" } as const;
@@ -594,6 +600,28 @@ export function startApp(env: AppEnv): void {
     return { row, input, error };
   };
 
+  const exampleChips = (input: HTMLInputElement, error: HTMLElement): HTMLElement => {
+    const row = el(doc, "p", undefined, "example-chips");
+    const label = el(doc, "span", "Try:", "example-label");
+    figureCount += 1;
+    label.id = `example-label-${figureCount}`;
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-labelledby", label.id);
+    const fill = (name: string): void => {
+      input.value = name;
+      error.textContent = "";
+      input.setAttribute("aria-invalid", "false");
+      input.focus();
+    };
+    const chip = (name: string): HTMLElement => {
+      const node = button(doc, { label: name, tone: "quiet", onClick: () => fill(name) });
+      node.classList.add("chip");
+      return node;
+    };
+    row.append(label, ...EXAMPLE_PACKAGES.map(chip));
+    return row;
+  };
+
   const resurrectForm = (): { form: HTMLElement; packageInput: HTMLInputElement; submit: HTMLElement } => {
     const spec = formField("Package", "resurrect-package", "left-pad or left-pad@1.3.0");
     const seed = formField("Seed (optional)", "resurrect-seed");
@@ -604,6 +632,7 @@ export function startApp(env: AppEnv): void {
     const form = el(doc, "form");
     form.noValidate = true;
     const status = el(doc, "div");
+    spec.row.append(exampleChips(spec.input, spec.error));
     form.append(spec.row, seed.row, runs.row, submit, status);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -824,7 +853,7 @@ export function startApp(env: AppEnv): void {
     status.append(badge(doc, STATUS_LABEL[state.status], STEP_TONE[state.status]));
     item.append(svgEl(doc, gravestone(name, GRAVE_STATE[state.status])), el(doc, "strong", STEP_LABEL[name]), status);
     if (state.status === "failed" && state.reason !== undefined) {
-      const notice = describeStop({ step: name, reason: state.reason }, packageSpec);
+      const notice = describeStop({ ...state, step: name, reason: state.reason }, packageSpec);
       item.append(el(doc, "p", notice.message, `step-reason stop-notice stop-${notice.kind}`));
     }
     return item;
@@ -940,13 +969,6 @@ export function startApp(env: AppEnv): void {
     return card;
   };
 
-  const failureSkull = (): SVGElement =>
-    svgEl(doc, {
-      tag: "svg",
-      attrs: { viewBox: "0 0 26 28", width: 34, height: 37, class: "failure-skull", "aria-hidden": "true", focusable: "false" },
-      children: [skull(1, 1, 1, "grave-skull")],
-    });
-
   const failureBlock = (m: RunModel): HTMLElement[] => {
     const failure = runFailure(m.progress, m.packageSpec);
     if (failure === null) return [];
@@ -957,8 +979,23 @@ export function startApp(env: AppEnv): void {
       links.append(button(doc, { label: "View report", href: `#/report/${encodeURIComponent(m.jobId)}`, tone: "quiet" }));
     }
     links.append(button(doc, { label: "Start a new resurrection", href: "#/resurrect" }));
-    block.append(failureSkull(), el(doc, "p", failure.text, "run-failure-text"), links);
+    figureCount += 1;
+    const figure = svgEl(doc, failedExperiment({ id: `run-failure-figure-${figureCount}`, message: failure.text }));
+    const body = el(doc, "div", undefined, "run-failure-body");
+    body.append(el(doc, "p", failure.text, "run-failure-text"));
+    if (failure.detail !== null) body.append(technicalDetails(failure.detail));
+    body.append(links);
+    block.append(figure, body);
     return [block];
+  };
+
+  const jobMeta = (jobId: string): HTMLElement => {
+    const meta = el(doc, "p", undefined, "job-meta");
+    const id = el(doc, "code", jobId, "job-id");
+    id.setAttribute("title", jobId);
+    id.setAttribute("tabindex", "0");
+    meta.append(el(doc, "span", "Job ", "job-meta-label"), id, " ", ...copyControl(jobId, id, `Copy the job ID: ${jobId}`));
+    return meta;
   };
 
   const liveRun = (m: RunModel): HTMLElement => {
@@ -967,7 +1004,8 @@ export function startApp(env: AppEnv): void {
     const stages = el(doc, "ol", undefined, "stage-cards");
     stages.setAttribute("aria-label", "Stages");
     stages.append(...STEP_ORDER.map((step) => stageCard(m, step, timings[step])));
-    return panel(doc, { title: `Reviving ${m.packageSpec}`, className: "live-run" }, elapsedClock(m), stages, ...failureBlock(m));
+    const title = runTitle(runSubject(m.packageSpec, m.logEvents, m.report), m.ended);
+    return panel(doc, { title, className: "live-run" }, jobMeta(m.jobId), elapsedClock(m), stages, ...failureBlock(m));
   };
 
   const apparatusRegion = (m: RunModel, state: ReturnType<typeof apparatusState>): HTMLElement => {
@@ -1125,11 +1163,9 @@ export function startApp(env: AppEnv): void {
   const stopNoticeBlock = (report: EquivalenceReport, view: ReportView, page: Page): HTMLElement => {
     const stop = report.stoppedAt as NonNullable<EquivalenceReport["stoppedAt"]>;
     const notice = describeStop(stop, report.package.name);
-    const block = errorBlock(notice.message);
-    block.classList.add("stop-notice", `stop-${notice.kind}`);
-    block.append(el(doc, "p", `Verdict: ${view.verdictText}`, "stop-verdict"));
-    if (page === "progress") block.append(el(doc, "p", view.disclaimer, "disclaimer"));
-    return block;
+    const extra = [el(doc, "p", `Verdict: ${view.verdictText}`, "stop-verdict")];
+    if (page === "progress") extra.push(el(doc, "p", view.disclaimer, "disclaimer"));
+    return failureState(notice.message, notice.detail, `stop-notice stop-${notice.kind}`, ...extra);
   };
 
   const selectText = (node: HTMLElement): void => {
@@ -1141,30 +1177,56 @@ export function startApp(env: AppEnv): void {
     selection.addRange(range);
   };
 
-  const commandBlock = (command: string): HTMLElement => {
-    const holder = el(doc, "div", undefined, "command-block");
-    const code = el(doc, "code", command, "command-text");
-    code.setAttribute("tabindex", "0");
+  /** A Copy button and its polite status. Without a clipboard the target text is selected for Ctrl+C. */
+  const copyControl = (text: string, target: HTMLElement, ariaLabel: string): [HTMLElement, HTMLElement] => {
     const status = el(doc, "span", "", "copy-status");
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
     const copy = async (): Promise<void> => {
       try {
         if (env.clipboard === undefined) throw new Error("Clipboard unavailable");
-        await env.clipboard.writeText(command);
+        await env.clipboard.writeText(text);
         status.textContent = "Copied";
       } catch {
-        selectText(code);
-        code.focus();
+        selectText(target);
+        target.focus();
         status.textContent = "Press Ctrl+C to copy";
       }
     };
     const copyButton = button(doc, { label: "Copy", tone: "quiet", onClick: () => void copy() });
-    copyButton.setAttribute("aria-label", `Copy the install command: ${command}`);
+    copyButton.setAttribute("aria-label", ariaLabel);
+    return [copyButton, status];
+  };
+
+  const commandBlock = (command: string): HTMLElement => {
+    const holder = el(doc, "div", undefined, "command-block");
+    const code = el(doc, "code", command, "command-text");
+    code.setAttribute("tabindex", "0");
     const pre = el(doc, "pre", undefined, "command-pre");
     pre.append(code);
-    holder.append(pre, copyButton, status);
+    holder.append(pre, ...copyControl(command, code, `Copy the install command: ${command}`));
     return holder;
+  };
+
+  const technicalDetails = (detail: string): HTMLElement => {
+    const details = el(doc, "details", undefined, "tech-details");
+    const text = el(doc, "pre", detail, "tech-pre");
+    text.setAttribute("tabindex", "0");
+    text.setAttribute("role", "region");
+    text.setAttribute("aria-label", "Technical details, scrolls");
+    const actions = el(doc, "p", undefined, "tech-actions");
+    actions.append(...copyControl(detail, text, "Copy the technical details"));
+    details.append(el(doc, "summary", "Technical details"), text, actions);
+    return details;
+  };
+
+  /** The cracked-experiment state with a plain sentence; raw error text stays in collapsed technical details. */
+  const failureState = (message: string, detail: string | null, className: string, ...extra: Node[]): HTMLElement => {
+    const block = errorBlock(message);
+    block.classList.add(...className.split(" "));
+    block.append(...extra);
+    if (detail !== null) block.append(technicalDetails(detail));
+    return block;
   };
 
   const jumpToComparison = (page: Page) => (): void => {
@@ -1393,7 +1455,9 @@ export function startApp(env: AppEnv): void {
     const list = el(doc, "ol", undefined, "steps");
     list.append(...STEP_ORDER.map((step) => stepItem(step, m.progress.steps[step], m.packageSpec)));
     const nodes: Node[] = [list];
-    if (m.progress.error !== undefined) nodes.push(errorBlock(m.progress.error));
+    if (m.progress.error !== undefined) {
+      nodes.push(failureState(INTERNAL_ERROR_SENTENCE, internalErrorDetail(m.progress.error, m.progress.errorDetail), "internal-error"));
+    }
     if (m.progress.verdict !== undefined) {
       nodes.push(button(doc, { label: "View report", href: `#/report/${encodeURIComponent(m.jobId)}` }));
     }
@@ -1516,8 +1580,6 @@ export function startApp(env: AppEnv): void {
     return undefined;
   };
 
-  const progressTitle = (jobId: string): HTMLElement => el(doc, "h2", `Progress for job ${jobId}`);
-
   const openProgress = async (jobId: string): Promise<void> => {
     const generationAtOpen = generation;
     const isCurrent = (): boolean => generation === generationAtOpen;
@@ -1545,7 +1607,7 @@ export function startApp(env: AppEnv): void {
     } else {
       void checkLab();
     }
-    const rerender = (): void => replaceContent(views.progress, progressTitle(jobId), liveRun(model), ...runRegions(model, "progress"));
+    const rerender = (): void => replaceContent(views.progress, liveRun(model), ...runRegions(model, "progress"));
     rerender();
     const source = new env.EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
     let finished = false;
@@ -1639,7 +1701,12 @@ export function startApp(env: AppEnv): void {
         ),
       );
     }
-    if (availability.kind === "failed") return failedLoad(views.report, availability.message);
+    if (availability.kind === "failed") {
+      const error = result.snapshot.error;
+      if (error === null) return failedLoad(views.report, availability.message);
+      const detail = internalErrorDetail(error, result.snapshot.errorDetail);
+      return replaceContent(views.report, failureState(INTERNAL_ERROR_SENTENCE, detail, "internal-error"));
+    }
     model.dropped = result.snapshot.logsDropped;
     model.deliverable = result.snapshot.deliverable;
     const rerender = (): void => {

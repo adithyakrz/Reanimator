@@ -90,8 +90,23 @@ type RunnerMessage = {
   i?: number;
   outcome?: CallOutcome;
   message?: string;
+  code?: string;
+  stack?: string;
   listing?: ExportListing;
 };
+
+/** Package code could not be loaded in the child process. The package is at fault, not Reanimator. */
+export class SandboxLoadError extends Error {
+  constructor(
+    message: string,
+    public readonly code?: string,
+    public readonly childStack?: string,
+    public readonly stderr: string = "",
+  ) {
+    super(message);
+    this.name = "SandboxLoadError";
+  }
+}
 
 interface Collectors {
   out: CappedCollector;
@@ -268,23 +283,27 @@ async function listExports(target: ModuleTarget, limits?: Partial<SandboxLimits>
 }
 
 async function listIn(cwd: string, target: ModuleTarget, lim: SandboxLimits): Promise<ExportListing> {
-  let result: { listing?: ExportListing; error?: string } = {};
+  let listing: ExportListing | undefined;
+  let loadError: RunnerMessage | undefined;
   const request: RunnerRequest = { mode: "list", target, fn: "", inputs: [], startIndex: 0 };
+  const collectors = newCollectors(lim);
   const spawned = spawnRunner(
     cwd,
     request,
     (m) => {
-      if (m.type === "exports") result = { listing: m.listing };
-      else if (m.type === "load-error") result = { error: m.message ?? "load error" };
+      if (m.type === "exports") listing = m.listing;
+      else if (m.type === "load-error") loadError = m;
     },
-    newCollectors(lim),
+    collectors,
   );
   const timer = setTimeout(() => kill(spawned.child), lim.overallTimeoutMs);
   const exit = await spawned.closed;
   clearTimeout(timer);
   kill(spawned.child);
-  if (result.listing) return result.listing;
-  throw new Error(result.error ?? `could not list exports (exit ${exit.code}, signal ${exit.signal})`);
+  if (listing) return listing;
+  const stderr = collectors.err.toString();
+  if (loadError) throw new SandboxLoadError(loadError.message ?? "load error", loadError.code, loadError.stack, stderr);
+  throw new SandboxLoadError(`could not list exports (exit ${exit.code}, signal ${exit.signal})`, undefined, undefined, stderr);
 }
 
 // `pack` runs prepack, prepare and postpack scripts unless told not to.

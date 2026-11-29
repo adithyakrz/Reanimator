@@ -5,6 +5,8 @@ import type {
   MismatchRecord,
   PropertyResult,
   StepName,
+  StoppedAt,
+  StopCode,
   TimeoutRecord,
   Verdict,
 } from "../report/report.js";
@@ -25,12 +27,25 @@ export interface TombstoneView {
 export interface StepState {
   status: StepStatus;
   reason?: string;
+  code?: StopCode;
+  detail?: string;
 }
 
 export interface ProgressState {
   steps: Record<StepName, StepState>;
   verdict?: Verdict;
   error?: string;
+  errorDetail?: string;
+}
+
+/** A failed step's state with only the fields that are present, so it stays JSON-native. */
+export function failedStep(stop: { reason?: string; code?: StopCode; detail?: string }): StepState {
+  return {
+    status: "failed",
+    ...(stop.reason === undefined ? {} : { reason: stop.reason }),
+    ...(stop.code === undefined ? {} : { code: stop.code }),
+    ...(stop.detail === undefined ? {} : { detail: stop.detail }),
+  };
 }
 
 export interface ReportRow {
@@ -103,13 +118,16 @@ function failRunning(state: ProgressState, reason: string): ProgressState {
   return { ...state, steps };
 }
 
+function withError(state: ProgressState, message: string, detail: string | undefined): ProgressState {
+  const next = { ...failRunning(state, message), error: message };
+  return detail === undefined ? next : { ...next, errorDetail: detail };
+}
+
 export function progressReducer(state: ProgressState, event: JobEvent): ProgressState {
   switch (event.type) {
     case "step": {
       const next: StepState =
-        event.status === "failed" && event.reason !== undefined
-          ? { status: event.status, reason: event.reason }
-          : { status: event.status };
+        event.status === "failed" && event.reason !== undefined ? failedStep(event) : { status: event.status };
       return withStep(state, event.step, next);
     }
     case "log":
@@ -117,7 +135,7 @@ export function progressReducer(state: ProgressState, event: JobEvent): Progress
     case "done":
       return { ...state, verdict: event.verdict };
     case "error":
-      return { ...failRunning(state, event.message), error: event.message };
+      return withError(state, event.message, event.detail);
   }
 }
 
@@ -460,22 +478,32 @@ function exclusionSentence(report: EquivalenceReport): string[] {
   return [`${k} ${plural(k, "function")} ${k === 1 ? "was" : "were"} excluded because the original gave different results on repeated runs.`];
 }
 
-function stopSentence(report: EquivalenceReport, stop: { step: StepName; reason: string }): string {
+function stopSentence(report: EquivalenceReport, stop: StopInput): string {
   const notice = describeStop(stop, report.package.name);
   if (notice.kind === "no-patch-applied") return "No patch applied: the package already supports both require() and import.";
   if (notice.kind === "package-not-found") return "The package was not found in the npm registry.";
   if (notice.kind === "no-testable-exports") return "No testable exports were found in this package.";
-  if (stop.step === "patch" && /ESM-only/i.test(stop.reason)) {
+  if (notice.kind === "native-addon" || notice.kind === "esm-only" || notice.kind === "load-failed") return notice.message;
+  if (isEsmOnlyStop(stop)) {
     return "No patch applied: the package is ESM-only; Reanimator only patches CommonJS-only packages.";
   }
   return `The run stopped at ${STEP_LABEL[stop.step]}: ${withFullStop(plainTerms(stop.reason))}`;
 }
 
-function stopMeaning(report: EquivalenceReport, stop: { step: StepName; reason: string }): string {
+const STOP_MEANING: Partial<Record<StopKind, string>> = {
+  "no-patch-applied": "There is nothing to install: the package already works with both require() and import, so it needs no patch.",
+  "package-not-found": "There is nothing to install: Reanimator could not download the package. Check the name and the version.",
+  "esm-only": "There is nothing to install: Reanimator does not patch packages that are already ESM-only.",
+  "native-addon":
+    "There is nothing to install: the package needs compiled native code, and Reanimator does not build it because install scripts never run in its sandbox.",
+  "load-failed": "There is nothing to install: the package failed to load, so nothing could be tested or patched. The technical details are under Details.",
+};
+
+function stopMeaning(report: EquivalenceReport, stop: StopInput): string {
   const notice = describeStop(stop, report.package.name);
-  if (notice.kind === "no-patch-applied") return "There is nothing to install: the package already works with both require() and import, so it needs no patch.";
-  if (notice.kind === "package-not-found") return "There is nothing to install: Reanimator could not download the package. Check the name and the version.";
-  if (stop.step === "patch" && /ESM-only/i.test(stop.reason)) return "There is nothing to install: Reanimator does not patch packages that are already ESM-only.";
+  const known = STOP_MEANING[notice.kind];
+  if (known !== undefined) return known;
+  if (isEsmOnlyStop(stop)) return STOP_MEANING["esm-only"]!;
   return `There is nothing to install: the run stopped at ${STEP_LABEL[stop.step]} before a patched package could be compared.`;
 }
 
@@ -1101,16 +1129,20 @@ export function shelfJars(summaries: JobSummary[], cap = SHELF_CAP): { jars: Jar
   return { jars, hidden: summaries.length - jars.length };
 }
 
+function stepFromSnapshot(s: JobSnapshot["steps"][StepName]): StepState {
+  if (s.status === "failed") return failedStep(s);
+  return s.reason === undefined ? { status: s.status } : { status: s.status, reason: s.reason };
+}
+
 export function progressFromSnapshot(snapshot: JobSnapshot): ProgressState {
   const steps = initialProgress().steps;
   for (const step of STEP_ORDER) {
-    const { status, reason } = snapshot.steps[step];
-    steps[step] = reason === undefined ? { status } : { status, reason };
+    steps[step] = stepFromSnapshot(snapshot.steps[step]);
   }
   const state: ProgressState = { steps };
   if (snapshot.verdict !== null) state.verdict = snapshot.verdict;
   if (snapshot.error === null) return state;
-  return { ...failRunning(state, snapshot.error), error: snapshot.error };
+  return withError(state, snapshot.error, snapshot.errorDetail);
 }
 
 export function reportAvailability(snapshot: JobSnapshot): ReportAvailability {
@@ -1147,37 +1179,76 @@ export function filterLogs(lines: LogLineView[], filter: LogFilter): LogLineView
   return lines.filter((line) => filter.levels.has(line.level) && filter.steps.has(line.step));
 }
 
-export type StopKind = "no-testable-exports" | "package-not-found" | "no-patch-applied" | "step-failed";
+export type StopKind =
+  | "no-testable-exports"
+  | "package-not-found"
+  | "no-patch-applied"
+  | "native-addon"
+  | "esm-only"
+  | "load-failed"
+  | "step-failed";
 
 export interface StopNotice {
   kind: StopKind;
   step: StepName;
   message: string;
   reason: string;
+  /** Raw error text for the collapsed technical details, or null when there is none. */
+  detail: string | null;
 }
+
+export type StopInput = Pick<StoppedAt, "step" | "reason" | "code" | "detail">;
 
 function packageNameOf(packageSpec: string): string {
   const at = packageSpec.lastIndexOf("@");
   return at > 0 ? packageSpec.slice(0, at) : packageSpec;
 }
 
-function stopKind(step: StepName, reason: string): StopKind {
+const KIND_BY_CODE: Readonly<Partial<Record<string, StopKind>>> = {
+  "not-found": "package-not-found",
+  "no-testable-exports": "no-testable-exports",
+  "already-dual": "no-patch-applied",
+  "native-addon": "native-addon",
+  "esm-only": "esm-only",
+  "load-failed": "load-failed",
+};
+
+// Fallback for reports written before stop codes existed; it matches the wording those reports used.
+function legacyStopKind(step: StepName, reason: string): StopKind {
   if (step === "analyze" && /no testable exports/i.test(reason)) return "no-testable-exports";
   if (step === "analyze" && /not found/i.test(reason)) return "package-not-found";
   if (step === "patch" && /already dual/i.test(reason)) return "no-patch-applied";
   return "step-failed";
 }
 
-// shortcut: matching on phrases ties the Dashboard to the wording of pipeline reasons. If more stop kinds are needed, add a `code` to `stoppedAt` in the report schema instead of adding phrases.
-export function describeStop(stop: { step: StepName; reason: string }, packageSpec: string): StopNotice {
-  const kind = stopKind(stop.step, stop.reason);
+export function stopKind(stop: Pick<StopInput, "step" | "reason" | "code">): StopKind {
+  if (stop.code === undefined) return legacyStopKind(stop.step, stop.reason);
+  return KIND_BY_CODE[stop.code] ?? "step-failed";
+}
+
+export const NATIVE_ADDON_MESSAGE = "This package contains native code and can't be analyzed.";
+export const ESM_ONLY_MESSAGE = "Already ESM-only, nothing to patch.";
+export const LOAD_FAILED_MESSAGE = "The package could not be loaded in the sandbox, so its exports could not be read.";
+
+/** True for an ESM-only stop, by code or, in old reports, by the Patch wording. */
+export function isEsmOnlyStop(stop: Pick<StopInput, "step" | "reason" | "code">): boolean {
+  if (stop.code !== undefined) return stop.code === "esm-only";
+  return stop.step === "patch" && /ESM-only/i.test(stop.reason);
+}
+
+export function describeStop(stop: StopInput, packageSpec: string): StopNotice {
+  const kind = stopKind(stop);
   const messages: Record<StopKind, string> = {
     "no-testable-exports": "No testable exports were found in this package, so there is nothing to compare.",
     "package-not-found": `Package "${packageNameOf(packageSpec)}" was not found in the npm registry. Check the spelling and the version.`,
     "no-patch-applied": "No patch applied: the package already provides both CommonJS and ESM entry points.",
+    "native-addon": NATIVE_ADDON_MESSAGE,
+    "esm-only": ESM_ONLY_MESSAGE,
+    "load-failed": LOAD_FAILED_MESSAGE,
     "step-failed": `Stopped at the ${STEP_LABEL[stop.step]} step: ${plainTerms(stop.reason)}`,
   };
-  return { kind, step: stop.step, message: messages[kind], reason: stop.reason };
+  const detail = stop.detail === undefined || stop.detail === "" ? null : stop.detail;
+  return { kind, step: stop.step, message: messages[kind], reason: stop.reason, detail };
 }
 
 export type StageCardState = "waiting" | "active" | "done" | "failed";
@@ -1298,25 +1369,57 @@ export function stageSummary(step: StepName, events: readonly JobEvent[]): Stage
   };
 }
 
+// shortcut: like PROVE_SHOWN, this matches acquiredMessage in src/pipeline/log-messages.ts. A structured "acquired" event would remove it.
+const ACQUIRED_LINE = /^Acquired (\S+@\S+) from the npm registry\.$/;
+
+/** The resolved name@version from the report or the Acquired log line, otherwise the requested spec. */
+export function runSubject(packageSpec: string, events: readonly JobEvent[], report: EquivalenceReport | null): string {
+  if (report !== null) return `${report.package.name}@${report.package.version}`;
+  for (const event of events) {
+    const match = event.type === "log" ? ACQUIRED_LINE.exec(event.message) : null;
+    if (match !== null) return match[1]!;
+  }
+  return packageSpec;
+}
+
+export function runTitle(subject: string, ended: boolean): string {
+  return ended ? subject : `Reviving ${subject}`;
+}
+
 export interface RunFailure {
   step: StepName | null;
   kind: StopKind | "error";
   text: string;
+  /** Raw error text for the collapsed technical details, or null when there is none. */
+  detail: string | null;
+}
+
+export const INTERNAL_ERROR_SENTENCE = "Reanimator hit an unexpected internal error and stopped. This is a bug in Reanimator, not in the package.";
+
+export function internalErrorDetail(message: string, detail: string | undefined): string {
+  if (detail === undefined || detail === "") return message;
+  return detail.includes(message) ? detail : `${message}\n${detail}`;
 }
 
 export function runFailure(progress: ProgressState, packageSpec: string): RunFailure | null {
   const error = progress.error;
   if (error !== undefined) {
     const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed" && progress.steps[s].reason === error) ?? null;
-    const text = step === null ? `The run failed: ${plainTerms(error)}` : `Failed during ${STEP_LABEL[step]}: ${plainTerms(error)}`;
-    return { step, kind: "error", text };
+    const text = step === null ? `The run failed. ${INTERNAL_ERROR_SENTENCE}` : `Failed during ${STEP_LABEL[step]}. ${INTERNAL_ERROR_SENTENCE}`;
+    return { step, kind: "error", text, detail: internalErrorDetail(error, progress.errorDetail) };
   }
   const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed");
   if (step === undefined) return null;
-  const reason = progress.steps[step].reason ?? "";
-  const notice = describeStop({ step, reason }, packageSpec);
-  const detail = notice.kind === "step-failed" ? plainTerms(reason) : notice.message;
-  return { step, kind: notice.kind, text: detail === "" ? `Failed at ${STEP_LABEL[step]}` : `Failed at ${STEP_LABEL[step]}: ${detail}` };
+  const state = progress.steps[step];
+  const reason = state.reason ?? "";
+  const notice = describeStop({ ...state, step, reason }, packageSpec);
+  const text = notice.kind === "step-failed" ? plainTerms(reason) : notice.message;
+  return {
+    step,
+    kind: notice.kind,
+    text: text === "" ? `Failed at ${STEP_LABEL[step]}` : `Failed at ${STEP_LABEL[step]}: ${text}`,
+    detail: notice.detail,
+  };
 }
 
 export type ApiFailure = { kind: "network" } | { kind: "http"; status: number; message: string };

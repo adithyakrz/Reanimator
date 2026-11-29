@@ -1,8 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { JobEvent } from "../../src/pipeline/events.js";
+import type { StopCode } from "../../src/report/report.js";
 import { apparatusText } from "../../src/web/svg/apparatus.js";
 import {
+  INTERNAL_ERROR_SENTENCE,
   elapsedMs,
   formatDuration,
   initialProgress,
@@ -151,15 +153,37 @@ describe("runFailure", () => {
 
   it("names the running stage for an unexpected error and falls back when none ran", () => {
     const running = progressReducer(initialProgress(), { type: "step", step: "prove", status: "running", at: at(1) });
-    expect(runFailure(progressReducer(running, { type: "error", message: "boom" }), "x")).toEqual({
+    expect(runFailure(progressReducer(running, { type: "error", message: "boom", detail: "Error: boom\n    at x (y.js:1:1)" }), "x")).toEqual({
       step: "prove",
       kind: "error",
-      text: "Failed during Prove: boom",
+      text: `Failed during Prove. ${INTERNAL_ERROR_SENTENCE}`,
+      detail: "Error: boom\n    at x (y.js:1:1)",
     });
     expect(runFailure(progressReducer(initialProgress(), { type: "error", message: "boom" }), "x")).toEqual({
       step: null,
       kind: "error",
-      text: "The run failed: boom",
+      text: `The run failed. ${INTERNAL_ERROR_SENTENCE}`,
+      detail: "boom",
+    });
+  });
+
+  it("uses the stop code for native-addon, esm-only and load-failed stops and keeps the raw detail", () => {
+    const failed = (code: StopCode, detail?: string) =>
+      runFailure(
+        progressReducer(initialProgress(), { type: "step", step: "analyze", status: "failed", reason: "any wording", code, ...(detail ? { detail } : {}), at: at(1) }),
+        "x",
+      );
+    expect(failed("native-addon", "Error: Could not locate the bindings file.")).toEqual({
+      step: "analyze",
+      kind: "native-addon",
+      text: "Failed at Analyze: This package contains native code and can't be analyzed.",
+      detail: "Error: Could not locate the bindings file.",
+    });
+    expect(failed("esm-only")).toMatchObject({ kind: "esm-only", text: "Failed at Analyze: Already ESM-only, nothing to patch.", detail: null });
+    expect(failed("load-failed", "TypeError: x is not a function")).toMatchObject({
+      kind: "load-failed",
+      text: "Failed at Analyze: The package could not be loaded in the sandbox, so its exports could not be read.",
+      detail: "TypeError: x is not a function",
     });
   });
 
@@ -176,7 +200,8 @@ describe("runFailure", () => {
     };
     const restored = progressFromSnapshot(snapshot);
     expect(restored.steps.test).toEqual({ status: "failed", reason: "boom" });
-    expect(runFailure(restored, "x")?.text).toBe("Failed during Test: boom");
+    expect(runFailure(restored, "x")?.text).toBe(`Failed during Test. ${INTERNAL_ERROR_SENTENCE}`);
+    expect(runFailure(progressFromSnapshot({ ...snapshot, errorDetail: "Error: boom\n  at z" }), "x")?.detail).toBe("Error: boom\n  at z");
   });
 });
 

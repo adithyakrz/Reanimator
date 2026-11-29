@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseRoute, startApp, type AppEnv } from "../../src/web/app.js";
+import { INTERNAL_ERROR_SENTENCE } from "../../src/web/view-models.js";
 
 const WEB_DIR = join(__dirname, "..", "..", "src", "web");
 const html = readFileSync(join(WEB_DIR, "index.html"), "utf8");
@@ -543,6 +544,42 @@ describe("Resurrect_Form", () => {
     expect(form.textContent).toContain("A resurrection is already running.");
   });
 
+  it("fills the package field from an example chip, focuses it, clears its error and does not submit", async () => {
+    const posts: string[] = [];
+    const { form, inputs, submit } = setup("#/resurrect", (url, init) => {
+      if (init?.body !== undefined) posts.push(url);
+      return Promise.resolve({ ok: true });
+    });
+    const chips = form.find((e) => e.className === "example-chips")[0]!;
+    expect(chips.attributes.role).toBe("group");
+    expect(chips.find((e) => e.className === "example-label")[0]!.textContent).toBe("Try:");
+    const buttons = chips.find((e) => e.tag === "button");
+    expect(buttons.map((b) => [b.textContent, b.attributes.type, b.className])).toEqual([
+      ["mkdirp", "button", "btn quiet chip"],
+      ["left-pad", "button", "btn quiet chip"],
+      ["is-odd", "button", "btn quiet chip"],
+    ]);
+    submit();
+    await flush();
+    const error = form.find((e) => e.id === "resurrect-package-error")[0]!;
+    expect(error.textContent).toContain("Enter a package name");
+    inputs[0]!.focused = false;
+    for (const [i, name] of ["mkdirp", "left-pad", "is-odd"].entries()) {
+      buttons[i]!.listeners.click![0]!({});
+      await flush();
+      expect(inputs[0]!.value).toBe(name);
+    }
+    expect(inputs[0]!.focused).toBe(true);
+    expect(error.textContent).toBe("");
+    expect(inputs[0]!.attributes["aria-invalid"]).toBe("false");
+    expect(posts).toEqual([]);
+  });
+
+  it("wraps the example chips and gives them a visible focus ring", () => {
+    expect(css).toMatch(/\.example-chips \{[^}]*flex-wrap: wrap;/);
+    expect(css).toMatch(/:focus-visible \{[^}]*outline/);
+  });
+
   it.each(["#/resurrect", "#/graveyard/new"])("focuses the package field on %s", (hash) => {
     const { inputs } = setup(hash, () => Promise.resolve({ ok: true }));
     expect(inputs[0]!.focused).toBe(true);
@@ -784,7 +821,9 @@ describe("Dashboard history, job views and logs", () => {
     const reportView = await open("#/report/job1", snapshotFetch(finished) as () => Promise<unknown>, "view-report");
     expect(reportView.textContent).toContain("Report for demo@1.0.0");
     const progressView = await open("#/progress/job1", snapshotFetch(runningSnapshot) as () => Promise<unknown>, "view-progress");
-    expect(progressView.textContent).toContain("Progress for job job1");
+    expect(progressView.textContent).not.toContain("Progress for job");
+    expect(progressView.find((e) => e.tag === "h2").map((h) => h.textContent)).toEqual(["Reviving demo"]);
+    expect(progressView.find((e) => e.className === "job-id")[0]!.textContent).toBe("job1");
   });
 
   it.each(["view-progress", "view-report"])("shows the unknown-job message and a Back to the ledger link in %s", async (view) => {
@@ -1213,12 +1252,13 @@ describe("Live run section on the Progress_View", () => {
     vi.useRealTimers();
   });
 
-  const openRun = async (snapshot: unknown = { ...runningSnapshot, package: "left-pad@1.3.0" }) => {
+  const openRun = async (snapshot: unknown = { ...runningSnapshot, package: "left-pad@1.3.0" }, clipboard?: AppEnv["clipboard"]) => {
     const { doc, byId } = fakeDocument();
     const sources: FakeEventSource[] = [];
     let hash = "#/progress/job1";
     let onHash: () => void = () => undefined;
     const env = envFor(doc, snapshotFetch(snapshot) as () => Promise<unknown>, hash);
+    if (clipboard !== undefined) env.clipboard = clipboard;
     env.getHash = () => hash;
     env.onHashChange = (listener) => {
       onHash = listener;
@@ -1384,7 +1424,9 @@ describe("Live run section on the Progress_View", () => {
     expect(textOf(block, "run-failure-text")).toBe(
       "Failed at Patch: No patch applied: the package already provides both CommonJS and ESM entry points.",
     );
-    expect(block.find((e) => (e.attributes.class ?? "").includes("grave-skull"))).toHaveLength(1);
+    expect(block.find((e) => (e.attributes.class ?? "").includes("state-failed"))).toHaveLength(1);
+    expect(block.find((e) => (e.attributes.class ?? "").includes("state-skull"))).toHaveLength(1);
+    expect(block.find((e) => e.tag === "details")).toHaveLength(0);
     expect(linksIn(block)).toEqual([
       ["View report", "#/report/job1"],
       ["Start a new resurrection", "#/resurrect"],
@@ -1401,7 +1443,8 @@ describe("Live run section on the Progress_View", () => {
   it("names the stage that was running when an unexpected error arrived", async () => {
     const { live, card, emit } = await openRun();
     await emit(step("analyze", "running", 1), step("analyze", "succeeded", 2), step("test", "running", 2), { type: "error", message: "EPERM: disk said no" });
-    expect(textOf(live(), "run-failure-text")).toBe("Failed during Test: EPERM: disk said no");
+    expect(textOf(live(), "run-failure-text")).toBe(`Failed during Test. ${INTERNAL_ERROR_SENTENCE}`);
+    expect(textOf(live(), "tech-pre")).toBe("EPERM: disk said no");
     expect(textOf(card("test"), "stage-state")).toBe("Failed");
     expect(card("test").find((e) => e.className === "stage-time")).toHaveLength(0);
   });
@@ -1409,7 +1452,8 @@ describe("Live run section on the Progress_View", () => {
   it("says the run failed when an error arrives with no stage running", async () => {
     const { live, view, emit } = await openRun();
     await emit({ type: "error", message: "Registry unreachable" });
-    expect(textOf(live(), "run-failure-text")).toBe("The run failed: Registry unreachable");
+    expect(textOf(live(), "run-failure-text")).toBe(`The run failed. ${INTERNAL_ERROR_SENTENCE}`);
+    expect(textOf(live(), "tech-pre")).toBe("Registry unreachable");
     expect(textOf(view, "muted pending-note")).toContain("No data: the run failed before a report was written.");
   });
 
@@ -1428,8 +1472,96 @@ describe("Live run section on the Progress_View", () => {
       error: "boom",
       steps: { ...runningSnapshot.steps, analyze: { status: "succeeded" }, test: { status: "running" } },
     };
-    const { live } = await openRun(errored);
-    expect(textOf(live(), "run-failure-text")).toBe("Failed during Test: boom");
+    const { live } = await openRun({ ...errored, errorDetail: "Error: boom\n    at run (pipeline.js:1:1)" });
+    expect(textOf(live(), "run-failure-text")).toBe(`Failed during Test. ${INTERNAL_ERROR_SENTENCE}`);
+    expect(textOf(live(), "tech-pre")).toBe("Error: boom\n    at run (pipeline.js:1:1)");
+  });
+
+  const coded = (code: string, detail?: string) => ({
+    type: "step",
+    step: "analyze",
+    status: "failed",
+    reason: "plain reason",
+    code,
+    ...(detail === undefined ? {} : { detail }),
+    at: at(2),
+  });
+  const techDetails = (root: FakeElement): FakeElement[] => root.find((e) => e.className === "tech-details");
+
+  it.each([
+    ["native-addon", "Failed at Analyze: This package contains native code and can't be analyzed."],
+    ["esm-only", "Failed at Analyze: Already ESM-only, nothing to patch."],
+    ["load-failed", "Failed at Analyze: The package could not be loaded in the sandbox, so its exports could not be read."],
+  ])("shows the cracked-experiment failure state for a %s stop", async (code, text) => {
+    const { live, emit } = await openRun();
+    await emit(step("analyze", "running", 1), coded(code));
+    const block = live().find((e) => e.className === `run-failure failure-${code}`)[0]!;
+    expect(block.attributes.role).toBe("alert");
+    expect(textOf(block, "run-failure-text")).toBe(text);
+    expect(block.find((e) => (e.attributes.class ?? "").includes("state-failed"))).toHaveLength(1);
+    expect(block.find((e) => (e.attributes.class ?? "").includes("state-skull"))).toHaveLength(1);
+    expect(techDetails(block)).toHaveLength(0);
+  });
+
+  it("keeps the raw error in collapsed technical details rendered as text, with a copy button", async () => {
+    const written: string[] = [];
+    const detail = "TypeError: <b>boom</b>\n    at Object.<anonymous> (C:\\pkg\\index.js:1:7)";
+    const { live, emit } = await openRun(undefined, { writeText: async (t: string) => void written.push(t) });
+    await emit(step("analyze", "running", 1), coded("load-failed", detail));
+    const details = techDetails(live())[0]!;
+    expect(details.tag).toBe("details");
+    expect(details.attributes.open).toBeUndefined();
+    expect(details.find((e) => e.tag === "summary")[0]!.textContent).toBe("Technical details");
+    const pre = details.find((e) => e.tag === "pre")[0]!;
+    expect(pre.className).toBe("tech-pre");
+    expect(pre.children).toEqual([]);
+    expect(pre.textContent).toBe(detail);
+    expect(pre.attributes.tabindex).toBe("0");
+    expect(textOf(live(), "run-failure-text")).not.toContain("TypeError");
+    const copy = details.find((e) => e.tag === "button" && e.textContent === "Copy")[0]!;
+    expect(copy.attributes["aria-label"]).toBe("Copy the technical details");
+    copy.listeners.click![0]!({});
+    await flush();
+    expect(written).toEqual([detail]);
+    expect(textOf(details, "copy-status")).toBe("Copied");
+  });
+
+  it("shows the internal-error sentence and the stack in technical details in the Details region", async () => {
+    const { view, emit } = await openRun();
+    await emit(step("test", "running", 1), { type: "error", message: "EPERM: disk said no", detail: "Error: EPERM: disk said no\n    at write (fs.js:1:1)" });
+    const details = view.find((e) => e.className === "panel details")[0]!;
+    const block = details.find((e) => e.className === "state-block internal-error")[0]!;
+    expect(textOf(block, "state-message")).toBe(INTERNAL_ERROR_SENTENCE);
+    expect(textOf(block, "tech-pre")).toBe("Error: EPERM: disk said no\n    at write (fs.js:1:1)");
+  });
+
+  it("titles the page with the resolved package once acquired and shows the job id with a copy button", async () => {
+    const written: string[] = [];
+    const { view, live, emit } = await openRun({ ...runningSnapshot, jobId: "job1", package: "mkdirp" }, { writeText: async (t: string) => void written.push(t) });
+    const titles = (): string[] => view.find((e) => e.tag === "h2").map((h) => h.textContent);
+    expect(titles()).toEqual(["Reviving mkdirp"]);
+    await emit(step("analyze", "running", 1), log("analyze", "info", "Acquired mkdirp@0.5.6 from the npm registry.", 2));
+    expect(titles()).toEqual(["Reviving mkdirp@0.5.6"]);
+    const meta = live().find((e) => e.className === "job-meta")[0]!;
+    const id = meta.find((e) => e.className === "job-id")[0]!;
+    expect([id.tag, id.textContent, id.attributes.title]).toEqual(["code", "job1", "job1"]);
+    expect(meta.textContent).toMatch(/^Job job1 Copy/);
+    const copy = meta.find((e) => e.tag === "button")[0]!;
+    expect(copy.attributes["aria-label"]).toBe("Copy the job ID: job1");
+    copy.listeners.click![0]!({});
+    await flush();
+    expect(written).toEqual(["job1"]);
+    await emit(step("analyze", "succeeded", 3), { type: "error", message: "stopped" });
+    expect(titles()).toEqual(["mkdirp@0.5.6"]);
+  });
+
+  it("falls back to selecting the job id when the clipboard fails", async () => {
+    const { live } = await openRun(undefined, { writeText: () => Promise.reject(new Error("denied")) });
+    const meta = live().find((e) => e.className === "job-meta")[0]!;
+    meta.find((e) => e.tag === "button")[0]!.listeners.click![0]!({});
+    await flush();
+    expect(textOf(meta, "copy-status")).toBe("Press Ctrl+C to copy");
+    expect(meta.find((e) => e.className === "job-id")[0]!.focused).toBe(true);
   });
 
   it("clears the clock interval when navigating away and starts none for a finished job", async () => {
@@ -1656,6 +1788,38 @@ describe("Revived package section", () => {
     expect(revived.textContent).toContain("No source code was modified.");
     const labels = linksIn(view).map(([label]) => label);
     expect(labels.indexOf("Download patch (.diff)")).toBeLessThan(labels.indexOf("Download JSON"));
+  });
+
+  it("shows a native-addon stop in the banner, the meaning, the revived panel and a cracked Details block with collapsed details", async () => {
+    const detail = "Error: Cannot find module 'C:\\out\\x\\build\\Release\\addon.node'\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1)";
+    const stoppedAt = { step: "analyze", reason: "The package contains native code (a compiled Node.js addon) and can't be analyzed.", code: "native-addon", detail };
+    const view = await openReport({ ...report, verdict: "fail", functionsCompared: 0, stoppedAt, disclaimer: "Random testing is evidence of equivalence, not formal proof." }, null);
+    const banner = view.find((e) => e.className === "verdict-banner")[0]!;
+    expect(banner.find((e) => e.className === "verdict-line").map((l) => l.textContent)).toEqual([
+      "This package contains native code and can't be analyzed.",
+      "Nothing was compared.",
+    ]);
+    expect(banner.textContent).not.toContain("addon.node");
+    expect(view.find((e) => e.className === "meaning")[0]!.textContent).toContain("needs compiled native code");
+    const block = view.find((e) => e.className === "state-block stop-notice stop-native-addon")[0]!;
+    expect(block.attributes.role).toBe("alert");
+    expect(block.find((e) => e.className === "state-message")[0]!.textContent).toBe("This package contains native code and can't be analyzed.");
+    const details = block.find((e) => e.className === "tech-details")[0]!;
+    expect(details.attributes.open).toBeUndefined();
+    expect(details.find((e) => e.tag === "pre")[0]!.textContent).toBe(detail);
+    expect(details.find((e) => e.tag === "button" && e.textContent === "Copy")).toHaveLength(1);
+  });
+
+  it("shows an ESM-only stop with its own message and no technical details", async () => {
+    const stoppedAt = { step: "analyze", reason: "The package is already ESM-only.", code: "esm-only" };
+    const view = await openReport({ ...report, verdict: "fail", functionsCompared: 0, stoppedAt, disclaimer: "Random testing is evidence of equivalence, not formal proof." }, null);
+    const lines = view.find((e) => e.className === "verdict-line").map((l) => l.textContent);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^Already ESM.*-only, nothing to patch\.$/);
+    expect(lines[1]).toBe("Nothing was compared.");
+    const block = view.find((e) => e.className === "state-block stop-notice stop-esm-only")[0]!;
+    expect(block.find((e) => e.className === "state-message")[0]!.textContent).toBe("Already ESM-only, nothing to patch.");
+    expect(block.find((e) => e.className === "tech-details")).toHaveLength(0);
   });
 
   it("copies the command and announces it politely", async () => {

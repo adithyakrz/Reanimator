@@ -1,6 +1,6 @@
 import type { PatchSummary } from "../patcher/tree-diff.js";
 import type { StepName, StepStatus } from "../pipeline/events.js";
-import type { EquivalenceReport, Verdict } from "../report/report.js";
+import type { EquivalenceReport, StopCode, Verdict } from "../report/report.js";
 
 export type JobStatus = "running" | "finished" | "error";
 
@@ -21,15 +21,24 @@ export interface JobSummary {
   totals: ReportTotals | null;
 }
 
+export interface StepSnapshot {
+  status: StepStatus;
+  reason?: string;
+  code?: StopCode;
+  detail?: string;
+}
+
 export interface JobSnapshot {
   jobId: string;
   package: string;
-  steps: Record<StepName, { status: StepStatus; reason?: string }>;
+  steps: Record<StepName, StepSnapshot>;
   report?: EquivalenceReport;
   startedAt: string;
   status: JobStatus;
   verdict: Verdict | null;
   error: string | null;
+  /** Raw error text for an unexpected error, when the pipeline provided one. */
+  errorDetail?: string;
   logsDropped: number;
   /** Null while running, on errors, and for runs that stopped at or before Patch. */
   deliverable: DeliverableView | null;

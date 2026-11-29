@@ -1,4 +1,4 @@
-import type { EquivalenceReport, StepName, Verdict } from "../report/report.js";
+import type { EquivalenceReport, StepName, StopCode, Verdict } from "../report/report.js";
 import type { Deliverable } from "../patcher/deliverable.js";
 import type { SandboxLimits } from "../sandbox/sandbox.js";
 
@@ -10,11 +10,13 @@ export type StepStatus = "pending" | "running" | "succeeded" | "failed";
 
 export type LogLevel = "info" | "warn" | "error";
 
+export type { StopCode };
+
 export type JobEvent =
-  | { type: "step"; step: StepName; status: StepStatus; reason?: string; at: string }
+  | { type: "step"; step: StepName; status: StepStatus; reason?: string; code?: StopCode; detail?: string; at: string }
   | { type: "log"; step: StepName; level: LogLevel; message: string; at: string }
   | { type: "done"; verdict: Verdict; reportPaths: { json: string; markdown: string } }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string; detail?: string };
 
 export interface ResurrectOptions {
   packageSpec: string;

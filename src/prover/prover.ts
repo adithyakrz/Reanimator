@@ -5,6 +5,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { BehaviorSpec, ExportedFunctionSpec } from "../analyzer/behavior-spec.js";
+import { resolveCjsEntryPath } from "../analyzer/analyzer.js";
 import type { AcquiredPackage } from "../package/package-source.js";
 import {
   MAX_DETAIL_RECORDS,
@@ -140,8 +141,9 @@ interface Targets {
   patchedEsm: ModuleTarget;
 }
 
-async function readPackageJson(dir: string): Promise<{ main?: unknown; exports?: unknown }> {
+async function readPackageJson(dir: string): Promise<{ type?: unknown; main?: unknown; exports?: unknown }> {
   return JSON.parse(await readFile(path.join(dir, "package.json"), "utf8")) as {
+    type?: unknown;
     main?: unknown;
     exports?: unknown;
   };
@@ -150,14 +152,15 @@ async function readPackageJson(dir: string): Promise<{ main?: unknown; exports?:
 async function resolveTargets(original: AcquiredPackage, patched: AcquiredPackage): Promise<Targets> {
   const origJson = await readPackageJson(original.packageDir);
   const patchedJson = await readPackageJson(patched.packageDir);
-  const main = typeof origJson.main === "string" && origJson.main !== "" ? origJson.main : "index.js";
+  const originalEntry = await resolveCjsEntryPath(original.packageDir, origJson);
+  if (originalEntry === undefined) throw new Error("The original package has no CommonJS entry point");
   const req = conditionPath(patchedJson.exports, "require");
   const imp = conditionPath(patchedJson.exports, "import");
   if (req === undefined || imp === undefined) {
     throw new Error('Patched package.json must define exports["."].require and exports["."].import');
   }
   return {
-    original: { kind: "cjs", entryPath: path.resolve(original.packageDir, main) },
+    original: { kind: "cjs", entryPath: originalEntry },
     patchedCjs: { kind: "cjs", entryPath: path.resolve(patched.packageDir, req) },
     patchedEsm: { kind: "esm", entryPath: path.resolve(patched.packageDir, imp) },
   };

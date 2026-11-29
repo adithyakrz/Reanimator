@@ -2,7 +2,7 @@
 import type { PatchSummary } from "../patcher/tree-diff.js";
 import type { EquivalenceReport, PropertyResult } from "../report/report.js";
 import type { DeliverableView } from "../server/api-types.js";
-import { describeStop, plainTerms, STEP_LABEL } from "./view-models.js";
+import { describeStop, isEsmOnlyStop, plainTerms, STEP_LABEL } from "./view-models.js";
 
 export type RevivedTone = "pass" | "fail" | "warn";
 
@@ -92,7 +92,7 @@ export function noDeliverableMessage(report: EquivalenceReport): string {
   if (notice.kind === "no-patch-applied") {
     return "No patched package: the package already provides both CommonJS and ESM entry points, so nothing was patched.";
   }
-  if (stop.step === "patch" && /ESM-only/i.test(stop.reason)) {
+  if (isEsmOnlyStop(stop)) {
     return "No patched package: the package is ESM-only; Reanimator only patches CommonJS-only packages.";
   }
   if (stop.step === "patch") return `No patched package: ${withFullStop(plainTerms(stop.reason))}`;

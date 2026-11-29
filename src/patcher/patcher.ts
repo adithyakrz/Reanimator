@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { detectModuleFormat, resolveFile } from "../analyzer/analyzer.js";
+import { resolveCjsEntryPath } from "../analyzer/analyzer.js";
+import { hasCommonJsEntry } from "../analyzer/entry.js";
 import { packageDirFor, type AcquiredPackage } from "../package/package-source.js";
 import type { ModuleTarget, Sandbox } from "../sandbox/sandbox.js";
 import { diffExportNames, generateEsmWrapper } from "./esm-wrapper.js";
@@ -73,7 +74,7 @@ export type PatchResult =
   | { status: "patched"; patched: AcquiredPackage; summary: PatchSummary }
   | { status: "no-patch"; reason: "already-dual" }
   | { status: "failed"; reason: "missing-exports"; missingNames: string[] }
-  | { status: "failed"; reason: "unsupported-format"; detail: string };
+  | { status: "failed"; reason: "unsupported-format"; detail: string; format?: "esm-only" };
 
 export interface Patcher {
   patch(original: AcquiredPackage, jobDir: string, sandbox: Sandbox): Promise<PatchResult>;
@@ -98,13 +99,15 @@ async function readPackageJson(packageDir: string): Promise<PackageJson> {
   return JSON.parse(await readFile(path.join(packageDir, "package.json"), "utf8")) as PackageJson;
 }
 
+/** Uses the same CommonJS entry rule as the Analyzer, so both steps agree on what counts as ESM-only. */
 export function classifyForPatch(pkgJson: PackageJson): PatchResult | undefined {
   if (isDualPackage(pkgJson)) return { status: "no-patch", reason: "already-dual" };
-  if (detectModuleFormat(pkgJson) === "esm") {
+  if (!hasCommonJsEntry(pkgJson)) {
     return {
       status: "failed",
       reason: "unsupported-format",
       detail: "package is ESM-only; the patch covers CommonJS-only packages",
+      format: "esm-only",
     };
   }
   return undefined;
@@ -136,8 +139,8 @@ async function patchCopy(
   await cp(original.installRoot, patchedRoot, { recursive: true });
   const patchedDir = packageDirFor(patchedRoot, original.name);
 
-  const entryBase = path.resolve(original.packageDir, pkgJson.main ?? "index.js");
-  const originalEntry = (await resolveFile(entryBase)) ?? entryBase;
+  const originalEntry = await resolveCjsEntryPath(original.packageDir, pkgJson);
+  if (originalEntry === undefined) return classifyForPatch(pkgJson) as PatchResult;
   const relEntry = path.relative(original.packageDir, originalEntry);
   const originalTarget: ModuleTarget = { kind: "cjs", entryPath: originalEntry };
   const originalExports = await sandbox.listExports(originalTarget);
