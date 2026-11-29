@@ -2,7 +2,7 @@
  * Resurrection pipeline: sequences Analyze, Test, Patch, Prove and turns every stop path into one stopped report.
  * Package code only ever runs through the injected Sandbox.
  */
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, rename as fsRename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createAnalyzer, NoTestableExportsError, PackageNotFoundError, type Analyzer } from "../analyzer/analyzer.js";
 import type { BehaviorSpec } from "../analyzer/behavior-spec.js";
@@ -118,9 +118,72 @@ async function runStep<T>(run: Run, step: StepName, body: () => Promise<T>): Pro
   }
 }
 
-async function placeJobDir(staging: string, finalDir: string): Promise<void> {
-  await rm(finalDir, { recursive: true, force: true });
-  await rename(staging, finalDir);
+const RETRYABLE_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+const RENAME_BACKOFF_MS = [50, 100, 200, 400, 800];
+
+type Rename = (from: string, to: string) => Promise<void>;
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isRetryable = (e: unknown): boolean => RETRYABLE_CODES.has((e as NodeJS.ErrnoException).code ?? "");
+
+// Windows reports EPERM/EBUSY/EACCES while antivirus or indexers briefly hold a freshly written folder.
+export async function renameWithRetry(
+  from: string,
+  to: string,
+  rename: Rename = fsRename,
+  backoffMs: number[] = RENAME_BACKOFF_MS,
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await rename(from, to);
+    } catch (e) {
+      const delay = backoffMs[attempt];
+      if (delay === undefined || !isRetryable(e)) throw e;
+      await pause(delay);
+    }
+  }
+}
+
+// A handle held by a watcher or scanner can block renaming a folder tree for good, while copying it still works.
+async function moveDir(from: string, to: string, rename: Rename, backoffMs: number[]): Promise<void> {
+  try {
+    return await renameWithRetry(from, to, rename, backoffMs);
+  } catch (e) {
+    if (!isRetryable(e)) throw e;
+  }
+  try {
+    await cp(from, to, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
+  } catch (e) {
+    await rm(to, { recursive: true, force: true }).catch(() => undefined);
+    throw e;
+  }
+  await rm(from, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined);
+}
+const exists = (target: string): Promise<boolean> =>
+  stat(target).then(
+    () => true,
+    () => false,
+  );
+
+// The old folder is moved aside first so a failed placement never destroys earlier output.
+export async function placeJobDir(
+  staging: string,
+  finalDir: string,
+  rename: Rename = fsRename,
+  backoffMs: number[] = RENAME_BACKOFF_MS,
+): Promise<void> {
+  const move = (from: string, to: string): Promise<void> => moveDir(from, to, rename, backoffMs);
+  const aside = `${finalDir}.old-${process.pid}-${Date.now().toString(36)}`;
+  const hadOld = await exists(finalDir);
+  if (hadOld) await move(finalDir, aside);
+  try {
+    await move(staging, finalDir);
+  } catch (e) {
+    if (hadOld) await move(aside, finalDir).catch(() => undefined);
+    throw e;
+  }
+  if (hadOld) await rm(aside, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined);
 }
 
 async function acquireOriginal(

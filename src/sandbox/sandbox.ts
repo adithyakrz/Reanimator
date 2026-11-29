@@ -7,6 +7,8 @@
  * Run Reanimator on untrusted packages only inside a disposable environment (container or VM).
  */
 import { fork, spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { CappedCollector } from "./capped-collector.js";
 import type { Wire } from "../wire/codec.js";
@@ -121,17 +123,29 @@ function watchClose(child: ChildProcess): Promise<Exit> {
   });
 }
 
+async function withTempCwd<T>(run: (cwd: string) => Promise<T>): Promise<T> {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "reanimator-run-"));
+  try {
+    return await run(cwd);
+  } finally {
+    await rm(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => undefined);
+  }
+}
+
 function spawnRunner(
+  cwd: string,
   request: RunnerRequest,
   onMessage: (m: RunnerMessage) => void,
   collectors: Collectors,
 ): Spawned {
-  const child = fork(RUNNER_PATH, [], { silent: true });
+  // Package code receives random strings as paths; a throwaway cwd keeps relative writes out of the project.
+  const absolute = { ...request.target, entryPath: path.resolve(request.target.entryPath) } as ModuleTarget;
+  const child = fork(RUNNER_PATH, [], { silent: true, cwd });
   child.stdout?.on("data", (c: Buffer) => collectors.out.push(c));
   child.stderr?.on("data", (c: Buffer) => collectors.err.push(c));
   child.on("message", (m) => onMessage(m as RunnerMessage));
   const closed = watchClose(child);
-  child.send(request, () => undefined);
+  child.send({ ...request, target: absolute }, () => undefined);
   return { child, closed };
 }
 
@@ -151,6 +165,7 @@ interface BatchState {
 }
 
 function runSegment(
+  cwd: string,
   state: BatchState,
   base: Omit<RunnerRequest, "startIndex">,
   limits: SandboxLimits,
@@ -190,7 +205,7 @@ function runSegment(
         setTimeout(() => kill(spawned.child), FINISH_GRACE_MS).unref();
       }
     };
-    const spawned = spawnRunner({ ...base, startIndex: state.outcomes.length }, onMessage, collectors);
+    const spawned = spawnRunner(cwd, { ...base, startIndex: state.outcomes.length }, onMessage, collectors);
     state.active = spawned.child;
     arm(STARTUP_GRACE_MS);
     void spawned.closed.then((exit) => {
@@ -204,6 +219,7 @@ function runSegment(
 }
 
 async function runBatch(
+  cwd: string,
   target: ModuleTarget,
   fn: string,
   inputs: Wire[][],
@@ -218,7 +234,7 @@ async function runBatch(
   try {
     const base = { mode: "calls" as const, target, fn, inputs };
     while (state.outcomes.length < state.total && !state.overall) {
-      await runSegment(state, base, limits, collectors);
+      await runSegment(cwd, state, base, limits, collectors);
     }
   } finally {
     clearTimeout(overallTimer);
@@ -236,7 +252,7 @@ async function runCalls(
 ): Promise<SandboxRunResult> {
   const lim = { ...DEFAULT_LIMITS, ...limits };
   const collectors = newCollectors(lim);
-  const { outcomes, terminatedBy } = await runBatch(target, fnName, inputs, lim, collectors);
+  const { outcomes, terminatedBy } = await withTempCwd((cwd) => runBatch(cwd, target, fnName, inputs, lim, collectors));
   return {
     outcomes,
     stdout: collectors.out.toString(),
@@ -248,9 +264,14 @@ async function runCalls(
 
 async function listExports(target: ModuleTarget, limits?: Partial<SandboxLimits>): Promise<ExportListing> {
   const lim = { ...DEFAULT_LIMITS, ...limits };
+  return withTempCwd((cwd) => listIn(cwd, target, lim));
+}
+
+async function listIn(cwd: string, target: ModuleTarget, lim: SandboxLimits): Promise<ExportListing> {
   let result: { listing?: ExportListing; error?: string } = {};
   const request: RunnerRequest = { mode: "list", target, fn: "", inputs: [], startIndex: 0 };
   const spawned = spawnRunner(
+    cwd,
     request,
     (m) => {
       if (m.type === "exports") result = { listing: m.listing };

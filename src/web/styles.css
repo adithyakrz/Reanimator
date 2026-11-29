@@ -369,6 +369,17 @@ button::before {
   color: var(--parchment);
 }
 
+.btn:disabled,
+.button:disabled,
+button:disabled,
+.btn.danger:disabled,
+[aria-disabled="true"] {
+  background: var(--raised);
+  color: var(--muted);
+  border-color: var(--brass-dim);
+  cursor: not-allowed;
+}
+
 .graveyard-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
@@ -444,6 +455,31 @@ button::before {
   pointer-events: none;
   filter: url(#paper-grain);
   opacity: 0.12;
+}
+
+.paper h1,
+.paper h2,
+.paper h3,
+.paper h4,
+.paper a,
+.paper .muted {
+  color: var(--ink);
+}
+
+.paper .verdict {
+  background: var(--parchment);
+}
+
+.paper .verdict-pass {
+  color: var(--ink-pass);
+}
+
+.paper .verdict-fail {
+  color: var(--ink-fail);
+}
+
+.paper .verdict-inconclusive {
+  color: var(--ink-inconclusive);
 }
 
 .table,
@@ -603,7 +639,8 @@ svg[data-arcs="off"] .arc {
 }
 
 .state-tube-glass,
-.state-flask {
+.state-flask,
+.state-flask-neck {
   fill: none;
   stroke: var(--brass);
   stroke-width: 2;
@@ -672,4 +709,478 @@ svg[data-arcs="off"] .arc {
 .station.active .status,
 .station[data-lamp="lit"] .status {
   font-weight: bold;
+}
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+main > .view {
+  min-width: 0;
+}
+
+.view > * {
+  min-width: 0;
+}
+
+svg {
+  max-width: 100%;
+  height: auto;
+}
+
+[role="region"][tabindex="0"],
+.logview {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+label,
+input:not([type="hidden"]),
+select,
+summary,
+td a,
+li > a {
+  min-height: 44px;
+}
+
+label,
+td a,
+li > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 24px;
+  min-height: 24px;
+}
+
+#view-progress,
+#view-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+#view-progress > :not(.panel),
+#view-report > :not(.panel) {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 639px) {
+  main {
+    padding: 1rem 0.75rem;
+  }
+
+  .site-header,
+  .assembly-line {
+    position: static;
+    padding: 0.75rem;
+  }
+
+  h1 {
+    font-size: var(--step-h2);
+  }
+
+  .stations {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .site-header > *,
+  .assembly-line > * {
+    flex-basis: 100%;
+  }
+
+  .station {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    column-gap: 0.4rem;
+  }
+
+  .station .connector {
+    order: -1;
+    grid-column: 1 / -1;
+    width: 2px;
+    height: 0.75rem;
+    margin-left: 0.5rem;
+  }
+
+  .table {
+    min-width: 30rem;
+  }
+
+  .verdict {
+    padding: 0.5rem 1rem;
+    font-size: 1.5rem;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  #view-progress,
+  #view-report {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #view-progress > .apparatus,
+  #view-report > .apparatus,
+  #view-progress > .details,
+  #view-report > .details,
+  #view-progress > .log,
+  #view-report > .log {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1024px) {
+  #view-progress,
+  #view-report {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #view-progress > .analyze,
+  #view-report > .analyze {
+    order: 1;
+  }
+
+  #view-progress > .apparatus,
+  #view-report > .apparatus {
+    order: 2;
+  }
+
+  #view-progress > .test,
+  #view-report > .test {
+    order: 3;
+  }
+
+  #view-progress > .patch,
+  #view-report > .patch {
+    order: 4;
+  }
+
+  #view-progress > .prove,
+  #view-report > .prove {
+    order: 5;
+    grid-column: span 2;
+  }
+
+  #view-progress > .details,
+  #view-report > .details {
+    order: 6;
+    grid-column: 1 / -1;
+  }
+
+  #view-progress > .log,
+  #view-report > .log {
+    order: 7;
+    grid-column: 1 / -1;
+  }
+}
+
+svg text {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+.coil-body,
+.coil-base {
+  fill: var(--brass-dim);
+  stroke: var(--brass);
+  stroke-width: 2;
+}
+.electrode {
+  fill: var(--brass-hi);
+  stroke: var(--brass);
+  stroke-width: 2;
+}
+.electrode-charging,
+.electrode-inconclusive {
+  fill: var(--amber);
+}
+.electrode-discharging,
+.electrode-alive {
+  fill: var(--phosphor);
+}
+.electrode-failed {
+  fill: var(--fail);
+}
+.tube {
+  fill: var(--raised);
+  stroke: var(--brass-dim);
+  stroke-width: 2;
+}
+.tube-amber {
+  fill: var(--amber);
+}
+.tube-phosphor {
+  fill: var(--phosphor);
+}
+.tube-amber-dim {
+  fill: var(--inconclusive);
+  opacity: 0.6;
+}
+.crack {
+  stroke: var(--fail);
+  stroke-width: 2;
+  fill: none;
+}
+.gauge-track {
+  fill: var(--raised);
+  stroke: var(--brass-dim);
+  stroke-width: 1;
+}
+.gauge-fill,
+.gauge-brass {
+  fill: var(--brass);
+}
+.gauge-pass {
+  fill: var(--pass);
+}
+.gauge-fail,
+.gauge-stopped {
+  fill: var(--fail);
+}
+.gauge-warn {
+  fill: var(--amber);
+}
+.gauge-tick {
+  stroke: var(--brass);
+  stroke-width: 2;
+}
+.apparatus-text {
+  font-family: var(--font-label);
+  font-size: 18px;
+}
+.brass-body {
+  fill: var(--brass-dim);
+  stroke: var(--brass);
+  stroke-width: 1.5;
+}
+.brass-stroke {
+  stroke: var(--brass);
+  stroke-width: 5;
+  fill: none;
+}
+.lens {
+  fill: var(--raised);
+  stroke: var(--brass-hi);
+  stroke-width: 3;
+}
+.lens-running {
+  fill: var(--amber);
+}
+.lens-done {
+  fill: var(--phosphor);
+}
+.lens-failed {
+  fill: var(--fail);
+}
+.slide-glass {
+  fill: var(--raised);
+  stroke: var(--brass-dim);
+  stroke-width: 2;
+}
+.part-shape {
+  stroke: var(--brass);
+  stroke-width: 1;
+}
+.part-compared {
+  fill: var(--pass);
+}
+.part-unprobed {
+  fill: var(--raised);
+}
+.part-excluded {
+  stroke: var(--amber);
+}
+.part-mark {
+  stroke: var(--on-accent);
+  stroke-width: 2;
+  fill: none;
+}
+.part-excluded .part-mark {
+  stroke: var(--amber);
+}
+.hatch-line {
+  stroke: var(--amber);
+  stroke-width: 1;
+}
+.part-state,
+.part-more,
+.slide-empty,
+.tick-label,
+.chart-empty,
+.chart-note {
+  fill: var(--muted);
+}
+.part-state {
+  font-size: 7px;
+}
+.part-name {
+  font-size: 7.5px;
+}
+.slide-empty,
+.chart-empty {
+  font-size: 11px;
+}
+.coverage-text {
+  font-size: 10px;
+}
+.graticule {
+  stroke: var(--brass-dim);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+.trace {
+  stroke: var(--phosphor);
+  stroke-width: 1.5;
+  fill: none;
+}
+.trace-fail {
+  stroke: var(--fail);
+}
+.tick-pass-mark {
+  fill: var(--pass);
+}
+.tick-fail-mark {
+  stroke: var(--fail);
+  stroke-width: 2;
+  fill: none;
+}
+.tick-label {
+  font-size: 8px;
+}
+.table-top {
+  fill: var(--raised);
+  stroke: var(--brass-dim);
+  stroke-width: 1;
+}
+.stitch-line {
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+.stitch-stitched .stitch-line {
+  stroke: var(--pass);
+}
+.stitch-stopped .stitch-line {
+  stroke: var(--fail);
+}
+.arm-line {
+  stroke: var(--brass-hi);
+  stroke-width: 3;
+}
+.stitch-arm-raised .arm-line {
+  stroke: var(--fail);
+}
+.gauge-label {
+  font-size: 11px;
+}
+.cert-paper {
+  fill: var(--parchment);
+  stroke: var(--brass-dim);
+  stroke-width: 2;
+}
+.cert-border,
+.cert-border-inner {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+.cert-unsealed,
+.cert-coverage,
+.cert-seed,
+.cert-cases,
+.cert-disclaimer,
+.cert-hash-label,
+.cert-hash,
+.cert-hash-note {
+  fill: var(--ink);
+}
+.cert-unsealed {
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+.cert-coverage {
+  font-size: 12px;
+}
+.cert-seed,
+.cert-cases {
+  font-size: 10px;
+}
+.cert-disclaimer,
+.cert-hash-note {
+  font-family: var(--font-body);
+  font-size: 9.5px;
+}
+.cert-hash-label {
+  font-size: 8.5px;
+}
+.cert-hash {
+  font-size: 9px;
+}
+.seal-disc {
+  fill: var(--ink-pass);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.cert-seal.verdict-fail .seal-disc {
+  fill: var(--ink-fail);
+}
+.cert-seal.verdict-inconclusive .seal-disc {
+  fill: var(--ink-inconclusive);
+}
+.cert-verdict {
+  fill: var(--parchment);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+.jar-lid {
+  fill: var(--brass-dim);
+  stroke: var(--brass);
+  stroke-width: 1;
+}
+.jar-glass {
+  fill: var(--raised);
+  stroke: var(--brass);
+  stroke-width: 2;
+}
+.jar-crack {
+  stroke: var(--fail);
+  stroke-width: 2;
+}
+.jar-glow {
+  fill: var(--phosphor);
+  opacity: 0.6;
+}
+.jar-warmth {
+  fill: var(--amber);
+  opacity: 0.6;
+}
+.jar-label {
+  font-size: 11px;
+}
+.jar-verdict {
+  fill: var(--muted);
+  font-size: 10px;
+}
+.gauge-dial {
+  stroke: var(--brass);
+  stroke-width: 2;
+}
+.gauge-needle {
+  stroke: var(--brass-hi);
+  stroke-width: 2;
+}
+.gauge-text {
+  font-size: 11px;
+}
+.shelf-board {
+  fill: var(--brass-dim);
 }

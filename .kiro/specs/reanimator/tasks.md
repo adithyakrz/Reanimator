@@ -737,33 +737,33 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - [x] 39.2 Extend the reduced-motion and attribute tests
     - Assert that every `animation`, `transition`, `@keyframes`, and `scroll-behavior` is inside the one reduced-motion block, that the block contains each rule of the design table, that no `rotate` keyframe exists, that `data-arcs` is `on` exactly for `charging` and `discharging`, and that the existing reduced-motion test still passes
     - _Requirements: 10.4, 15.41, 15.42, 15.43_
-- [ ] 40. Responsive pass
-  - [ ] 40.1 Add the breakpoints to `src/web/styles.css`
+- [x] 40. Responsive pass
+  - [x] 40.1 Add the breakpoints to `src/web/styles.css`
     - Mobile (below 640px, down to 320px), tablet (640px to 1023px), and desktop (1024px and wider) layouts of the design, the vertical Assembly_Line on mobile, scroll containers with `tabindex="0"` for tables and the log, a 44px target size for controls, and no horizontal page scroll
     - _Requirements: 15.17, 15.47_
-  - [ ] 40.2 Write tests for the responsive rules and the region order
+  - [x] 40.2 Write tests for the responsive rules and the region order
     - The stylesheet has the three layouts at 640px and 1024px, the Assembly_Line stacks below 640px, the run view regions are in the order of the design, and scroll containers have `tabindex` and `aria-label`
     - _Requirements: 15.17, 15.47, 15.49_
-- [ ] 41. Accessibility pass
-  - [ ] 41.1 Extend the contrast tests to every class in the stylesheet
+- [x] 41. Accessibility pass
+  - [x] 41.1 Extend the contrast tests to every class in the stylesheet
     - Every `color:` and `background` pair in the stylesheet, the badge and button states (including disabled), the verdict colors on parchment, the focus ring, and the instrument strokes are in the token pair table, and the test fails for a pair that is not
     - _Requirements: 10.3, 15.4, 15.5, 15.48_
-  - [ ] 41.2 Write keyboard, semantics, and text alternative tests
+  - [x] 41.2 Write keyboard, semantics, and text alternative tests
     - The skip link is the first focusable element, every control is a native control or has `tabindex`, `:focus-visible` is defined and no `outline: none` remains without a replacement, the Assembly_Line is a labelled ordered list with `aria-current`, every Instrument SVG has `role="img"` or `aria-hidden`, and the `<title>` and `<desc>` of each contain the real values of the data it was built from
     - _Requirements: 15.48, 15.49, 15.50_
-- [ ] 42. Optional engraving plates
-  - [ ] 42.1 Implement `parsePlates` in `src/web/view-models.ts`
+- [x] 42. Optional engraving plates
+  - [x] 42.1 Implement `parsePlates` in `src/web/view-models.ts`
     - _Requirements: 15.38, 15.39, 15.40_
-  - [ ] 42.2 Write property test for the plate manifest
+  - [x] 42.2 Write property test for the plate manifest
     - **Property 59: Plate manifests are validated and never break the Dashboard**
     - **Validates: Requirements 15.38, 15.39, 15.40**
-  - [ ] 42.3 Load the plates in `src/web/app.ts`
+  - [x] 42.3 Load the plates in `src/web/app.ts`
     - Fetch `assets/plates/plates.json` at start, render a `figure` with the `img`, the title, creator, source link, rights, and attribution beside the Instrument of each valid Plate, and render nothing for a 404, a network error, or an empty list
     - _Requirements: 15.38, 15.39, 15.40_
-  - [ ] 42.4 Write example tests for the plate loader
+  - [x] 42.4 Write example tests for the plate loader
     - No `figure.plate` and a complete Dashboard when the manifest is missing, invalid, or empty, one figure with its attribution text for a valid manifest, and no request outside the origin
     - _Requirements: 15.7, 15.38, 15.39, 15.40_
-- [ ] 43. Final checkpoint - Ensure all tests pass and verify the Dashboard in a real browser
+- [x] 43. Final checkpoint - Ensure all tests pass and verify the Dashboard in a real browser
   - Run `npm test` and `npm run build`, start `reanimator serve`, and check in a real browser: scan and start by name, progress, reload on the progress and report addresses, a mismatch report, a missing package, an already-dual package, a second job while one runs, and a stopped server, and check the instruments, the Ledger and the shelf, the log filters, the keyboard path, and reduced motion
   - Save screenshots of a finished job at desktop (1280 by 800), tablet (820 by 1180), and mobile (390 by 844) to `reanimator-out/screenshots/final-desktop.png`, `final-tablet.png`, and `final-mobile.png` with `scripts/screenshot.mjs`. Ask the user if questions arise.
   - _Requirements: 15.17, 15.43, 15.47, 15.48, 15.49_

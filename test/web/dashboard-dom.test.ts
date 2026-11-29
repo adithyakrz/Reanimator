@@ -165,6 +165,100 @@ async function runJob(events: { type: string; [key: string]: unknown }[]): Promi
   return byId["assembly-line"]!;
 }
 
+const validPlate = {
+  id: "analyze-1",
+  slot: "analyze",
+  file: "plates/analyze.svg",
+  title: "Anatomical Study",
+  alt: "An anatomical engraving",
+  source: "Wellcome Collection",
+  sourceUrl: "https://wellcomecollection.org/works/abc",
+  creator: "A. Engraver",
+  rights: "Public Domain Mark",
+  attribution: "Credit: Wellcome Collection",
+};
+
+async function runWithManifest(
+  manifest: { status: number; body: string } | "network-error",
+): Promise<{ progress: FakeElement; requested: string[] }> {
+  const { doc, byId } = fakeDocument();
+  const requested: string[] = [];
+  const sources: FakeEventSource[] = [];
+  const base = snapshotFetch(runningSnapshot);
+  const fetchImpl = (url: string): Promise<unknown> => {
+    requested.push(url);
+    if (url !== "/assets/plates/plates.json") return base(url);
+    if (manifest === "network-error") return Promise.reject(new Error("down"));
+    return Promise.resolve({
+      ok: manifest.status === 200,
+      status: manifest.status,
+      text: () => Promise.resolve(manifest.body),
+    });
+  };
+  const env = envFor(doc, fetchImpl as () => Promise<unknown>, "#/progress/job1");
+  env.EventSource = class extends FakeEventSource {
+    constructor(url: string) {
+      super(url);
+      sources.push(this);
+    }
+  } as unknown as typeof EventSource;
+  startApp(env);
+  await flush();
+  return { progress: byId["view-progress"]!, requested };
+}
+
+const plateFigures = (root: FakeElement): FakeElement[] =>
+  root.find((e) => e.tag === "figure" && e.className === "plate");
+
+describe("Plate loader", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const unusable: [string, { status: number; body: string } | "network-error"][] = [
+    ["missing (404)", { status: 404, body: "" }],
+    ["invalid", { status: 200, body: "{not json" }],
+    ["empty", { status: 200, body: JSON.stringify({ schemaVersion: 1, plates: [] }) }],
+    ["unreachable", "network-error"],
+  ];
+
+  for (const [name, manifest] of unusable) {
+    it(`renders no figure.plate and a complete Dashboard when the manifest is ${name}`, async () => {
+      const { progress } = await runWithManifest(manifest);
+      expect(plateFigures(progress)).toHaveLength(0);
+      for (const region of ["instrument analyze", "instrument test", "instrument patch", "instrument prove"]) {
+        expect(progress.find((e) => e.className.includes(region))).not.toHaveLength(0);
+      }
+    });
+  }
+
+  it("renders one figure with its attribution text for a valid manifest", async () => {
+    const body = JSON.stringify({ schemaVersion: 1, plates: [validPlate] });
+    const { progress } = await runWithManifest({ status: 200, body });
+    const figures = plateFigures(progress);
+    expect(figures).toHaveLength(1);
+    const figure = figures[0]!;
+    const img = figure.find((e) => e.tag === "img")[0] as unknown as { alt: string; src: string };
+    expect(img.alt).toBe(validPlate.alt);
+    expect(img.src).toBe("/assets/plates/analyze.svg");
+    const caption = figure.find((e) => e.tag === "figcaption")[0]!.textContent;
+    for (const text of [validPlate.title, validPlate.creator, validPlate.source, validPlate.rights, validPlate.attribution]) {
+      expect(caption).toContain(text);
+    }
+    expect(figure.find((e) => e.tag === "a")[0]!.href).toBe(validPlate.sourceUrl);
+  });
+
+  it("makes no request outside the origin", async () => {
+    const body = JSON.stringify({ schemaVersion: 1, plates: [validPlate] });
+    const { requested } = await runWithManifest({ status: 200, body });
+    expect(requested).toContain("/assets/plates/plates.json");
+    for (const url of requested) expect(url).toMatch(/^\/(?!\/)/);
+  });
+});
+
 const allSucceeded = STEPS.map((step) => ({ type: "step", step, status: "succeeded" }));
 
 const flush = async (): Promise<void> => {
@@ -264,6 +358,20 @@ describe("Dashboard DOM", () => {
     expect(text).toContain("3 more mismatches not shown");
     expect(text).toContain("ESM, Case 3, Patched_Version timed out (per-call)");
     expect(view.textContent).toContain("Random testing is evidence, not formal proof.");
+  });
+
+  it.each([
+    ["pass", "lit", "Alive"],
+    ["fail", "cracked", "Failed"],
+  ])("lights the header from a %s report opened at its report address", async (verdict, lamp, text) => {
+    const { doc, byId } = fakeDocument();
+    const finished = { ...runningSnapshot, status: "finished", verdict, report: { ...report, verdict } };
+    startApp(envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, "#/report/job1"));
+    await flush();
+    const items = stations(byId["assembly-line"]!);
+    expect(items.slice(0, 4).map(statusOf)).toEqual(["succeeded", "succeeded", "succeeded", "succeeded"]);
+    expect(items[4]!.attributes["data-lamp"]).toBe(lamp);
+    expect(statusOf(items[4]!)).toBe(text);
   });
 
   it("wraps every animation in the reduced-motion media query", () => {
@@ -766,5 +874,52 @@ describe("Dashboard states and errors", () => {
     await flush();
     const notice = byId["view-progress"]!.find((e) => e.className.includes("stop-notice"))[0]!;
     expect(notice.textContent).toContain("not found in the npm registry");
+  });
+});
+
+describe("Run view regions and scroll containers", () => {
+  const REGION_ORDER = ["apparatus", "analyze", "test", "patch", "prove", "details", "log"];
+
+  const renderedReportView = async (): Promise<FakeElement> => {
+    const { doc, byId } = fakeDocument();
+    const finished = { ...runningSnapshot, status: "finished", verdict: "pass", report };
+    startApp(envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, "#/report/job1"));
+    await flush();
+    return byId["view-report"]!;
+  };
+
+  it("places the run view regions in the order of the design", async () => {
+    const view = await renderedReportView();
+    const regions = view.children
+      .filter((c) => c.tag === "section" && c.className.startsWith("panel "))
+      .map((c) => c.className.split(" ").filter((n) => REGION_ORDER.includes(n))[0]);
+    expect(regions).toEqual(REGION_ORDER);
+  });
+
+  it("gives the log a tabindex and an aria-label", async () => {
+    const view = await renderedReportView();
+    const log = view.find((e) => e.attributes.role === "log")[0]!;
+    expect(log.attributes.tabindex).toBe("0");
+    expect(log.attributes["aria-label"]).toBeTruthy();
+  });
+});
+describe("Skip link", () => {
+  it("focuses main without changing the hash route", () => {
+    const { doc, byId } = fakeDocument();
+    byId["skip-link"] = new FakeElement("a");
+    byId.main = new FakeElement("main");
+    const hashes: string[] = [];
+    const env = envFor(doc, (() => new Promise(() => undefined)) as () => Promise<unknown>, "#/report/job1");
+    env.setHash = (h) => hashes.push(h);
+    startApp(env);
+    let prevented = false;
+    for (const l of byId["skip-link"]!.listeners.click ?? []) l({ preventDefault: () => (prevented = true) });
+    expect(prevented).toBe(true);
+    expect(byId.main!.focused).toBe(true);
+    expect(hashes).toEqual([]);
+  });
+
+  it("gives main a tabindex so it can take focus", () => {
+    expect(html).toMatch(/<main id="main" tabindex="-1">/);
   });
 });

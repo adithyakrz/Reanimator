@@ -1,7 +1,9 @@
+// Needs Node 22+ (global WebSocket). Sets the viewport through DevTools so the size is exact at any width.
 // Usage: node scripts/screenshot.mjs --url <url> --out <png> [--width 1280] [--height 800] [--resurrect <Package_Spec>]
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 const BROWSER_CANDIDATES = {
   win32: [
@@ -78,7 +80,110 @@ async function resurrect(origin, packageSpec) {
   return fail(`Job ${jobId} did not finish in time.`);
 }
 
+const SETTLE_MS = 1500;
+const START_TIMEOUT_MS = 15000;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitForPort(profile) {
+  const file = join(profile, "DevToolsActivePort");
+  const deadline = Date.now() + START_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (existsSync(file)) return readFileSync(file, "utf8").split("\n")[0].trim();
+    await sleep(100);
+  }
+  return fail("The browser did not open its DevTools port.");
+}
+
+function connect(url) {
+  return new Promise((resolveSocket, reject) => {
+    const socket = new WebSocket(url);
+    const pending = new Map();
+    const waiting = [];
+    let nextId = 1;
+    socket.onmessage = (message) => {
+      const data = JSON.parse(message.data);
+      if (data.id !== undefined) {
+        pending.get(data.id)?.(data);
+        pending.delete(data.id);
+        return;
+      }
+      for (const w of waiting.filter((x) => x.method === data.method)) w.resolve();
+    };
+    socket.onerror = () => reject(new Error("DevTools connection failed."));
+    socket.onopen = () =>
+      resolveSocket({
+        send: (method, params = {}) =>
+          new Promise((res, rej) => {
+            const id = nextId++;
+            pending.set(id, (reply) => (reply.error ? rej(new Error(reply.error.message)) : res(reply.result)));
+            socket.send(JSON.stringify({ id, method, params }));
+          }),
+        once: (method) => new Promise((res) => waiting.push({ method, resolve: res })),
+        close: () => socket.close(),
+      });
+  });
+}
+
+// Killing only the main process leaves Chrome helpers holding the profile folder on Windows.
+async function closeBrowser(port, child, exited) {
+  if (port !== undefined) {
+    try {
+      const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+      const cdp = await connect(version.webSocketDebuggerUrl);
+      await cdp.send("Browser.close").catch(() => undefined);
+      cdp.close();
+    } catch {
+      child.kill();
+    }
+  } else {
+    child.kill();
+  }
+  await Promise.race([exited, sleep(5000)]);
+  await sleep(500);
+}
+
+async function capture(browser, url, out, width, height) {
+  const profile = mkdtempSync(join(tmpdir(), "reanimator-shot-"));
+  const child = spawn(
+    browser,
+    ["--headless", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"],
+    { stdio: "ignore" },
+  );
+  const exited = new Promise((r) => child.once("exit", r));
+  let port;
+  try {
+    port = await waitForPort(profile);
+    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    const page = targets.find((t) => t.type === "page");
+    const cdp = await connect(page.webSocketDebuggerUrl);
+    await cdp.send("Page.enable");
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    const loaded = cdp.once("Page.loadEventFired");
+    await cdp.send("Page.navigate", { url });
+    await loaded;
+    await sleep(SETTLE_MS);
+    const probe = await cdp.send("Runtime.evaluate", {
+      expression: "JSON.stringify({ inner: innerWidth, scroll: document.documentElement.scrollWidth })",
+      returnByValue: true,
+    });
+    const { inner, scroll } = JSON.parse(probe.result.value);
+    const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(out, Buffer.from(shot.data, "base64"));
+    cdp.close();
+    return { inner, scroll };
+  } finally {
+    await closeBrowser(port, child, exited);
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch {
+      console.warn(`Could not remove the temporary browser profile ${profile}.`);
+    }
+  }
+}
+
 async function main() {
+  if (typeof WebSocket === "undefined") fail("This script needs Node 22 or newer (global WebSocket).");
   const args = parseArgs(process.argv.slice(2));
   const browser = findBrowser();
   if (browser === undefined) fail("No Chrome or Edge found. Install one or set CHROME_PATH.");
@@ -91,22 +196,10 @@ async function main() {
 
   const out = resolve(args.out);
   mkdirSync(dirname(out), { recursive: true });
-  const result = spawnSync(
-    browser,
-    [
-      "--headless",
-      "--disable-gpu",
-      "--hide-scrollbars",
-      `--window-size=${args.width},${args.height}`,
-      "--virtual-time-budget=5000",
-      `--screenshot=${out}`,
-      url,
-    ],
-    { stdio: "ignore" },
-  );
-  if (result.error) fail(`Could not start the browser: ${result.error.message}`);
+  const { inner, scroll } = await capture(browser, url, out, Number(args.width), Number(args.height));
   if (!existsSync(out)) fail("The browser did not write a screenshot.");
   console.log(out);
+  console.log(`viewport ${inner}px wide, page ${scroll}px wide${scroll > inner ? " (horizontal overflow)" : ""}`);
 }
 
 await main();

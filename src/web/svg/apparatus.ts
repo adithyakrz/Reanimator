@@ -133,7 +133,7 @@ export function apparatusInstrument(opts: ApparatusOptions): SvgNode {
       rect(60, 340, GAUGE_WIDTH, 6, "gauge-track"),
       rect(60, 340, GAUGE_WIDTH * fraction, 6, `gauge-fill gauge-${GAUGE_TONE[state]}`, { "data-fraction": fraction }),
       line(60, 336, 60, 350, "gauge-tick"),
-      textNode(text, 160, 20, "apparatus-text", { "text-anchor": "middle" }),
+      textNode(state.charAt(0).toUpperCase() + state.slice(1), 160, 20, "apparatus-text", { "text-anchor": "middle" }),
     ],
   });
   return { ...svg, attrs: { ...svg.attrs, "data-state": state, "data-arcs": arcState } };

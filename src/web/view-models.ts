@@ -832,3 +832,81 @@ export function busyMessage(state: RequestState): string | null {
   if (state.scan) return "Scanning...";
   return null;
 }
+
+export type PlateSlot = "analyze" | "test" | "patch" | "prove" | "apparatus";
+export type PlateSource = "Wellcome Collection" | "Biodiversity Heritage Library";
+
+export interface Plate {
+  id: string;
+  slot: PlateSlot;
+  file: string;
+  title: string;
+  alt: string;
+  source: PlateSource;
+  sourceUrl: string;
+  creator: string;
+  rights: string;
+  attribution: string;
+}
+
+const PLATE_SLOTS: readonly string[] = ["analyze", "test", "patch", "prove", "apparatus"];
+const PLATE_SOURCES: readonly string[] = ["Wellcome Collection", "Biodiversity Heritage Library"];
+const PLATE_HOSTS = ["wellcomecollection.org", "biodiversitylibrary.org"];
+const PLATE_FILE = /^plates\/[A-Za-z0-9._-]+\.(svg|png|jpg|webp)$/;
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function isPlateUrl(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && PLATE_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
+  } catch {
+    return false;
+  }
+}
+
+function toPlate(entry: unknown): Plate | null {
+  if (typeof entry !== "object" || entry === null) return null;
+  const p = entry as Record<string, unknown>;
+  const fileOk = typeof p.file === "string" && PLATE_FILE.test(p.file) && !p.file.includes("..");
+  const valid =
+    fileOk &&
+    PLATE_SLOTS.includes(p.slot as string) &&
+    PLATE_SOURCES.includes(p.source as string) &&
+    isPlateUrl(p.sourceUrl) &&
+    [p.rights, p.title, p.alt, p.creator, p.attribution].every(isNonEmptyString);
+  if (!valid) return null;
+  return {
+    id: isNonEmptyString(p.id) ? p.id : (p.file as string),
+    slot: p.slot as PlateSlot,
+    file: p.file as string,
+    title: p.title as string,
+    alt: p.alt as string,
+    source: p.source as PlateSource,
+    sourceUrl: p.sourceUrl as string,
+    creator: p.creator as string,
+    rights: p.rights as string,
+    attribution: p.attribution as string,
+  };
+}
+
+export function parsePlates(text: string): Plate[] {
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (typeof manifest !== "object" || manifest === null) return [];
+  const { schemaVersion, plates } = manifest as { schemaVersion?: unknown; plates?: unknown };
+  if (schemaVersion !== 1 || !Array.isArray(plates)) return [];
+  const bySlot = new Map<PlateSlot, Plate>();
+  for (const entry of plates) {
+    const plate = toPlate(entry);
+    if (plate !== null && !bySlot.has(plate.slot)) bySlot.set(plate.slot, plate);
+  }
+  return [...bySlot.values()];
+}

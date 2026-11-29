@@ -25,6 +25,7 @@ import {
   initialProgress,
   ledgerTotals,
   logLines,
+  parsePlates,
   progressFromSnapshot,
   progressReducer,
   reportAvailability,
@@ -39,6 +40,8 @@ import {
   type ApiFailure,
   type HistoryItemView,
   type JobRequest,
+  type Plate,
+  type PlateSlot,
   type PropertyDetailView,
   type ProgressState,
   type ReportView,
@@ -162,6 +165,37 @@ async function apiError(res: Response, context: ApiContext): Promise<string> {
 
 class NetworkError extends Error {}
 
+export const PLATES_URL = "/assets/plates/plates.json";
+
+export async function loadPlates(fetchFn: typeof fetch): Promise<Plate[]> {
+  try {
+    const res = await fetchFn(PLATES_URL);
+    return res.ok ? parsePlates(await res.text()) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function plateFigure(doc: Document, plate: Plate): HTMLElement {
+  const figure = el(doc, "figure", undefined, "plate");
+  figure.setAttribute("data-slot", plate.slot);
+  const img = el(doc, "img");
+  img.src = `/assets/${plate.file}`;
+  img.alt = plate.alt;
+  const link = el(doc, "a", plate.source);
+  link.href = plate.sourceUrl;
+  link.rel = "noopener noreferrer";
+  const caption = el(doc, "figcaption");
+  caption.append(
+    el(doc, "strong", plate.title),
+    el(doc, "span", ` by ${plate.creator}. `),
+    link,
+    el(doc, "span", `. ${plate.rights}. ${plate.attribution}`),
+  );
+  figure.append(img, caption);
+  return figure;
+}
+
 export function startApp(env: AppEnv): void {
   const doc = env.document;
   const byId = (id: string): HTMLElement => {
@@ -188,6 +222,10 @@ export function startApp(env: AppEnv): void {
   let busyTargets: HTMLElement[] = [];
   let tombstoneButtons: HTMLElement[] = [];
   let figureCount = 0;
+  let plates: Plate[] = [];
+
+  const plateNodes = (slot: PlateSlot): Node[] =>
+    plates.filter((p) => p.slot === slot).map((p) => plateFigure(doc, p));
 
   const stateBlock = (
     role: "status" | "alert",
@@ -559,6 +597,7 @@ export function startApp(env: AppEnv): void {
       svgEl(doc, apparatusInstrument(options)),
       el(doc, "p", apparatusText(options), "apparatus-state"),
       gauge(doc, { label: "Charge", value: Math.round(chargeFraction(state, m.progress) * 100), max: 100, unit: "%" }),
+      ...plateNodes("apparatus"),
     );
   };
 
@@ -577,6 +616,7 @@ export function startApp(env: AppEnv): void {
       "instrument analyze",
       svgEl(doc, analyzeInstrument({ id: "run-analyze", anatomy, status: m.progress.steps.analyze.status })),
       ...compared,
+      ...plateNodes("analyze"),
     );
   };
 
@@ -595,6 +635,7 @@ export function startApp(env: AppEnv): void {
       "instrument test",
       svgEl(doc, testInstrument({ id: "run-test", chart, status: m.progress.steps.test.status })),
       ...gauges,
+      ...plateNodes("test"),
     );
   };
 
@@ -714,8 +755,18 @@ export function startApp(env: AppEnv): void {
     apparatusRegion(m, apparatusState(m.progress, m.hasJob)),
     analyzeRegion(m),
     testRegion(m),
-    region("Patch", "instrument patch", svgEl(doc, patchInstrument({ id: "run-patch", step: m.progress.steps.patch }))),
-    region("Prove", "instrument prove", svgEl(doc, proveInstrument({ id: "run-prove", report: m.report, hash: m.hash }))),
+    region(
+      "Patch",
+      "instrument patch",
+      svgEl(doc, patchInstrument({ id: "run-patch", step: m.progress.steps.patch })),
+      ...plateNodes("patch"),
+    ),
+    region(
+      "Prove",
+      "instrument prove",
+      svgEl(doc, proveInstrument({ id: "run-prove", report: m.report, hash: m.hash })),
+      ...plateNodes("prove"),
+    ),
     region("Details", "details", ...(m.report === null ? stepDetails(m) : reportDetails(m.jobId, m.report))),
     logRegion(m),
   ];
@@ -886,6 +937,9 @@ export function startApp(env: AppEnv): void {
       const report = model.report;
       if (report === null) return;
       const view = reportView(report, jobId);
+      lineState = model.progress;
+      hasJob = true;
+      renderLine();
       replaceContent(
         views.report,
         el(doc, "h2", `Report for ${report.package.name}@${report.package.version}`),
@@ -924,9 +978,19 @@ export function startApp(env: AppEnv): void {
     void loadReport(route.jobId);
   };
 
+  // The hash is the router, so following href="#main" would leave the current view.
+  doc.getElementById("skip-link")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    doc.getElementById("main")?.focus();
+  });
   renderLine();
   env.onHashChange(render);
   render();
+  void loadPlates(env.fetch).then((loaded) => {
+    if (loaded.length === 0) return;
+    plates = loaded;
+    if (parseRoute(env.getHash()).view !== "graveyard") render();
+  });
   void pollHealth();
   setInterval(() => void pollHealth(), HEALTH_POLL_MS);
 }
