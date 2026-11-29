@@ -1,5 +1,5 @@
 // Needs Node 22+ (global WebSocket). Sets the viewport through DevTools so the size is exact at any width.
-// Usage: node scripts/screenshot.mjs --url <url> --out <png> [--width 1280] [--height 800] [--full true] [--settle 1500] [--resurrect <Package_Spec>]
+// Usage: node scripts/screenshot.mjs --url <url> --out <png> [--width 1280] [--height 800] [--full true] [--settle 1500] [--resurrect <Package_Spec>] [--click <selector>]
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fail, findBrowser, launchBrowser, sleep } from "./lib/chrome.mjs";
@@ -55,6 +55,14 @@ async function capture(browser, url, out, args) {
     await cdp.send("Page.navigate", { url });
     await loaded;
     await sleep(Number(args.settle));
+    if (args.click !== undefined) {
+      const clicked = await cdp.send("Runtime.evaluate", {
+        expression: `(() => { const target = document.querySelector(${JSON.stringify(args.click)}); if (!target) return false; target.click(); return true; })()`,
+        returnByValue: true,
+      });
+      if (clicked.result.value !== true) throw new Error(`No element matches --click ${args.click}.`);
+      await sleep(Number(args.settle));
+    }
     const probe = await cdp.send("Runtime.evaluate", {
       expression: "JSON.stringify({ inner: innerWidth, scroll: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight })",
       returnByValue: true,

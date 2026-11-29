@@ -28,7 +28,6 @@ export type RevivedView =
 
 const ESM_ENTRY = "esm/index.mjs";
 const MANIFEST = "package.json";
-export const EVIDENCE_NOTE = "This is evidence from random testing, not formal proof.";
 
 const withFullStop = (text: string): string => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 const listed = (files: readonly string[]): string => files.join(", ");
@@ -64,7 +63,7 @@ export function failureLine(p: PropertyResult): string {
 
 function verdictLabel(report: EquivalenceReport): { label: string; tone: RevivedTone; note: string | null; failures: string[] } {
   if (report.verdict === "pass" && report.functionsCompared >= 1) {
-    return { label: "Patched, no differences found on the sampled inputs", tone: "pass", note: EVIDENCE_NOTE, failures: [] };
+    return { label: "Patched, no differences found on the sampled inputs", tone: "pass", note: null, failures: [] };
   }
   if (report.verdict === "fail") {
     const failures = report.properties.filter((p) => p.result === "fail").map(failureLine);

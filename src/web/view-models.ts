@@ -395,51 +395,143 @@ function withFullStop(text: string): string {
 }
 
 export const METHOD_SENTENCE =
-  "Reanimator ran the original package and the patched version on the same seeded random inputs and compared their results. This is evidence of equivalence, not formal proof.";
+  "We run the original and the patched package on the same seeded random inputs and compare the results. This is evidence, not formal proof.";
+export const STOPPED_DISCLAIMER = "Random testing is evidence, not formal proof.";
+export const BUILD_HELP = "CJS = loaded with require(). ESM = loaded with import. The patch adds the ESM entry, and we test both.";
+export const BANNER_FUNCTION_CAP = 3;
 
 export interface VerdictBanner {
   verdictText: ReportView["verdictText"];
   verdictClass: ReportView["verdictClass"];
-  body: string;
+  lines: string[];
   text: string;
   method: string;
+  meaning: string[];
 }
 
-function stopDetail(stop: { step: StepName; reason: string }, packageSpec: string): string {
-  const notice = describeStop(stop, packageSpec);
-  return withFullStop(plainTerms(notice.kind === "step-failed" ? stop.reason : notice.message));
+type BuildName = "cjs" | "esm";
+const BUILD_ORDER: readonly BuildName[] = ["esm", "cjs"];
+
+function failingBuilds(p: PropertyResult, pick: (e: PropertyResult["entryPoints"]["cjs"]) => number): BuildName[] {
+  return BUILD_ORDER.filter((b) => pick(p.entryPoints[b]) > 0);
 }
 
-function stoppedBody(report: EquivalenceReport, stop: { step: StepName; reason: string }): string {
-  const compared =
-    report.functionsCompared === 0
-      ? "Nothing was compared."
-      : `${ofTotal(report.functionsCompared, report.functionsTotal, "function")} were compared before it stopped.`;
-  return `the run stopped at ${STEP_LABEL[stop.step]}: ${stopDetail(stop, report.package.name)} ${compared}`;
+function buildCount(p: PropertyResult, b: BuildName, pick: (e: PropertyResult["entryPoints"]["cjs"]) => number): string {
+  return `${pick(p.entryPoints[b])} of ${p.entryPoints[b].casesRun}`;
 }
 
-function differedIn(c: ComparisonCounts): string {
-  const perEntryPoint = `${ofTotal(c.mismatches, c.comparisons, "comparison")}`;
-  if (c.mismatchInputs !== null) {
-    return `on ${ofTotal(c.mismatchInputs, c.inputs, "input")} (${perEntryPoint}, each input run through CommonJS and ESM)`;
+function inputsOf(p: PropertyResult, b: BuildName): string {
+  return plural(p.entryPoints[b].casesRun, "input");
+}
+
+function differencePhrase(p: PropertyResult): string | null {
+  const pick = (e: PropertyResult["entryPoints"]["cjs"]): number => e.mismatches;
+  const [first, second] = failingBuilds(p, pick) as [BuildName | undefined, BuildName | undefined];
+  if (first === undefined) return null;
+  const head = `differs in ${buildCount(p, first, pick)} ${inputsOf(p, first)}`;
+  if (second === undefined) return `${head} (${ENTRY_POINT_LABEL[first]} build only)`;
+  return `${head} with ${ENTRY_POINT_LABEL[first]} and ${buildCount(p, second, pick)} with ${ENTRY_POINT_LABEL[second]}`;
+}
+
+function timeoutPhrase(p: PropertyResult): string | null {
+  const pick = (e: PropertyResult["entryPoints"]["cjs"]): number => e.timeouts;
+  const [first, second] = failingBuilds(p, pick) as [BuildName | undefined, BuildName | undefined];
+  if (first === undefined) return null;
+  const head = `${buildCount(p, first, pick)} ${inputsOf(p, first)} timed out with ${ENTRY_POINT_LABEL[first]}`;
+  return second === undefined ? head : `${head} and ${buildCount(p, second, pick)} with ${ENTRY_POINT_LABEL[second]}`;
+}
+
+export function functionDifference(p: PropertyResult): string {
+  const differs = differencePhrase(p);
+  const timedOut = timeoutPhrase(p);
+  if (differs !== null && timedOut !== null) return `${p.functionName} ${differs}; ${timedOut}.`;
+  if (differs !== null) return `${p.functionName} ${differs}.`;
+  if (timedOut !== null) return `${p.functionName}: ${timedOut}.`;
+  return `${p.functionName} failed.`;
+}
+
+function isFailing(p: PropertyResult): boolean {
+  return p.mismatches > 0 || p.timeouts > 0;
+}
+
+function exclusionSentence(report: EquivalenceReport): string[] {
+  const k = report.excludedFunctions.length;
+  if (k === 0) return [];
+  return [`${k} ${plural(k, "function")} ${k === 1 ? "was" : "were"} excluded because the original gave different results on repeated runs.`];
+}
+
+function stopSentence(report: EquivalenceReport, stop: { step: StepName; reason: string }): string {
+  const notice = describeStop(stop, report.package.name);
+  if (notice.kind === "no-patch-applied") return "No patch applied: the package already supports both require() and import.";
+  if (notice.kind === "package-not-found") return "The package was not found in the npm registry.";
+  if (notice.kind === "no-testable-exports") return "No testable exports were found in this package.";
+  if (stop.step === "patch" && /ESM-only/i.test(stop.reason)) {
+    return "No patch applied: the package is ESM-only; Reanimator only patches CommonJS-only packages.";
   }
-  return `in ${perEntryPoint} (${c.inputs} ${plural(c.inputs, "input")}, each run through CommonJS and ESM)`;
+  return `The run stopped at ${STEP_LABEL[stop.step]}: ${withFullStop(plainTerms(stop.reason))}`;
 }
 
-function comparisonFailBody(report: EquivalenceReport, c: ComparisonCounts): string {
-  const functions = `across ${ofTotal(c.failingFunctions, report.functionsCompared, "function")}`;
-  const timeouts = c.timeouts === 0 ? "" : ` ${ofTotal(c.timeouts, c.comparisons, "comparison")} timed out.`;
-  if (c.mismatches === 0) return `${ofTotal(c.timeouts, c.comparisons, "comparison")} timed out, ${functions}.`;
-  return `the patched version behaved differently from the original ${differedIn(c)}, ${functions}.${timeouts}`;
+function stopMeaning(report: EquivalenceReport, stop: { step: StepName; reason: string }): string {
+  const notice = describeStop(stop, report.package.name);
+  if (notice.kind === "no-patch-applied") return "There is nothing to install: the package already works with both require() and import, so it needs no patch.";
+  if (notice.kind === "package-not-found") return "There is nothing to install: Reanimator could not download the package. Check the name and the version.";
+  if (stop.step === "patch" && /ESM-only/i.test(stop.reason)) return "There is nothing to install: Reanimator does not patch packages that are already ESM-only.";
+  return `There is nothing to install: the run stopped at ${STEP_LABEL[stop.step]} before a patched package could be compared.`;
 }
 
-function passBody(report: EquivalenceReport, c: ComparisonCounts): string {
-  const m = report.functionsCompared;
-  const scope =
-    m === report.functionsTotal
-      ? `in ${ofTotal(m, m, "function")}`
-      : `in ${ofTotal(m, m, "compared function")} (${report.functionsTotal - m} of ${report.functionsTotal} ${plural(report.functionsTotal, "function")} not compared)`;
-  return `no differences found across ${c.inputs} ${plural(c.inputs, "input")} ${scope}.`;
+function failLines(report: EquivalenceReport): string[] {
+  const c = report.functionsCompared;
+  const failing = sortedPropertyRows(report.properties.filter(isFailing));
+  const same = Math.max(0, c - failing.length);
+  const head = `${same} of ${c} ${plural(c, "function")} ${c === 1 ? "behaves" : "behave"} identically in the original and the patched version.`;
+  const shown = failing.slice(0, BANNER_FUNCTION_CAP).map(functionDifference);
+  const more = failing.length - shown.length;
+  const tail = more > 0 ? [`And ${more} more ${plural(more, "function")} ${more === 1 ? "differs" : "differ"}.`] : [];
+  return [head, ...shown, ...tail, ...exclusionSentence(report)];
+}
+
+function passLines(report: EquivalenceReport): string[] {
+  const c = report.functionsCompared;
+  const inputs = report.properties.reduce((sum, p) => sum + p.casesRun, 0);
+  const partial = report.excludedFunctions.length > 0 || c < report.functionsTotal;
+  const across = `across ${inputs} ${plural(inputs, "input")}`;
+  const head =
+    c === 1
+      ? `The ${partial ? "compared " : ""}function behaves identically ${across}.`
+      : `All ${c} ${partial ? "compared " : ""}functions behave identically ${across} (${report.casesPerProperty} per function).`;
+  return [head, ...exclusionSentence(report)];
+}
+
+function nothingComparedLines(report: EquivalenceReport): string[] {
+  if (report.functionsTotal === 0) return ["No functions were compared because the package exposes no functions to compare."];
+  if (report.excludedFunctions.length === 0) return [`No functions were compared out of ${report.functionsTotal}.`];
+  return ["No functions were compared.", ...exclusionSentence(report)];
+}
+
+function failMeaning(report: EquivalenceReport): string[] {
+  const failing = report.properties.filter(isFailing);
+  const builds = BUILD_ORDER.filter((b) => failing.some((p) => failingBuilds(p, (e) => e.mismatches + e.timeouts).includes(b)));
+  const which =
+    builds.length === 2
+      ? "Both the CJS and the ESM build of the patched package behave differently from the original."
+      : builds.length === 1
+        ? `The ${ENTRY_POINT_LABEL[builds[0]!]} build of the patched package behaves differently from the original; the ${ENTRY_POINT_LABEL[builds[0] === "esm" ? "cjs" : "esm"]} build matched.`
+        : "The patched package behaves differently from the original.";
+  return [which, "The patched package is not verified equivalent. Check the differences under Original vs Patched before you use it."];
+}
+
+function meaningFor(report: EquivalenceReport, verdict: Verdict): string[] {
+  const stop = report.stoppedAt ?? null;
+  if (stop !== null) return [stopMeaning(report, stop), BUILD_HELP];
+  if (verdict === "pass") {
+    return [
+      "The patched package returned the same results as the original on every sampled input, so it is reasonable to try.",
+      "Random inputs cannot cover every case, so run your own tests before you rely on it.",
+      BUILD_HELP,
+    ];
+  }
+  if (verdict === "fail") return [...failMeaning(report), BUILD_HELP];
+  return ["No function was compared, so there is no evidence either way about the patched package.", BUILD_HELP];
 }
 
 function inconclusiveBody(report: EquivalenceReport): string {
@@ -453,17 +545,102 @@ function bannerVerdict(report: EquivalenceReport): Verdict {
   return report.verdict === "pass" && !(report.functionsCompared >= 1) ? "inconclusive" : report.verdict;
 }
 
+function bannerLines(report: EquivalenceReport, verdict: Verdict): string[] {
+  const stop = report.stoppedAt ?? null;
+  if (stop !== null) return [stopSentence(report, stop), "Nothing was compared."];
+  if (!(report.functionsCompared >= 1)) return nothingComparedLines(report);
+  return verdict === "pass" ? passLines(report) : failLines(report);
+}
+
 export function verdictBanner(report: EquivalenceReport): VerdictBanner {
   const verdict = bannerVerdict(report);
-  const counts = comparisonCounts(report);
-  const stop = report.stoppedAt ?? null;
-  let body: string;
-  if (stop !== null) body = stoppedBody(report, stop);
-  else if (verdict === "pass") body = passBody(report, counts);
-  else if (verdict === "fail") body = comparisonFailBody(report, counts);
-  else body = inconclusiveBody(report);
+  const lines = bannerLines(report, verdict);
+  const compared = (report.stoppedAt ?? null) === null && report.functionsCompared >= 1;
   const verdictText = VERDICT_TEXT[verdict];
-  return { verdictText, verdictClass: VERDICT_CLASS[verdict], body, text: `${verdictText}: ${body}`, method: METHOD_SENTENCE };
+  return {
+    verdictText,
+    verdictClass: VERDICT_CLASS[verdict],
+    lines,
+    text: lines.join(" "),
+    method: compared ? METHOD_SENTENCE : STOPPED_DISCLAIMER,
+    meaning: meaningFor(report, verdict),
+  };
+}
+
+export type DiffLineKind = "header" | "hunk" | "add" | "remove" | "context";
+
+export interface DiffLineView {
+  kind: DiffLineKind;
+  text: string;
+}
+
+export const DIFF_LINE_CAP = 400;
+
+const DIFF_HEADER = /^(diff |index |--- |\+\+\+ |new file mode|deleted file mode|similarity index|rename (from|to) |old mode|new mode|Binary files)/;
+
+function diffLineKind(line: string): DiffLineKind {
+  if (DIFF_HEADER.test(line)) return "header";
+  if (line.startsWith("@@")) return "hunk";
+  if (line.startsWith("+")) return "add";
+  if (line.startsWith("-")) return "remove";
+  return "context";
+}
+
+export function diffLines(text: string, cap = DIFF_LINE_CAP): { lines: DiffLineView[]; total: number } {
+  const all = text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
+  const total = text === "" ? 0 : all.length;
+  const lines = total === 0 ? [] : all.slice(0, Math.max(0, cap)).map((line) => ({ kind: diffLineKind(line), text: line }));
+  return { lines, total };
+}
+
+export type PropertyRowGroup = "fail" | "timeout" | "pass";
+
+const GROUP_RANK: Record<PropertyRowGroup, number> = { fail: 0, timeout: 1, pass: 2 };
+
+export function propertyRowGroup(row: Pick<ReportRow, "mismatches" | "timeouts">): PropertyRowGroup {
+  if (row.mismatches > 0) return "fail";
+  return row.timeouts > 0 ? "timeout" : "pass";
+}
+
+export function sortedPropertyRows<T extends Pick<ReportRow, "mismatches" | "timeouts">>(rows: readonly T[]): T[] {
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => GROUP_RANK[propertyRowGroup(a.row)] - GROUP_RANK[propertyRowGroup(b.row)] || a.index - b.index)
+    .map((entry) => entry.row);
+}
+
+export const PASSING_VISIBLE_MAX = 5;
+
+/** Passing rows are collapsed unless every row passes and there are few of them. */
+export function passingCollapsed(failing: number, passing: number): boolean {
+  if (passing === 0) return false;
+  return failing > 0 || passing > PASSING_VISIBLE_MAX;
+}
+
+export const MISMATCH_ROWS_SHOWN = 5;
+export const MISMATCH_OPEN_COUNT = 3;
+
+export interface MismatchGroupView {
+  detail: PropertyDetailView;
+  open: boolean;
+  shown: number;
+  stored: number;
+  caption: string;
+}
+
+export function mismatchGroups(report: EquivalenceReport): MismatchGroupView[] {
+  const failing = report.properties.filter(isFailing);
+  const ordered = [...failing.filter((p) => p.mismatches > 0), ...failing.filter((p) => p.mismatches === 0)];
+  let opened = 0;
+  return ordered.map((p) => {
+    const detail = propertyDetails(p, MISMATCH_ROWS_SHOWN) as PropertyDetailView;
+    const stored = p.entryPoints.cjs.mismatchDetails.length + p.entryPoints.esm.mismatchDetails.length;
+    const open = p.mismatches > 0 && opened < MISMATCH_OPEN_COUNT;
+    if (open) opened += 1;
+    const shown = detail.mismatches.length;
+    const capNote = stored < p.mismatches ? ` The report stores ${stored} of the ${p.mismatches} mismatches.` : "";
+    return { detail, open, shown, stored, caption: `Showing ${shown} of ${p.mismatches} ${p.mismatches === 1 ? "mismatch" : "mismatches"} for ${p.functionName}.${capNote}` };
+  });
 }
 
 /** The apparatus sentence for a finished report: the failing stage and reason, or the main cause. */

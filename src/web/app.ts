@@ -5,7 +5,22 @@ import type { EquivalenceReport, StepName } from "../report/report.js";
 import type { ScanResult } from "../scanner/scanner.js";
 import type { DeliverableView, JobSnapshot, JobSummary } from "../server/api-types.js";
 import { revivedView } from "./revived-view.js";
-import { badge, button, clockTime, dataTable, frame, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone, type TableCell } from "./components.js";
+import {
+  badge,
+  button,
+  clockTime,
+  dataTable,
+  frame,
+  gauge,
+  logView,
+  panel,
+  svgEl,
+  termLabel,
+  withTerms,
+  type BadgeTone,
+  type GaugeTone,
+  type TableCell,
+} from "./components.js";
 import { analyzeInstrument } from "./svg/analyze.js";
 import { apparatusInstrument, apparatusText } from "./svg/apparatus.js";
 import { jarGlyph } from "./svg/jar.js";
@@ -18,8 +33,13 @@ import {
   anatomyFrom,
   apparatusCause,
   apparatusState,
+  BUILD_HELP,
   comparisonCounts,
-  mismatchSamples,
+  diffLines,
+  mismatchGroups,
+  passingCollapsed,
+  propertyRowGroup,
+  sortedPropertyRows,
   plainTerms,
   RESULT_LABEL,
   STAGE_STATE_LABEL,
@@ -66,11 +86,12 @@ import {
   type ApiContext,
   type ApiFailure,
   type HistoryItemView,
-  type MismatchView,
   type JobRequest,
+  type MismatchGroupView,
   type Plate,
   type PlateSlot,
-  type PropertyDetailView,
+  type PropertyRowGroup,
+  type VerdictBanner,
   type ProgressState,
   type ReportView,
   type RequestAction,
@@ -96,9 +117,20 @@ interface RunModel {
   logNode?: HTMLElement;
   /** Undefined until a finished snapshot has been read. */
   deliverable?: DeliverableView | null;
+  diff?: DiffState;
 }
 
-const COMPARISON_ID = "original-vs-patched";
+/** Kept on the model so a re-render keeps the diff open and does not fetch it again. */
+interface DiffState {
+  open: boolean;
+  text: string | null;
+}
+
+type Page = "progress" | "report";
+
+const comparisonId = (page: Page): string => `${page}-original-vs-patched`;
+const DIFF_SUMMARY = "What the patch changed";
+const DIFF_LINK = "See what the patch changed";
 
 type SnapshotResult = { kind: "ok"; snapshot: JobSnapshot } | { kind: "unknown" } | { kind: "error"; message: string };
 
@@ -798,17 +830,11 @@ export function startApp(env: AppEnv): void {
     return item;
   };
 
-  const downloadButton = (label: string, href: string, filename: string, tone: "primary" | "quiet" = "quiet"): HTMLElement => {
+  const downloadButton = (label: string, href: string, filename: string, tone: "primary" | "quiet" | "strong" = "quiet"): HTMLElement => {
     const anchor = button(doc, { label, href, tone }) as HTMLAnchorElement;
     anchor.href = href;
     anchor.download = filename;
     return anchor;
-  };
-
-  const verdictBadge = (view: ReportView): HTMLElement => {
-    const shown = badge(doc, view.verdictText, VERDICT_TONE[view.verdictClass]);
-    shown.className = `verdict ${view.verdictClass} ${shown.className}`;
-    return shown;
   };
 
   const region = (title: string, className: string, ...children: Node[]): HTMLElement =>
@@ -996,74 +1022,95 @@ export function startApp(env: AppEnv): void {
   const notShown = (count: number, noun: string): HTMLElement[] =>
     count > 0 ? [el(doc, "p", `${count} more ${noun} not shown`, "muted not-shown")] : [];
 
-  const propertyDetailBlock = (detail: PropertyDetailView): HTMLElement => {
+  const countOf = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+  const buildLabel = (name: string): HTMLElement => termLabel(doc, name, BUILD_HELP);
+
+  const termParagraph = (text: string, className: string, seen?: Set<string>): HTMLElement => {
+    const node = el(doc, "p", undefined, className);
+    node.append(...withTerms(doc, text, BUILD_HELP, seen));
+    return node;
+  };
+
+  const mismatchGroupBlock = (group: MismatchGroupView): HTMLElement => {
+    const detail = group.detail;
     const block = el(doc, "details", undefined, "property-detail");
+    if (group.open) block.setAttribute("open", "");
     block.append(
-      el(doc, "summary", `${detail.functionName}: ${detail.mismatchCount} mismatches, ${detail.timeoutCount} timeouts`),
+      el(
+        doc,
+        "summary",
+        `${detail.functionName}: ${countOf(detail.mismatchCount, "mismatch", "mismatches")}, ${countOf(detail.timeoutCount, "timeout", "timeouts")}`,
+      ),
     );
     if (detail.mismatchCount > 0) {
       block.append(
+        el(doc, "p", group.caption, "mismatch-count"),
         dataTable(doc, {
           caption: `Mismatches for ${detail.functionName}`,
-          columns: ["Function", "Input", "Entry point", "Original output", "Patched output"],
-          rows: detail.mismatches.map((m) => [m.functionName, m.input, m.entryPoint, m.originalResult, m.patchedResult]),
-          className: "value-table",
+          hideCaption: true,
+          columns: ["Input", "Original output", "Patched output", "Build"],
+          rows: detail.mismatches.map((m) => [m.input, m.originalResult, m.patchedResult, buildLabel(m.entryPoint)]),
+          className: "value-table mismatch-table",
+          regionLabel: `Mismatches for ${detail.functionName}, scrolls sideways`,
         }),
-        ...notShown(detail.mismatchesNotShown, "mismatches"),
       );
     }
     if (detail.timeoutCount > 0) {
       const list = el(doc, "ul", undefined, "timeout-list");
-      list.append(
-        ...detail.timeouts.map((t) =>
-          el(doc, "li", `${t.entryPoint}, case ${t.caseIndex}: the ${t.side.toLowerCase()} timed out (${TIMEOUT_REASON[t.reason]})`),
-        ),
-      );
+      for (const t of detail.timeouts) {
+        const item = el(doc, "li");
+        item.append(buildLabel(t.entryPoint), `, case ${t.caseIndex}: the ${t.side.toLowerCase()} timed out (${TIMEOUT_REASON[t.reason]})`);
+        list.append(item);
+      }
       block.append(el(doc, "p", `Timeout cases: ${detail.timeoutCount}`), list, ...notShown(detail.timeoutsNotShown, "timeout cases"));
     }
     return block;
   };
 
-  const functionCell = (m: MismatchView): HTMLElement => {
-    const holder = el(doc, "span", undefined, "function-cell");
-    holder.append(el(doc, "span", m.functionName, "value"), " ", el(doc, "span", m.entryPoint, "entry-label"));
-    return holder;
-  };
-
-  const comparisonRegion = (report: EquivalenceReport): HTMLElement => {
-    const samples = mismatchSamples(report);
-    const timeouts = comparisonCounts(report).timeouts;
-    let body: HTMLElement;
+  const comparisonRegion = (report: EquivalenceReport, page: Page): HTMLElement => {
+    const groups = mismatchGroups(report);
+    let body: Node[];
     if (report.stoppedAt || report.functionsCompared === 0) {
-      body = emptyBlock("Nothing was compared.");
-    } else if (samples.total === 0) {
-      body = emptyBlock(
-        timeouts === 0
-          ? "No mismatches: the original and patched versions returned the same results for every compared input."
-          : `No mismatches, but ${timeouts} ${timeouts === 1 ? "comparison" : "comparisons"} timed out. The timeouts are listed under All mismatch details by function.`,
-      );
+      body = [emptyBlock("Nothing was compared.")];
+    } else if (groups.length === 0) {
+      body = [emptyBlock("No mismatches: the original and patched versions returned the same results for every compared input.")];
     } else {
-      body = dataTable(doc, {
-        caption: `Showing ${samples.shown} of ${samples.total} mismatches`,
-        columns: ["Function", "Input", "Original output", "Patched output"],
-        rows: samples.rows.map((m) => [functionCell(m), m.input, m.originalResult, m.patchedResult]),
-        className: "value-table comparison-table",
-      });
+      body = groups.map(mismatchGroupBlock);
     }
-    const section = region("Original vs Patched", "comparison", body);
-    section.id = COMPARISON_ID;
+    const section = region("Original vs Patched", "comparison", ...body);
+    section.id = comparisonId(page);
     section.setAttribute("tabindex", "-1");
     return section;
   };
 
-  const bannerBlock = (report: EquivalenceReport): HTMLElement => {
-    const banner = verdictBanner(report);
+  const bannerBlock = (banner: VerdictBanner): HTMLElement => {
     const block = el(doc, "div", undefined, "verdict-banner");
     block.setAttribute("data-verdict", banner.verdictText.toLowerCase());
-    const summary = el(doc, "p", undefined, "verdict-summary");
-    summary.append(el(doc, "strong", banner.verdictText, `verdict-word ${banner.verdictClass}`), `: ${banner.body}`);
-    block.append(summary, el(doc, "p", banner.method, "verdict-method"));
+    const stamp = el(doc, "p", undefined, "verdict-stamp");
+    stamp.append(el(doc, "span", "Verdict: ", "visually-hidden"), el(doc, "span", banner.verdictText, `verdict-word ${banner.verdictClass}`));
+    const seen = new Set<string>();
+    const lines = el(doc, "div", undefined, "verdict-lines");
+    lines.append(...banner.lines.map((line) => termParagraph(line, "verdict-line", seen)));
+    lines.append(el(doc, "p", banner.method, "verdict-method"));
+    block.append(stamp, lines);
     return block;
+  };
+
+  const meaningBlock = (banner: VerdictBanner): HTMLElement => {
+    const section = el(doc, "section", undefined, "meaning");
+    const heading = el(doc, "h3", "What this means");
+    figureCount += 1;
+    heading.id = `meaning-title-${figureCount}`;
+    section.setAttribute("aria-labelledby", heading.id);
+    const seen = new Set<string>();
+    section.append(
+      heading,
+      ...banner.meaning.map((line) =>
+        line === BUILD_HELP ? el(doc, "p", line, "meaning-line build-help") : termParagraph(line, "meaning-line", seen),
+      ),
+    );
+    return section;
   };
 
   const reportLinks = (): HTMLElement => {
@@ -1075,12 +1122,13 @@ export function startApp(env: AppEnv): void {
     return links;
   };
 
-  const stopNoticeBlock = (report: EquivalenceReport, view: ReportView): HTMLElement => {
+  const stopNoticeBlock = (report: EquivalenceReport, view: ReportView, page: Page): HTMLElement => {
     const stop = report.stoppedAt as NonNullable<EquivalenceReport["stoppedAt"]>;
     const notice = describeStop(stop, report.package.name);
     const block = errorBlock(notice.message);
     block.classList.add("stop-notice", `stop-${notice.kind}`);
-    block.append(el(doc, "p", `Verdict: ${view.verdictText}`, "verdict-line"), el(doc, "p", view.disclaimer, "disclaimer"));
+    block.append(el(doc, "p", `Verdict: ${view.verdictText}`, "stop-verdict"));
+    if (page === "progress") block.append(el(doc, "p", view.disclaimer, "disclaimer"));
     return block;
   };
 
@@ -1119,13 +1167,96 @@ export function startApp(env: AppEnv): void {
     return holder;
   };
 
-  const jumpToComparison = (): void => {
-    const target = doc.getElementById(COMPARISON_ID);
+  const jumpToComparison = (page: Page) => (): void => {
+    const target = doc.getElementById(comparisonId(page));
     target?.scrollIntoView?.({ block: "start" });
     target?.focus();
   };
 
-  const revivedSection = (m: RunModel, report: EquivalenceReport): HTMLElement[] => {
+  const renderDiff = (body: HTMLElement, text: string, href: string, file: string): void => {
+    const { lines, total } = diffLines(text);
+    if (total === 0) {
+      body.replaceChildren(el(doc, "p", "The diff is empty.", "muted"));
+      return;
+    }
+    const pre = el(doc, "pre", undefined, "diff-lines");
+    pre.append(...lines.map((line) => el(doc, "span", line.text === "" ? " " : line.text, `diff-line diff-${line.kind}`)));
+    const scroller = el(doc, "div", undefined, "diff-frame");
+    scroller.setAttribute("role", "region");
+    scroller.setAttribute("aria-label", "Patch diff, scrolls sideways");
+    scroller.setAttribute("tabindex", "0");
+    scroller.append(pre);
+    const nodes: Node[] = [scroller];
+    if (total > lines.length) {
+      const more = el(doc, "p", `Showing ${lines.length} of ${total} lines.`, "diff-more");
+      more.append(" ", downloadButton("Download the full diff", href, file));
+      nodes.push(more);
+    }
+    body.replaceChildren(...nodes);
+  };
+
+  const diffView = (state: DiffState, href: string, file: string, id: string): { details: HTMLElement; open: () => void } => {
+    const details = el(doc, "details", undefined, "patch-diff");
+    details.id = id;
+    const summary = el(doc, "summary", DIFF_SUMMARY);
+    const body = el(doc, "div", undefined, "diff-body");
+    details.append(summary, body);
+    let started = false;
+    const load = async (): Promise<void> => {
+      if (started) return;
+      started = true;
+      if (state.text !== null) return renderDiff(body, state.text, href, file);
+      body.replaceChildren(busyBlock("Loading the diff..."));
+      try {
+        const res = await request(href);
+        if (!res.ok) throw new Error(await apiError(res, "load"));
+        state.text = await res.text();
+        renderDiff(body, state.text, href, file);
+      } catch (e) {
+        started = false;
+        body.replaceChildren(errorBlock(`The diff could not be loaded. ${errorMessage(e)}`));
+      }
+    };
+    details.addEventListener("toggle", () => {
+      state.open = (details as HTMLDetailsElement).open;
+      if (state.open) void load();
+    });
+    const open = (): void => {
+      (details as HTMLDetailsElement).open = true;
+      state.open = true;
+      void load();
+      summary.focus();
+    };
+    if (state.open) {
+      details.setAttribute("open", "");
+      void load();
+    }
+    return { details, open };
+  };
+
+  const descriptionWithLink = (text: string, open: (() => void) | null, id: string): HTMLElement => {
+    const description = el(doc, "p", text, "revived-description");
+    if (open === null) return description;
+    const link = el(doc, "a", DIFF_LINK, "diff-link");
+    link.setAttribute("href", `#${id}`);
+    link.addEventListener("click", (event) => {
+      (event as Event).preventDefault?.();
+      open();
+    });
+    description.append(" ", link);
+    return description;
+  };
+
+  const tarballButton = (d: { label: string; href: string; file: string }, tone: string, label: string): HTMLElement => {
+    if (tone === "pass") return downloadButton(d.label, d.href, d.file, "primary");
+    const anchor = downloadButton("", d.href, d.file, "strong");
+    anchor.textContent = "";
+    anchor.append(el(doc, "span", d.label, "btn-main"), el(doc, "span", label, "btn-sub"));
+    anchor.setAttribute("aria-label", `${d.label}, ${label}`);
+    return anchor;
+  };
+
+  const revivedSection = (m: RunModel, report: EquivalenceReport, page: Page): HTMLElement[] => {
     if (m.deliverable === undefined) return [];
     const view = revivedView(report, m.deliverable);
     const opts = { title: "Revived package", headingLevel: 3 as const, className: "revived" };
@@ -1134,54 +1265,126 @@ export function startApp(env: AppEnv): void {
     status.append(badge(doc, view.label, view.tone));
     const nodes: Node[] = [status];
     if (view.note !== null) nodes.push(el(doc, "p", view.note, "revived-note"));
-    if (view.failures.length > 0) {
-      const list = el(doc, "ul", undefined, "revived-failures");
-      list.append(...view.failures.map((line) => el(doc, "li", line)));
-      nodes.push(list, button(doc, { label: "Go to Original vs Patched", tone: "quiet", onClick: jumpToComparison }));
-    }
-    nodes.push(el(doc, "p", view.description, "revived-description"));
+    const deliverable = m.deliverable;
+    const diffId = `${page}-patch-changes`;
+    const diff =
+      deliverable !== null && deliverable.diff !== null && deliverable.downloads.diff !== null
+        ? diffView((m.diff ??= { open: false, text: null }), deliverable.downloads.diff, deliverable.diff.file, diffId)
+        : null;
+    nodes.push(descriptionWithLink(view.description, diff?.open ?? null, diffId));
     if (view.downloads.length > 0) {
       const row = el(doc, "p", undefined, "revived-downloads");
-      row.append(...view.downloads.map((d) => downloadButton(d.label, d.href, d.file, d.file.endsWith(".tgz") && view.tone === "pass" ? "primary" : "quiet")));
+      row.append(
+        ...view.downloads.map((d) => {
+          const anchor = d.file.endsWith(".tgz") ? tarballButton(d, view.tone, view.label) : downloadButton(d.label, d.href, d.file);
+          anchor.classList.add("btn-large");
+          return anchor;
+        }),
+      );
       nodes.push(row);
+    }
+    if (view.failures.length > 0) {
+      nodes.push(button(doc, { label: "Go to Original vs Patched", tone: "quiet", onClick: jumpToComparison(page) }));
     }
     if (view.installCommand !== null) nodes.push(el(doc, "p", "Install it in your project:", "revived-install-label"), commandBlock(view.installCommand));
     if (view.missing !== null) nodes.push(el(doc, "p", view.missing, "revived-missing"));
+    if (diff !== null) nodes.push(diff.details);
     return [panel(doc, opts, ...nodes)];
   };
 
-  const reportDetails = (m: RunModel, report: EquivalenceReport): Node[] => {
-    const jobId = m.jobId;
-    const view = reportView(report, jobId);
+  const propertyCell = (name: string, group: PropertyRowGroup): HTMLElement => {
+    const holder = el(doc, "span", undefined, "property-cell");
+    if (group !== "pass") holder.append(badge(doc, "Fail", "fail"), " ");
+    holder.append(el(doc, "span", name, "property-name"));
+    return holder;
+  };
+
+  const propertiesPanel = (view: ReportView, page: Page): HTMLElement => {
+    const rows = sortedPropertyRows(view.rows);
+    if (rows.length === 0) {
+      return panel(doc, { title: "Properties", headingLevel: 3, className: "properties" }, el(doc, "p", "No properties were run.", "muted"));
+    }
+    const groups = rows.map(propertyRowGroup);
+    const passing = groups.filter((g) => g === "pass").length;
+    const collapsed = passingCollapsed(rows.length - passing, passing);
+    let rowNodes: HTMLElement[] = [];
     const table = dataTable(doc, {
       caption: "Property comparison",
-      columns: ["Property", "Cases", "Mismatches", "Timeouts", "CJS", "ESM"],
-      rows: view.rows.map((row) =>
-        [row.property, String(row.cases), String(row.mismatches), String(row.timeouts), RESULT_LABEL[row.cjs], RESULT_LABEL[row.esm]],
-      ),
+      columns: ["Property", "Cases", "Mismatches", "Timeouts", buildLabel("CJS"), buildLabel("ESM")],
+      rows: rows.map((row, i) => [
+        propertyCell(row.property, groups[i]!),
+        String(row.cases),
+        String(row.mismatches),
+        String(row.timeouts),
+        RESULT_LABEL[row.cjs],
+        RESULT_LABEL[row.esm],
+      ]),
+      className: "properties-table",
+      regionLabel: "Property comparison, scrolls sideways",
+      onRows: (nodes) => {
+        rowNodes = nodes;
+      },
     });
+    table.id = `${page}-properties-table`;
+    const passRows = rowNodes.filter((_, i) => groups[i] === "pass");
+    rowNodes.forEach((row, i) => {
+      row.className = `property-row property-${groups[i]}`;
+    });
+    const nodes: Node[] = [table];
+    if (collapsed) {
+      const label = (expanded: boolean): string =>
+        `${expanded ? "Hide" : "Show"} ${passing} passing ${passing === 1 ? "property" : "properties"}`;
+      let expanded = false;
+      const toggle: HTMLElement = button(doc, {
+        label: label(false),
+        tone: "quiet",
+        onClick: () => {
+          expanded = !expanded;
+          for (const row of passRows) row.hidden = !expanded;
+          toggle.textContent = label(expanded);
+          toggle.setAttribute("aria-expanded", String(expanded));
+        },
+      });
+      toggle.classList.add("passing-toggle");
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("aria-controls", table.id);
+      for (const row of passRows) row.hidden = true;
+      nodes.push(toggle);
+    }
+    return panel(doc, { title: "Properties", headingLevel: 3, className: "properties" }, ...nodes);
+  };
+
+  const evidencePanel = (report: EquivalenceReport, view: ReportView, page: Page): HTMLElement => {
+    const downloads = el(doc, "p", undefined, "evidence-downloads");
+    downloads.append(
+      downloadButton("Download JSON", view.downloads.json, "equivalence-report.json"),
+      downloadButton("Download Markdown", view.downloads.markdown, "equivalence-report.md"),
+    );
+    return panel(
+      doc,
+      { title: "Evidence", headingLevel: 3, className: "evidence" },
+      el(doc, "p", `Seed: ${report.seed}`),
+      ...(page === "progress" ? [el(doc, "p", view.disclaimer, "disclaimer")] : []),
+      downloads,
+    );
+  };
+
+  const reportDetails = (m: RunModel, report: EquivalenceReport, page: Page): Node[] => {
+    const view = reportView(report, m.jobId);
     const excluded = el(doc, "ul");
     excluded.append(...view.excluded.map((e) => el(doc, "li", `${e.functionName}: ${plainTerms(e.reason)}`)));
-    const stopped = report.stoppedAt ? [stopNoticeBlock(report, view)] : [];
-    const allDetails = view.details.length === 0 ? [] : [el(doc, "h4", "All mismatch details by function", "details-heading"), ...view.details.map(propertyDetailBlock)];
+    const stopped = report.stoppedAt ? [stopNoticeBlock(report, view, page)] : [];
     return [
+      comparisonRegion(report, page),
       ...stopped,
-      panel(doc, { title: "Properties", headingLevel: 3 }, table),
-      ...allDetails,
+      propertiesPanel(view, page),
       panel(
         doc,
         { title: "Excluded functions", headingLevel: 3 },
         view.excluded.length === 0 ? el(doc, "p", "None.", "muted") : excluded,
       ),
-      ...revivedSection(m, report),
-      panel(
-        doc,
-        { title: "Evidence", headingLevel: 3 },
-        el(doc, "p", `Seed: ${report.seed}`),
-        el(doc, "p", view.disclaimer, "disclaimer"),
-        downloadButton("Download JSON", view.downloads.json, "equivalence-report.json"),
-        downloadButton("Download Markdown", view.downloads.markdown, "equivalence-report.md"),
-      ),
+      ...(page === "progress" ? revivedSection(m, report, page) : []),
+      evidencePanel(report, view, page),
       reportLinks(),
     ];
   };
@@ -1217,7 +1420,10 @@ export function startApp(env: AppEnv): void {
     return region("Log", "log", m.logNode);
   };
 
-  const runRegions = (m: RunModel): Node[] => [
+  const logRegions = (m: RunModel, page: Page): HTMLElement[] =>
+    page === "report" && logLines(m.logEvents).length === 0 ? [] : [logRegion(m)];
+
+  const runRegions = (m: RunModel, page: Page): Node[] => [
     apparatusRegion(m, apparatusState(m.progress, m.hasJob)),
     analyzeRegion(m),
     testRegion(m),
@@ -1230,12 +1436,12 @@ export function startApp(env: AppEnv): void {
     region(
       "Prove",
       "instrument prove",
-      svgEl(doc, proveInstrument({ id: "run-prove", report: m.report, hash: m.hash })),
+      svgEl(doc, proveInstrument({ id: "run-prove", report: m.report, hash: m.hash, showDisclaimer: page === "progress" })),
       ...(m.report === null ? [noData(m)] : []),
       ...plateNodes("prove"),
     ),
-    region("Details", "details", ...(m.report === null ? stepDetails(m) : reportDetails(m, m.report))),
-    logRegion(m),
+    region("Details", "details", ...(m.report === null ? stepDetails(m) : reportDetails(m, m.report, page))),
+    ...logRegions(m, page),
   ];
 
   const newModel = (jobId: string, packageSpec: string, progress: ProgressState, hasJob: boolean): RunModel => ({
@@ -1339,7 +1545,7 @@ export function startApp(env: AppEnv): void {
     } else {
       void checkLab();
     }
-    const rerender = (): void => replaceContent(views.progress, progressTitle(jobId), liveRun(model), ...runRegions(model));
+    const rerender = (): void => replaceContent(views.progress, progressTitle(jobId), liveRun(model), ...runRegions(model, "progress"));
     rerender();
     const source = new env.EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
     let finished = false;
@@ -1439,15 +1645,14 @@ export function startApp(env: AppEnv): void {
     const rerender = (): void => {
       const report = model.report;
       if (report === null) return;
-      const view = reportView(report, jobId);
+      const banner = verdictBanner(report);
       replaceContent(
         views.report,
         el(doc, "h2", `Report for ${report.package.name}@${report.package.version}`),
-        bannerBlock(report),
-        verdictBadge(view),
-        el(doc, "p", view.coverage, "coverage"),
-        comparisonRegion(report),
-        ...runRegions(model),
+        bannerBlock(banner),
+        meaningBlock(banner),
+        ...revivedSection(model, report, "report"),
+        ...runRegions(model, "report"),
       );
     };
     try {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildReport, buildStoppedReport, type EquivalenceReport, type PropertyResult } from "../../src/report/report.js";
 import type { DeliverableView } from "../../src/server/api-types.js";
-import { describeChanges, EVIDENCE_NOTE, noDeliverableMessage, revivedView } from "../../src/web/revived-view.js";
+import { describeChanges, noDeliverableMessage, revivedView } from "../../src/web/revived-view.js";
 
 const side = (result: "pass" | "fail", mismatches = 0, timeouts = 0) => ({
   casesRun: 100,
@@ -75,9 +75,9 @@ describe("revived package view", () => {
     expect(describeChanges({ added: ["x.mjs"], modified: [], removed: [] }, false)).toBe("Added: x.mjs. No source code was modified.");
   });
 
-  it("labels a pass with the evidence note once", () => {
+  it("labels a pass without a disclaimer, which the report page states once in its banner", () => {
     const view = revivedView(report([property("isOdd", side("pass"), side("pass"))]), deliverable);
-    expect(view).toMatchObject({ kind: "available", label: "Patched, no differences found on the sampled inputs", tone: "pass", note: EVIDENCE_NOTE });
+    expect(view).toMatchObject({ kind: "available", label: "Patched, no differences found on the sampled inputs", tone: "pass", note: null });
     if (view.kind !== "available") throw new Error("expected a deliverable");
     expect(view.installCommand).toBe("npm install ./demo-1.0.0-reanimated.tgz");
     expect(view.downloads.map((d) => [d.label, d.href, d.file])).toEqual([

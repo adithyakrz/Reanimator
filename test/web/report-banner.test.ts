@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   buildReport,
@@ -10,11 +11,12 @@ import {
 } from "../../src/report/report.js";
 import {
   apparatusCause,
-  comparisonCounts,
+  BUILD_HELP,
   METHOD_SENTENCE,
   mismatchSamples,
   plainTerms,
   SAMPLE_CAP,
+  STOPPED_DISCLAIMER,
   verdictBanner,
 } from "../../src/web/view-models.js";
 
@@ -68,77 +70,160 @@ function compared(properties: PropertyResult[], functionsTotal = properties.leng
 }
 
 describe("verdictBanner", () => {
-  it("states a PASS with the real input and function counts and the fixed method sentence", () => {
-    const banner = verdictBanner(compared([passing("a"), passing("b")]));
-    expect(banner.text).toBe("PASS: no differences found across 200 inputs in 2 of 2 functions.");
-    expect(banner.verdictClass).toBe("verdict-pass");
-    expect(banner.method).toBe(METHOD_SENTENCE);
-    expect(banner.method).toContain("evidence of equivalence, not formal proof");
-  });
-
-  it("counts comparisons, not inputs, when capped details hide which inputs failed", () => {
-    const cases = Array.from({ length: 48 }, (_, i) => i);
-    const failing = property("Request", entry(100, cases, "Request", "cjs"), entry(100, cases, "Request", "esm"));
-    const report = compared([failing, ...Array.from({ length: 14 }, (_, i) => passing(`f${i}`))]);
-    expect(report.properties[0]!.mismatches).toBe(96);
-    expect(comparisonCounts(report).mismatchInputs).toBeNull();
-    expect(verdictBanner(report).text).toBe(
-      "FAIL: the patched version behaved differently from the original in 96 of 3000 comparisons (1500 inputs, each run through CommonJS and ESM), across 1 of 15 functions.",
-    );
-  });
-
-  it("counts an input that fails in both CommonJS and ESM once when every detail is stored", () => {
-    const failing = property("f", entry(100, [3, 7], "f", "cjs"), entry(100, [3], "f", "esm"));
-    const report = compared([failing, passing("g")]);
-    expect(report.properties[0]!.mismatches).toBe(3);
-    expect(verdictBanner(report).text).toBe(
-      "FAIL: the patched version behaved differently from the original on 2 of 200 inputs (3 of 400 comparisons, each input run through CommonJS and ESM), across 1 of 2 functions.",
-    );
-  });
-
-  it("mentions timeouts separately", () => {
-    const failing = property("f", entry(10, [1], "f", "cjs", 1, 2), entry(10, [], "f", "esm"));
-    const text = verdictBanner(compared([failing])).text;
-    expect(text).toContain("on 1 of 10 inputs");
-    expect(text).toContain("across 1 of 1 function.");
-    expect(text).toMatch(/ 2 of 20 comparisons timed out\.$/);
-  });
-
-  it("names the stage and the reason of a stopped run and says nothing was compared", () => {
-    const report = buildStoppedReport({
+  const excluded = (properties: PropertyResult[], names: string[]): EquivalenceReport =>
+    buildReport({
       ...base,
-      functionsTotal: 4,
-      step: "patch",
-      reason: "The package already provides both CommonJS and ESM entry points (already dual).",
+      functionsTotal: properties.length + names.length,
+      functionsCompared: properties.length,
+      properties,
+      excludedFunctions: names.map((functionName) => ({ functionName, reason: "differed between two runs" })),
     });
-    expect(verdictBanner(report).text).toBe(
-      "FAIL: the run stopped at Patch: No patch applied: the package already provides both CommonJS and ESM entry points. Nothing was compared.",
+  const stopped = (step: "analyze" | "patch" | "test", reason: string): EquivalenceReport =>
+    buildStoppedReport({ ...base, functionsTotal: 4, step, reason });
+  const failingFns = (n: number): PropertyResult[] =>
+    Array.from({ length: n }, (_, i) => property(`f${i}`, entry(100, [], `f${i}`, "cjs"), entry(100, [1], `f${i}`, "esm")));
+
+  it("states a PASS with the compared functions, the summed inputs and the cases per function", () => {
+    const banner = verdictBanner(compared([passing("a"), passing("b")]));
+    expect(banner.text).toBe("All 2 functions behave identically across 200 inputs (100 per function).");
+    expect(banner.verdictText).toBe("PASS");
+    expect(banner.verdictClass).toBe("verdict-pass");
+    expect(banner.method).toBe(
+      "We run the original and the patched package on the same seeded random inputs and compare the results. This is evidence, not formal proof.",
     );
-    const other = buildStoppedReport({ ...base, functionsTotal: 1, step: "test", reason: "Generated tests do not compile" });
-    expect(verdictBanner(other).text).toBe("FAIL: the run stopped at Test: Generated tests do not compile. Nothing was compared.");
+    expect(banner.method).toBe(METHOD_SENTENCE);
+  });
+
+  it("says compared functions and names the exclusions on a PASS with excluded functions", () => {
+    const banner = verdictBanner(excluded([passing("a"), passing("b")], ["c"]));
+    expect(banner.lines).toEqual([
+      "All 2 compared functions behave identically across 200 inputs (100 per function).",
+      "1 function was excluded because the original gave different results on repeated runs.",
+    ]);
+  });
+
+  it("counts only the ESM build when only ESM failed", () => {
+    const cases = Array.from({ length: 97 }, (_, i) => i);
+    const failing = property("Request", entry(100, [], "Request", "cjs"), entry(100, cases, "Request", "esm"));
+    const banner = verdictBanner(compared([failing, ...Array.from({ length: 14 }, (_, i) => passing(`f${i}`))]));
+    expect(banner.verdictText).toBe("FAIL");
+    expect(banner.lines).toEqual([
+      "14 of 15 functions behave identically in the original and the patched version.",
+      "Request differs in 97 of 100 inputs (ESM build only).",
+    ]);
+    expect(banner.method).toBe(METHOD_SENTENCE);
+  });
+
+  it("gives each build its own count when both failed, never their sum", () => {
+    const esm = Array.from({ length: 97 }, (_, i) => i);
+    const cjs = Array.from({ length: 12 }, (_, i) => i);
+    const failing = property("parse", entry(100, cjs, "parse", "cjs"), entry(100, esm, "parse", "esm"));
+    const banner = verdictBanner(compared([failing]));
+    expect(banner.lines[1]).toBe("parse differs in 97 of 100 inputs with ESM and 12 of 100 with CJS.");
+    expect(banner.text).not.toContain("109");
+  });
+
+  it("never sums the CJS and ESM counts into one number of inputs", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 49 }), fc.integer({ min: 51, max: 100 }), fc.boolean(), (a, b, swap) => {
+        const [cjs, esm] = swap ? [b, a] : [a, b];
+        const failing = property("f", entry(100, [], "f", "cjs", cjs), entry(100, [], "f", "esm", esm));
+        const text = verdictBanner(compared([failing])).text;
+        expect(text).not.toContain(`${a + b} of`);
+        expect(text).toContain(`${esm} of 100 inputs with ESM`);
+        expect(text).toContain(`${cjs} of 100 with CJS`);
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("states timeouts per build in the same way", () => {
+    const onlyTimeouts = property("slow", entry(100, [], "slow", "cjs"), entry(100, [], "slow", "esm", 0, 3));
+    expect(verdictBanner(compared([onlyTimeouts])).lines[1]).toBe("slow: 3 of 100 inputs timed out with ESM.");
+    const both = property("g", entry(100, [1, 2], "g", "cjs", 2, 1), entry(100, [], "g", "esm", 0, 4));
+    expect(verdictBanner(compared([both])).lines[1]).toBe(
+      "g differs in 2 of 100 inputs (CJS build only); 4 of 100 inputs timed out with ESM and 1 of 100 with CJS.",
+    );
+  });
+
+  it("names at most 3 failing functions and counts the rest", () => {
+    const lines = verdictBanner(compared([...failingFns(5), passing("ok")])).lines;
+    expect(lines[0]).toBe("1 of 6 functions behave identically in the original and the patched version.");
+    expect(lines.slice(1, 4)).toEqual([
+      "f0 differs in 1 of 100 inputs (ESM build only).",
+      "f1 differs in 1 of 100 inputs (ESM build only).",
+      "f2 differs in 1 of 100 inputs (ESM build only).",
+    ]);
+    expect(lines[4]).toBe("And 2 more functions differ.");
+  });
+
+  it("adds the exclusion sentence to a FAIL", () => {
+    const lines = verdictBanner(excluded(failingFns(1), ["x", "y"])).lines;
+    expect(lines.at(-1)).toBe("2 functions were excluded because the original gave different results on repeated runs.");
+  });
+
+  it("explains an already-dual stop without the method sentence", () => {
+    const banner = verdictBanner(stopped("patch", "The package already ships both import and require entry points; there is nothing to patch (already dual)."));
+    expect(banner.lines).toEqual(["No patch applied: the package already supports both require() and import.", "Nothing was compared."]);
+    expect(banner.method).toBe("Random testing is evidence, not formal proof.");
+    expect(banner.method).toBe(STOPPED_DISCLAIMER);
+    expect(banner.text).not.toContain("We run");
+  });
+
+  it("explains an ESM-only stop", () => {
+    const banner = verdictBanner(stopped("patch", "Patch failed (unsupported-format): package is ESM-only; the patch covers CommonJS-only packages"));
+    expect(banner.lines).toEqual([
+      "No patch applied: the package is ESM-only; Reanimator only patches CommonJS-only packages.",
+      "Nothing was compared.",
+    ]);
+    expect(banner.method).toBe(STOPPED_DISCLAIMER);
+  });
+
+  it("explains a package that is not in the registry", () => {
+    const banner = verdictBanner(stopped("analyze", "Package nope was not found in the npm registry (404)."));
+    expect(banner.lines).toEqual(["The package was not found in the npm registry.", "Nothing was compared."]);
+    expect(banner.method).toBe(STOPPED_DISCLAIMER);
+  });
+
+  it("uses the stage and the reason for another stop", () => {
+    expect(verdictBanner(stopped("test", "Generated tests do not compile")).lines).toEqual([
+      "The run stopped at Test: Generated tests do not compile.",
+      "Nothing was compared.",
+    ]);
   });
 
   it("never says PASS when no function was compared", () => {
     const report: EquivalenceReport = { ...compared([], 3), verdict: "pass" };
     const banner = verdictBanner(report);
     expect(banner.verdictText).toBe("INCONCLUSIVE");
-    expect(banner.text).not.toMatch(/PASS/);
+    expect(banner.text).toBe("No functions were compared out of 3.");
+    expect(banner.method).toBe(STOPPED_DISCLAIMER);
   });
 
   it("explains an inconclusive run from the excluded functions", () => {
-    const report = buildReport({
-      ...base,
-      functionsTotal: 2,
-      functionsCompared: 0,
-      properties: [],
-      excludedFunctions: [
-        { functionName: "a", reason: "x" },
-        { functionName: "b", reason: "y" },
-      ],
-    });
-    expect(verdictBanner(report).text).toBe(
-      "INCONCLUSIVE: no functions were compared: 2 of 2 functions were excluded because the original did not return the same results on two identical runs.",
-    );
+    const banner = verdictBanner(excluded([], ["a", "b"]));
+    expect(banner.verdictText).toBe("INCONCLUSIVE");
+    expect(banner.lines).toEqual([
+      "No functions were compared.",
+      "2 functions were excluded because the original gave different results on repeated runs.",
+    ]);
+  });
+
+  it("builds What this means from the verdict and always explains CJS and ESM", () => {
+    const pass = verdictBanner(compared([passing("a")])).meaning;
+    expect(pass[0]).toContain("reasonable to try");
+    const esmOnly = verdictBanner(compared(failingFns(1))).meaning;
+    expect(esmOnly[0]).toBe("The ESM build of the patched package behaves differently from the original; the CJS build matched.");
+    expect(esmOnly[1]).toContain("not verified equivalent");
+    const dual = verdictBanner(stopped("patch", "(already dual)")).meaning;
+    expect(dual[0]).toContain("There is nothing to install");
+    for (const meaning of [pass, esmOnly, dual]) {
+      expect(meaning.length).toBeGreaterThanOrEqual(2);
+      expect(meaning.length).toBeLessThanOrEqual(4);
+      expect(meaning.at(-1)).toBe(BUILD_HELP);
+      expect(meaning.join(" ")).not.toMatch(/not formal proof/);
+    }
+    expect(BUILD_HELP).toBe("CJS = loaded with require(). ESM = loaded with import. The patch adds the ESM entry, and we test both.");
   });
 });
 

@@ -16,7 +16,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 export type BadgeTone = "pass" | "fail" | "warn" | "neutral";
 export type GaugeTone = "brass" | "pass" | "warn" | "fail";
-export type ButtonTone = "primary" | "quiet" | "danger";
+export type ButtonTone = "primary" | "quiet" | "danger" | "strong";
 
 const BADGE_CLASS: Record<BadgeTone, string | null> = {
   pass: "pass",
@@ -36,6 +36,7 @@ const BUTTON_CLASS: Record<ButtonTone, string> = {
   primary: "btn primary",
   quiet: "btn quiet",
   danger: "btn danger",
+  strong: "btn strong",
 };
 let idCounter = 0;
 function nextId(prefix: string): string {
@@ -159,6 +160,82 @@ export function button(
   return element;
 }
 
+const openTerms = new WeakSet<Document>();
+
+// A hovered tooltip has no focus, so Escape must be caught at the document to dismiss it (WCAG 1.4.13).
+function closeTermsOnEscape(doc: Document): void {
+  if (openTerms.has(doc) || typeof doc.addEventListener !== "function") return;
+  openTerms.add(doc);
+  const closeAll = (): void => {
+    for (const term of Array.from(doc.querySelectorAll('.term[data-open="true"]'))) term.setAttribute("data-open", "false");
+  };
+  doc.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeAll();
+  });
+  const repositionAll = (): void => {
+    for (const term of Array.from(doc.querySelectorAll('.term[data-open="true"]'))) {
+      const trigger = term.querySelector<HTMLElement>(".term-label");
+      const tip = term.querySelector<HTMLElement>(".term-tip");
+      if (trigger !== null && tip !== null) placeTip(doc, trigger, tip);
+    }
+  };
+  doc.addEventListener("scroll", repositionAll, { capture: true, passive: true });
+}
+
+const TIP_GAP_PX = 6;
+const TIP_MARGIN_PX = 8;
+
+// The tooltip is position: fixed so the scroll containers around tables cannot clip it.
+function placeTip(doc: Document, trigger: HTMLElement, tip: HTMLElement): void {
+  const view = doc.defaultView;
+  if (view === null || view === undefined || typeof trigger.getBoundingClientRect !== "function") return;
+  const anchor = trigger.getBoundingClientRect();
+  const width = tip.offsetWidth;
+  const height = tip.offsetHeight;
+  const left = Math.min(Math.max(TIP_MARGIN_PX, anchor.left), view.innerWidth - width - TIP_MARGIN_PX);
+  const below = anchor.bottom + TIP_GAP_PX;
+  const top = below + height > view.innerHeight - TIP_MARGIN_PX ? anchor.top - TIP_GAP_PX - height : below;
+  tip.style.left = `${Math.max(TIP_MARGIN_PX, left)}px`;
+  tip.style.top = `${Math.max(TIP_MARGIN_PX, top)}px`;
+}
+
+/** A focusable label such as CJS with a tooltip that opens on hover and focus and closes on Escape. */
+export function termLabel(doc: Document, label: string, help: string): HTMLElement {
+  closeTermsOnEscape(doc);
+  const holder = make(doc, "span", "term");
+  holder.setAttribute("data-open", "false");
+  const trigger = make(doc, "span", "term-label", label);
+  const tip = make(doc, "span", "term-tip", help);
+  tip.id = nextId("term-tip");
+  tip.setAttribute("role", "tooltip");
+  trigger.setAttribute("tabindex", "0");
+  trigger.setAttribute("aria-describedby", tip.id);
+  const setOpen = (open: boolean): void => {
+    holder.setAttribute("data-open", String(open));
+    if (open) placeTip(doc, trigger, tip);
+  };
+  trigger.addEventListener("focus", () => setOpen(true));
+  trigger.addEventListener("blur", () => setOpen(false));
+  trigger.addEventListener("keydown", (event) => {
+    if ((event as KeyboardEvent).key === "Escape") setOpen(false);
+  });
+  holder.addEventListener("mouseenter", () => setOpen(true));
+  holder.addEventListener("mouseleave", () => setOpen(false));
+  holder.append(trigger, tip);
+  return holder;
+}
+
+const TERM = /\b(CJS|ESM)\b/;
+
+/** Splits text so each CJS or ESM becomes a termLabel; with `seen`, only the first of each term in a block does. */
+export function withTerms(doc: Document, text: string, help: string, seen?: Set<string>): (HTMLElement | string)[] {
+  return text.split(TERM).filter((part) => part !== "").map((part) => {
+    if (!TERM.test(part) || seen?.has(part)) return part;
+    seen?.add(part);
+    return termLabel(doc, part, help);
+  });
+}
+
 export type TableCell = string | Node;
 
 function cell(doc: Document, tag: "td" | "th", content: TableCell, scope?: string): HTMLElement {
@@ -192,12 +269,23 @@ function restateTableRoles(table: HTMLElement, head: HTMLElement, headRow: HTMLE
 
 export function dataTable(
   doc: Document,
-  opts: { caption: string; columns: string[]; rows: TableCell[][]; totals?: string[]; className?: string; stacked?: boolean; hideCaption?: boolean },
+  opts: {
+    caption: string;
+    columns: TableCell[];
+    rows: TableCell[][];
+    totals?: string[];
+    className?: string;
+    stacked?: boolean;
+    hideCaption?: boolean;
+    regionLabel?: string;
+    onRows?: (rows: HTMLElement[]) => void;
+  },
 ): HTMLElement {
   const wrapper = make(doc, "div");
   wrapper.style.overflowX = "auto";
   wrapper.setAttribute("tabindex", "0");
   wrapper.setAttribute("role", "region");
+  if (opts.regionLabel !== undefined) wrapper.setAttribute("aria-label", opts.regionLabel);
   const classes = ["table", opts.className, opts.stacked ? "stacked" : undefined].filter((c) => c !== undefined).join(" ");
   const table = make(doc, "table", classes);
   const caption = make(doc, "caption", opts.hideCaption ? "visually-hidden" : undefined, opts.caption);
@@ -209,9 +297,10 @@ export function dataTable(
   for (const header of headers) headRow.appendChild(header);
   head.appendChild(headRow);
   const body = make(doc, "tbody");
-  const labels = opts.stacked ? opts.columns : undefined;
+  const labels = opts.stacked ? opts.columns.map((c) => (typeof c === "string" ? c : (c.textContent ?? ""))) : undefined;
   const rows = opts.rows.map((values) => bodyRow(doc, values, false, labels));
   for (const row of rows) body.appendChild(row);
+  opts.onRows?.(rows);
   table.append(caption, head, body);
   if (opts.stacked) restateTableRoles(table, head, headRow, headers, body, rows);
   if (opts.totals) {

@@ -317,15 +317,15 @@ describe("Dashboard DOM", () => {
     expect(byId["server-banner"]!.hidden).toBe(true);
   });
 
-  it("renders coverage under the badge and JSON and Markdown download links", async () => {
+  it("renders JSON and Markdown download links and no coverage headline under the banner", async () => {
     const { doc, byId } = fakeDocument();
     const finished = { ...runningSnapshot, status: "finished", verdict: "pass", report };
     startApp(envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, "#/report/job1"));
     await flush();
     const view = byId["view-report"]!;
     const classes = view.children.map((c) => c.className);
-    const badge = classes.findIndex((c) => c.startsWith("verdict "));
-    expect(view.children[badge + 1]!.textContent).toBe("Functions compared: 2 of 3");
+    expect(classes.slice(1, 3)).toEqual(["verdict-banner", "meaning"]);
+    expect(view.children.some((c) => c.className === "coverage")).toBe(false);
     const links = view.find((e) => e.tag === "a");
     expect(links.map((l) => [l.textContent, hrefOf(l)])).toEqual([
       ["Download JSON", "/api/jobs/job1/report.json"],
@@ -364,9 +364,9 @@ describe("Dashboard DOM", () => {
     expect(blocks).toHaveLength(1);
     const text = blocks[0]!.textContent;
     expect(text).toContain(markup);
-    expect(text).toContain("3 more mismatches not shown");
-    expect(text).toContain("ESM, case 3: the patched version timed out (per call)");
-    expect(view.textContent).toContain("Random testing is evidence, not formal proof.");
+    expect(text).toContain("Showing 1 of 4 mismatches for f. The report stores 1 of the 4 mismatches.");
+    expect(text).toContain(", case 3: the patched version timed out (per call)");
+    expect(view.textContent.match(/not formal proof/g)).toHaveLength(1);
   });
 
   it.each(["pass", "fail"])("keeps the header at Lab idle on a %s report opened at its report address", async (verdict) => {
@@ -1109,7 +1109,7 @@ describe("Dashboard states and errors", () => {
     expect(hasSpinner(view)).toBe(false);
   });
 
-  it("shows the Stop_Notice with the Verdict and the Disclaimer in the Report_View", async () => {
+  it("shows the Stop_Notice with the Verdict in the Report_View and the Disclaimer once, in the banner", async () => {
     const { doc, byId } = fakeDocument();
     const stopped = {
       ...report,
@@ -1125,7 +1125,10 @@ describe("Dashboard states and errors", () => {
     expect(notice.attributes.role).toBe("alert");
     expect(notice.textContent).toContain("No testable exports were found");
     expect(notice.textContent).toContain("Verdict: INCONCLUSIVE");
-    expect(notice.textContent).toContain("Random testing is evidence, not formal proof.");
+    expect(notice.textContent).not.toContain("not formal proof");
+    const view = byId["view-report"]!;
+    expect(view.textContent.match(/not formal proof/g)).toHaveLength(1);
+    expect(view.find((e) => e.className === "verdict-banner")[0]!.textContent).toContain("Random testing is evidence, not formal proof.");
   });
 
   it("shows the Stop_Notice under a failed step on the Progress_View", async () => {
@@ -1144,7 +1147,7 @@ describe("Dashboard states and errors", () => {
 });
 
 describe("Run view regions and scroll containers", () => {
-  const REGION_ORDER = ["comparison", "apparatus", "analyze", "test", "patch", "prove", "details", "log"];
+  const REGION_ORDER = ["apparatus", "analyze", "test", "patch", "prove", "details"];
 
   const renderedReportView = async (): Promise<FakeElement> => {
     const { doc, byId } = fakeDocument();
@@ -1163,8 +1166,12 @@ describe("Run view regions and scroll containers", () => {
   });
 
   it("gives the log a tabindex and an aria-label", async () => {
-    const view = await renderedReportView();
-    const log = view.find((e) => e.attributes.role === "log")[0]!;
+    const { doc, byId } = fakeDocument();
+    const env = envFor(doc, snapshotFetch(runningSnapshot) as () => Promise<unknown>, "#/progress/job1");
+    env.EventSource = FakeEventSource as unknown as typeof EventSource;
+    startApp(env);
+    await flush();
+    const log = byId["view-progress"]!.find((e) => e.attributes.role === "log")[0]!;
     expect(log.attributes.tabindex).toBe("0");
     expect(log.attributes["aria-label"]).toBeTruthy();
   });
@@ -1498,30 +1505,37 @@ describe("Report page summary, comparison table, labels and gauges", () => {
   };
   const byClass = (root: FakeElement, name: string): FakeElement[] =>
     root.find((e) => e.className.split(" ").includes(name));
+  const textWithoutTips = (e: FakeElement): string => {
+    if (e.className === "term-tip") return "";
+    const childText = e.children.map((c) => c.textContent).join("");
+    return e.textContent.slice(0, e.textContent.length - childText.length) + e.children.map(textWithoutTips).join("");
+  };
 
-  it("puts the plain-language banner above the verdict badge, with the method sentence and the Disclaimer still shown", async () => {
+  it("puts the plain-language banner first, with per-build counts, the stamp and the method sentence", async () => {
     const view = await openReport(failingReport);
-    const classes = view.children.map((c) => c.className);
-    expect(classes.indexOf("verdict-banner")).toBeLessThan(classes.findIndex((c) => c.startsWith("verdict ")));
+    expect(view.children[1]!.className).toBe("verdict-banner");
     const banner = byClass(view, "verdict-banner")[0]!;
-    expect(banner.textContent).toContain(
-      "FAIL: the patched version behaved differently from the original on 4 of 20 inputs (6 of 40 comparisons, each input run through CommonJS and ESM), across 1 of 2 functions.",
-    );
+    expect(byClass(banner, "verdict-line").map((l) => textWithoutTips(l))).toEqual([
+      "1 of 2 functions behave identically in the original and the patched version.",
+      "odd differs in 2 of 10 inputs with ESM and 4 of 10 with CJS.",
+      "1 function was excluded because the original gave different results on repeated runs.",
+    ]);
     expect(byClass(banner, "verdict-word")[0]!.className).toContain("verdict-fail");
-    expect(view.textContent).toContain("This is evidence of equivalence, not formal proof.");
-    expect(view.textContent).toContain(failingReport.disclaimer);
+    expect(byClass(banner, "verdict-method")[0]!.textContent).toBe(
+      "We run the original and the patched package on the same seeded random inputs and compare the results. This is evidence, not formal proof.",
+    );
+    expect(view.textContent.match(/not formal proof/g)).toHaveLength(1);
   });
 
-  it("shows at most 5 mismatches in the Original vs Patched table with real shown and total counts", async () => {
+  it("shows up to 5 mismatches per function in Original vs Patched with real shown and total counts", async () => {
     const view = await openReport(failingReport);
     const section = byClass(view, "comparison")[0]!;
     expect(section.find((e) => e.tag === "h3")[0]!.textContent).toBe("Original vs Patched");
-    expect(section.find((e) => e.tag === "caption")[0]!.textContent).toBe("Showing 5 of 6 mismatches");
-    expect(section.find((e) => e.tag === "th").map((e) => e.textContent)).toEqual(["Function", "Input", "Original output", "Patched output"]);
+    expect(byClass(section, "mismatch-count")[0]!.textContent).toBe("Showing 5 of 6 mismatches for odd.");
+    expect(section.find((e) => e.tag === "th").map((e) => e.textContent)).toEqual(["Input", "Original output", "Patched output", "Build"]);
     const rows = section.find((e) => e.tag === "tbody")[0]!.children;
     expect(rows).toHaveLength(5);
-    expect(byClass(rows[0]!, "entry-label")[0]!.textContent).toBe("CJS");
-    expect(view.textContent).toContain("All mismatch details by function");
+    expect(byClass(rows[0]!, "term-label")[0]!.textContent).toBe("CJS");
   });
 
   it("shows an empty state instead of a table when nothing differed or nothing was compared", async () => {
@@ -1628,8 +1642,8 @@ describe("Revived package section", () => {
     const revived = section(view);
     expect(revived.textContent).toContain("Revived package");
     expect(revived.textContent).toContain("Patched, no differences found on the sampled inputs");
-    expect(revived.textContent.match(/not formal proof/g)).toHaveLength(1);
-    const anchors = revived.find((e) => e.tag === "a");
+    expect(revived.textContent).not.toMatch(/not formal proof/);
+    const anchors = revived.find((e) => e.tag === "a" && e.download !== "");
     expect(anchors.map((a) => [a.textContent, hrefOf(a), a.download])).toEqual([
       ["Download patched package (.tgz)", "/api/jobs/job1/package.tgz", "demo-1.0.0-reanimated.tgz"],
       ["Download patch (.diff)", "/api/jobs/job1/patch.diff", "patch.diff"],
@@ -1669,7 +1683,11 @@ describe("Revived package section", () => {
     const badge = revived.find((e) => e.className.startsWith("badge"))[0]!;
     expect(badge.textContent).toBe("Patched, not verified equivalent");
     expect(badge.className).toBe("badge fail");
-    expect(revived.textContent).toContain("forever differed through CJS: 2 mismatches in 50 cases.");
+    const tarball = revived.find((e) => e.tag === "a" && e.download.endsWith(".tgz"))[0]!;
+    expect(tarball.className).toContain("btn strong");
+    expect(tarball.className).not.toContain("primary");
+    expect(tarball.textContent).toContain("Patched, not verified equivalent");
+    expect(tarball.attributes["aria-label"]).toBe("Download patched package (.tgz), Patched, not verified equivalent");
     expect(revived.find((e) => e.tag === "button").map((b) => b.textContent)).toContain("Go to Original vs Patched");
   });
 

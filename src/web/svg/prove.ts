@@ -21,6 +21,8 @@ export interface ProveOptions {
   id: string;
   report: EquivalenceReport | null;
   hash: HashState;
+  /** The report page states the Disclaimer once, in its verdict banner, so it leaves it off the certificate. */
+  showDisclaimer?: boolean;
 }
 
 function hashLines(hash: HashState): string[] {
@@ -81,9 +83,11 @@ function sealed(opts: ProveOptions, report: EquivalenceReport): SvgNode {
   const cases = `Cases per property: ${report.casesPerProperty}`;
   const hashText = hashLines(opts.hash);
   const stopped = report.stoppedAt ? ` Stopped at ${STEP_LABEL[report.stoppedAt.step]}: ${plainTerms(report.stoppedAt.reason)}.` : "";
+  const disclaimer = opts.showDisclaimer === false ? [] : [report.disclaimer];
+  const lift = disclaimer.length === 0 ? 14 : 0;
   const desc =
     `Verdict ${view.verdictText}. ${view.coverage}. ${seed}. ${cases}.${stopped} ` +
-    `${report.disclaimer} ${HASH_LABEL}: ${hashDescription(opts.hash)}. ${HASH_NOT_SIGNATURE}`;
+    `${[...disclaimer, ""].join(" ")}${HASH_LABEL}: ${hashDescription(opts.hash)}. ${HASH_NOT_SIGNATURE}`;
   return instrumentSvg({
     id: opts.id,
     viewBox: "0 0 360 320",
@@ -104,12 +108,12 @@ function sealed(opts: ProveOptions, report: EquivalenceReport): SvgNode {
       textNode(view.coverage, 180, 134, "cert-coverage", { "text-anchor": "middle" }),
       textNode(seed, 180, 154, "cert-seed", { "text-anchor": "middle" }),
       textNode(cases, 180, 174, "cert-cases", { "text-anchor": "middle" }),
-      textNode(report.disclaimer, 180, 200, "cert-disclaimer", { "text-anchor": "middle" }),
-      textNode(HASH_LABEL, 180, 226, "cert-hash-label", { "text-anchor": "middle" }),
+      ...disclaimer.map((text) => textNode(text, 180, 200, "cert-disclaimer", { "text-anchor": "middle" })),
+      textNode(HASH_LABEL, 180, 226 - lift, "cert-hash-label", { "text-anchor": "middle" }),
       ...hashText.map((text, i) =>
-        textNode(text, 180, 244 + i * 14, "cert-hash", { "text-anchor": "middle", "data-hash-state": opts.hash.kind }),
+        textNode(text, 180, 244 - lift + i * 14, "cert-hash", { "text-anchor": "middle", "data-hash-state": opts.hash.kind }),
       ),
-      textNode(HASH_NOT_SIGNATURE, 180, 244 + hashText.length * 14 + 6, "cert-hash-note", { "text-anchor": "middle" }),
+      textNode(HASH_NOT_SIGNATURE, 180, 244 - lift + hashText.length * 14 + 6, "cert-hash-note", { "text-anchor": "middle" }),
     ],
   });
 }
