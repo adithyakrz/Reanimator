@@ -1,7 +1,7 @@
 /** Analyze Instrument: a brass microscope over a specimen slide that holds one part for each exported function. */
 import type { SvgNode } from "../components.js";
 import type { StepStatus } from "../../pipeline/events.js";
-import type { Anatomy, AnatomyPart } from "../view-models.js";
+import { plainTerms, type Anatomy, type AnatomyPart } from "../view-models.js";
 import { hatchPattern, path } from "./ornaments.js";
 import { decorative, instrumentSvg, line, rect, shortLabel, textNode } from "./shared.js";
 
@@ -14,6 +14,7 @@ const CELL_WIDTH = 56;
 const CELL_HEIGHT = 32;
 const SQUARE = 14;
 const UNNAMED = "unnamed";
+const PART_LABEL: Record<AnatomyPart["state"], string> = { compared: "compared", excluded: "excluded", unprobed: "not run" };
 
 export interface AnalyzeOptions {
   id: string;
@@ -34,8 +35,8 @@ function partName(part: AnatomyPart): string {
 
 function partTitle(part: AnatomyPart): string {
   const name = part.name === "" ? "unnamed function" : part.name;
-  const reason = part.reason ? `: ${part.reason}` : "";
-  return `${name} (${part.state})${reason}`;
+  const reason = part.reason ? `: ${plainTerms(part.reason)}` : "";
+  return `${name} (${PART_LABEL[part.state]})${reason}`;
 }
 
 function marker(part: AnatomyPart, x: number, y: number, hatchId: string): SvgNode[] {
@@ -63,7 +64,7 @@ function partNode(part: AnatomyPart, index: number, hatchId: string): SvgNode {
     children: [
       { tag: "title", text: partTitle(part) },
       ...marker(part, x, y, hatchId),
-      textNode(part.state, x + SQUARE + 3, y + 11, "part-state"),
+      textNode(PART_LABEL[part.state], x + SQUARE + 3, y + 11, "part-state"),
       textNode(shortLabel(partName(part), LABEL_LENGTH), x, y + 25, "part-name"),
     ],
   };
@@ -123,7 +124,7 @@ function describe(anatomy: Anatomy, status: StepStatus): string {
   const hidden = Math.max(0, anatomy.parts.length - MAX_VISIBLE_PARTS);
   const counts =
     `${anatomy.total} functions: ${anatomy.compared} compared, ` +
-    `${anatomy.excluded} excluded, ${anatomy.unprobed} unprobed. ${anatomy.coverage}.`;
+    `${anatomy.excluded} excluded, ${anatomy.unprobed} not run. ${anatomy.coverage}.`;
   const more = hidden > 0 ? ` ${hidden} more parts are not drawn.` : "";
   return `${counts}${more} Analyze step: ${status}.`;
 }

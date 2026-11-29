@@ -302,7 +302,7 @@ describe("SVG text alternatives", () => {
     expect(childText(shelf, "desc")).toBe("3 jobs, 1 passed, 1 failed.");
 
     expect(childText(patchInstrument({ id: "q", step: { status: "succeeded" } }), "desc")).toContain("12 of 12 stitches closed");
-    expect(childText(apparatusInstrument({ id: "r", state: "alive", progress }), "title")).toBe("Apparatus: alive");
+    expect(childText(apparatusInstrument({ id: "r", state: "alive", progress }), "title")).toBe("Apparatus: Alive");
     expect(childText(failedExperiment({ id: "s", message: "It broke." }), "desc")).toBe("It broke.");
   });
 

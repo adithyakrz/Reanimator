@@ -189,6 +189,6 @@ describe("stage card text and apparatus wording", () => {
     const running = progressReducer(initialProgress(), { type: "step", step: "patch", status: "running", at: at(1) });
     expect(apparatusText({ id: "a", state: "charging", progress: running })).toBe("Charging. Patch is running.");
     const failed = progressReducer(initialProgress(), { type: "step", step: "test", status: "failed", reason: "bad", at: at(1) });
-    expect(apparatusText({ id: "a", state: "failed", progress: failed })).toBe("Failed. Test failed: bad");
+    expect(apparatusText({ id: "a", state: "failed", progress: failed })).toBe("Stopped at Test: bad.");
   });
 });

@@ -10,7 +10,9 @@ import {
   controlsDisabled,
   describeApiError,
   describeStop,
+  plainTerms,
   reportView,
+  STEP_LABEL,
   requestReducer,
 } from "../../src/web/view-models.js";
 import type { ApiFailure, RequestAction, RequestState } from "../../src/web/view-models.js";
@@ -64,7 +66,7 @@ describe("Property 40: Stop notices explain why a job stopped", () => {
       fc.property(step, plainReason, pkgName, (s, reason, name) => {
         const notice = describeStop({ step: s, reason }, name);
         expect(notice.kind).toBe("step-failed");
-        expect(notice.message).toBe(`Stopped at the ${s} step: ${reason}`);
+        expect(notice.message).toBe(`Stopped at the ${STEP_LABEL[s]} step: ${plainTerms(reason)}`);
       }),
       { numRuns: 100 },
     );

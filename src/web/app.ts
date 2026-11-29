@@ -6,7 +6,7 @@ import type { ScanResult } from "../scanner/scanner.js";
 import type { JobSnapshot, JobSummary } from "../server/api-types.js";
 import { badge, button, clockTime, dataTable, frame, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone } from "./components.js";
 import { analyzeInstrument } from "./svg/analyze.js";
-import { apparatusInstrument, apparatusText, chargeFraction } from "./svg/apparatus.js";
+import { apparatusInstrument, apparatusText } from "./svg/apparatus.js";
 import { jarGlyph } from "./svg/jar.js";
 import { gravestone, ledgerBook, skull, type GraveState } from "./svg/ornaments.js";
 import { patchInstrument } from "./svg/patch.js";
@@ -15,7 +15,15 @@ import { emptyTable, failedExperiment, warmingMachine } from "./svg/states.js";
 import { testInstrument } from "./svg/test.js";
 import {
   anatomyFrom,
+  apparatusCause,
   apparatusState,
+  comparisonCounts,
+  mismatchSamples,
+  plainTerms,
+  RESULT_LABEL,
+  STAGE_STATE_LABEL,
+  STATUS_LABEL,
+  verdictBanner,
   busyMessage,
   controlsDisabled,
   describeApiError,
@@ -33,7 +41,6 @@ import {
   stageTimings,
   STEP_LABEL,
   assemblyLine,
-  gaugeMax,
   historyView,
   initialProgress,
   labStatusText,
@@ -53,6 +60,7 @@ import {
   type ApiContext,
   type ApiFailure,
   type HistoryItemView,
+  type MismatchView,
   type JobRequest,
   type Plate,
   type PlateSlot,
@@ -104,21 +112,12 @@ function progressFromReport(report: EquivalenceReport): ProgressState {
   return { ...progress, verdict: report.verdict };
 }
 
-function totalsOf(report: EquivalenceReport): { cases: number; mismatches: number; timeouts: number } {
-  return report.properties.reduce(
-    (sum, p) => ({
-      cases: sum.cases + p.casesRun,
-      mismatches: sum.mismatches + p.mismatches,
-      timeouts: sum.timeouts + p.timeouts,
-    }),
-    { cases: 0, mismatches: 0, timeouts: 0 },
-  );
-}
-
 export const HEALTH_POLL_MS = 5000;
 export const CLOCK_TICK_MS = 1000;
 const RESURRECT_LABEL = "Resurrect";
 const STARTING_LABEL = "Starting…";
+
+const TIMEOUT_REASON = { "per-call": "per call", overall: "overall limit" } as const;
 
 const STEP_TONE: Record<ProgressState["steps"][keyof ProgressState["steps"]]["status"], BadgeTone> = {
   pending: "neutral",
@@ -599,10 +598,10 @@ export function startApp(env: AppEnv): void {
     const { jars, hidden } = shelfJars(summaries);
     const totals = ledgerTotals(summaries);
     const dials = el(doc, "div", undefined, "shelf-dials");
+    const finished = totals.passes + totals.failures + totals.inconclusive;
     dials.append(
-      countGauge("Passes", totals.passes, "pass"),
-      countGauge("Jobs", totals.jobs, "brass"),
-      countGauge("Failures", totals.failures, totals.failures > 0 ? "fail" : "pass"),
+      proportionGauge("Passes", totals.passes, finished, "finished jobs", "pass"),
+      proportionGauge("Failures", totals.failures, finished, "finished jobs", totals.failures > 0 ? "fail" : "pass"),
     );
     const shelf = el(doc, "ul", undefined, "shelf");
     for (const jar of jars) {
@@ -739,8 +738,8 @@ export function startApp(env: AppEnv): void {
   ): HTMLElement => {
     const item = el(doc, "li", undefined, `step ${state.status}`);
     const status = el(doc, "p");
-    status.append(badge(doc, state.status, STEP_TONE[state.status]));
-    item.append(svgEl(doc, gravestone(name, GRAVE_STATE[state.status])), el(doc, "strong", name), status);
+    status.append(badge(doc, STATUS_LABEL[state.status], STEP_TONE[state.status]));
+    item.append(svgEl(doc, gravestone(name, GRAVE_STATE[state.status])), el(doc, "strong", STEP_LABEL[name]), status);
     if (state.status === "failed" && state.reason !== undefined) {
       const notice = describeStop({ step: name, reason: state.reason }, packageSpec);
       item.append(el(doc, "p", notice.message, `step-reason stop-notice stop-${notice.kind}`));
@@ -772,8 +771,26 @@ export function startApp(env: AppEnv): void {
       "muted pending-note",
     );
 
-  const countGauge = (label: string, value: number, tone: GaugeTone): HTMLElement =>
-    gauge(doc, { label, value, max: gaugeMax(value), tone });
+  const proportionGauge = (label: string, value: number, max: number, noun: string, tone: GaugeTone): HTMLElement =>
+    gauge(doc, { label, value, max, tone, valueText: `${value} of ${max} ${noun}` });
+
+  const gaugeRow = (nodes: HTMLElement[]): HTMLElement => {
+    const row = el(doc, "div", undefined, "gauge-row");
+    row.append(...nodes);
+    return row;
+  };
+
+  const testGauges = (report: EquivalenceReport): HTMLElement[] => {
+    const c = comparisonCounts(report);
+    if (c.functions === 0) return [el(doc, "p", "Nothing was compared.", "muted pending-note")];
+    const passed = c.functions - c.failingFunctions;
+    const comparisons = c.comparisons === 1 ? "comparison" : "comparisons";
+    return [
+      proportionGauge("Properties passed", passed, c.functions, c.functions === 1 ? "property" : "properties", passed === c.functions ? "pass" : "fail"),
+      proportionGauge("Mismatches", c.mismatches, c.comparisons, comparisons, c.mismatches > 0 ? "fail" : "pass"),
+      proportionGauge("Timeout cases", c.timeouts, c.comparisons, comparisons, c.timeouts > 0 ? "warn" : "pass"),
+    ];
+  };
 
   const latestLine = (m: RunModel): HTMLElement[] => {
     const line = latestLogLine(m.logEvents);
@@ -835,7 +852,7 @@ export function startApp(env: AppEnv): void {
     if (state === "active") card.setAttribute("aria-current", "step");
     const head = el(doc, "div", undefined, "stage-head");
     const names = el(doc, "p", undefined, "stage-names");
-    names.append(el(doc, "strong", STEP_LABEL[step], "stage-name"), el(doc, "span", state, "stage-state"));
+    names.append(el(doc, "strong", STEP_LABEL[step], "stage-name"), el(doc, "span", STAGE_STATE_LABEL[state], "stage-state"));
     head.append(svgEl(doc, gravestone(step, GRAVE_STATE[status])), names);
     const duration = (): string => {
       const ms = stageDurationMs(m.progress.steps[step].status, timing, Date.now());
@@ -881,7 +898,7 @@ export function startApp(env: AppEnv): void {
       id: "run-apparatus",
       state,
       progress: m.progress,
-      ...(m.report === null ? {} : { functionsCompared: m.report.functionsCompared }),
+      ...(m.report === null ? {} : { functionsCompared: m.report.functionsCompared, cause: apparatusCause(m.report) }),
     };
     return region(
       "Apparatus",
@@ -889,7 +906,6 @@ export function startApp(env: AppEnv): void {
       svgEl(doc, apparatusInstrument(options)),
       el(doc, "p", apparatusText(options), "apparatus-state"),
       ...latestLine(m),
-      gauge(doc, { label: "Charge", value: Math.round(chargeFraction(state, m.progress) * 100), max: 100, unit: "%" }),
       ...plateNodes("apparatus"),
     );
   };
@@ -897,37 +913,31 @@ export function startApp(env: AppEnv): void {
   const analyzeRegion = (m: RunModel): HTMLElement => {
     const anatomy = anatomyFrom(m.report, m.spec);
     const compared = m.report === null ? [noData(m)] : [
-      gauge(doc, {
-        label: "Functions_Compared",
-        value: m.report.functionsCompared,
-        max: m.report.functionsTotal,
-        tone: m.report.functionsCompared === 0 ? "warn" : "pass",
-      }),
+      proportionGauge(
+        "Functions compared",
+        m.report.functionsCompared,
+        m.report.functionsTotal,
+        m.report.functionsTotal === 1 ? "function" : "functions",
+        m.report.functionsCompared === 0 ? "warn" : "pass",
+      ),
     ];
     return region(
       "Analyze",
       "instrument analyze",
       svgEl(doc, analyzeInstrument({ id: "run-analyze", anatomy, status: m.progress.steps.analyze.status })),
-      ...compared,
+      gaugeRow(compared),
       ...plateNodes("analyze"),
     );
   };
 
   const testRegion = (m: RunModel): HTMLElement => {
     const chart = stripChart(m.report?.properties ?? []);
-    const gauges = m.report === null ? [noData(m)] : (() => {
-      const totals = totalsOf(m.report);
-      return [
-        countGauge("Cases", totals.cases, "brass"),
-        countGauge("Mismatches", totals.mismatches, totals.mismatches > 0 ? "fail" : "pass"),
-        countGauge("Timeout_Cases", totals.timeouts, totals.timeouts > 0 ? "warn" : "pass"),
-      ];
-    })();
+    const gauges = m.report === null ? [noData(m)] : testGauges(m.report);
     return region(
       "Test",
       "instrument test",
       svgEl(doc, testInstrument({ id: "run-test", chart, status: m.progress.steps.test.status })),
-      ...gauges,
+      gaugeRow(gauges),
       ...plateNodes("test"),
     );
   };
@@ -944,8 +954,9 @@ export function startApp(env: AppEnv): void {
       block.append(
         dataTable(doc, {
           caption: `Mismatches for ${detail.functionName}`,
-          columns: ["Function", "Input", "Entry point", "Original_Version result", "Patched_Version result"],
+          columns: ["Function", "Input", "Entry point", "Original output", "Patched output"],
           rows: detail.mismatches.map((m) => [m.functionName, m.input, m.entryPoint, m.originalResult, m.patchedResult]),
+          className: "value-table",
         }),
         ...notShown(detail.mismatchesNotShown, "mismatches"),
       );
@@ -954,11 +965,50 @@ export function startApp(env: AppEnv): void {
       const list = el(doc, "ul", undefined, "timeout-list");
       list.append(
         ...detail.timeouts.map((t) =>
-          el(doc, "li", `${t.entryPoint}, Case ${t.caseIndex}, ${t.side} timed out (${t.reason})`),
+          el(doc, "li", `${t.entryPoint}, case ${t.caseIndex}: the ${t.side.toLowerCase()} timed out (${TIMEOUT_REASON[t.reason]})`),
         ),
       );
-      block.append(el(doc, "p", `Timeout_Cases: ${detail.timeoutCount}`), list, ...notShown(detail.timeoutsNotShown, "timeout cases"));
+      block.append(el(doc, "p", `Timeout cases: ${detail.timeoutCount}`), list, ...notShown(detail.timeoutsNotShown, "timeout cases"));
     }
+    return block;
+  };
+
+  const functionCell = (m: MismatchView): HTMLElement => {
+    const holder = el(doc, "span", undefined, "function-cell");
+    holder.append(el(doc, "span", m.functionName, "value"), " ", el(doc, "span", m.entryPoint, "entry-label"));
+    return holder;
+  };
+
+  const comparisonRegion = (report: EquivalenceReport): HTMLElement => {
+    const samples = mismatchSamples(report);
+    const timeouts = comparisonCounts(report).timeouts;
+    let body: HTMLElement;
+    if (report.stoppedAt || report.functionsCompared === 0) {
+      body = emptyBlock("Nothing was compared.");
+    } else if (samples.total === 0) {
+      body = emptyBlock(
+        timeouts === 0
+          ? "No mismatches: the original and patched versions returned the same results for every compared input."
+          : `No mismatches, but ${timeouts} ${timeouts === 1 ? "comparison" : "comparisons"} timed out. The timeouts are listed under All mismatch details by function.`,
+      );
+    } else {
+      body = dataTable(doc, {
+        caption: `Showing ${samples.shown} of ${samples.total} mismatches`,
+        columns: ["Function", "Input", "Original output", "Patched output"],
+        rows: samples.rows.map((m) => [functionCell(m), m.input, m.originalResult, m.patchedResult]),
+        className: "value-table comparison-table",
+      });
+    }
+    return region("Original vs Patched", "comparison", body);
+  };
+
+  const bannerBlock = (report: EquivalenceReport): HTMLElement => {
+    const banner = verdictBanner(report);
+    const block = el(doc, "div", undefined, "verdict-banner");
+    block.setAttribute("data-verdict", banner.verdictText.toLowerCase());
+    const summary = el(doc, "p", undefined, "verdict-summary");
+    summary.append(el(doc, "strong", banner.verdictText, `verdict-word ${banner.verdictClass}`), `: ${banner.body}`);
+    block.append(summary, el(doc, "p", banner.method, "verdict-method"));
     return block;
   };
 
@@ -986,16 +1036,17 @@ export function startApp(env: AppEnv): void {
       caption: "Property comparison",
       columns: ["Property", "Cases", "Mismatches", "Timeouts", "CJS", "ESM"],
       rows: view.rows.map((row) =>
-        [row.property, row.cases, row.mismatches, row.timeouts, row.cjs, row.esm].map(String),
+        [row.property, String(row.cases), String(row.mismatches), String(row.timeouts), RESULT_LABEL[row.cjs], RESULT_LABEL[row.esm]],
       ),
     });
     const excluded = el(doc, "ul");
-    excluded.append(...view.excluded.map((e) => el(doc, "li", `${e.functionName}: ${e.reason}`)));
+    excluded.append(...view.excluded.map((e) => el(doc, "li", `${e.functionName}: ${plainTerms(e.reason)}`)));
     const stopped = report.stoppedAt ? [stopNoticeBlock(report, view)] : [];
+    const allDetails = view.details.length === 0 ? [] : [el(doc, "h4", "All mismatch details by function", "details-heading"), ...view.details.map(propertyDetailBlock)];
     return [
       ...stopped,
       panel(doc, { title: "Properties", headingLevel: 3 }, table),
-      ...view.details.map(propertyDetailBlock),
+      ...allDetails,
       panel(
         doc,
         { title: "Excluded functions", headingLevel: 3 },
@@ -1264,8 +1315,10 @@ export function startApp(env: AppEnv): void {
       replaceContent(
         views.report,
         el(doc, "h2", `Report for ${report.package.name}@${report.package.version}`),
+        bannerBlock(report),
         verdictBadge(view),
         el(doc, "p", view.coverage, "coverage"),
+        comparisonRegion(report),
         ...runRegions(model),
       );
     };

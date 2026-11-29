@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { gaugeAngle, gaugeMax, patchProgress } from "../../src/web/view-models.js";
+import { gaugeAngle, patchProgress } from "../../src/web/view-models.js";
 import type { StepState } from "../../src/web/view-models.js";
 
 const SWEEP = 240;
@@ -10,12 +10,6 @@ const MAX_ANGLE = SWEEP / 2;
 const finite = fc.double({ min: -1e9, max: 1e9, noNaN: true });
 const positiveMax = fc.double({ min: 1e-6, max: 1e9, noNaN: true });
 const nonFinite = fc.constantFrom(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY);
-
-function isOneTwoFiveTimesPowerOfTen(n: number): boolean {
-  const exponent = Math.floor(Math.log10(n));
-  const mantissa = n / 10 ** exponent;
-  return [1, 2, 5].some((m) => Math.abs(mantissa - m) < 1e-9);
-}
 
 describe("gauge values", () => {
   // Feature: reanimator, Property 55: Gauge values are clamped and monotonic
@@ -45,20 +39,6 @@ describe("gauge values", () => {
         expect(gaugeAngle(bad, max)).toBe(MIN_ANGLE);
         expect(gaugeAngle(value, badMax)).toBe(MIN_ANGLE);
         expect(gaugeAngle(value, Number.NaN)).toBe(MIN_ANGLE);
-      }),
-      { numRuns: 100 },
-    );
-  });
-
-  // Feature: reanimator, Property 55: Gauge values are clamped and monotonic
-  // **Validates: Requirements 15.21, 15.41**
-  it("gaugeMax is at least the value and 10, and is 1, 2, or 5 times a power of ten", () => {
-    fc.assert(
-      fc.property(fc.double({ min: -1e9, max: 1e12, noNaN: true }), (value) => {
-        const max = gaugeMax(value);
-        expect(max).toBeGreaterThanOrEqual(value);
-        expect(max).toBeGreaterThanOrEqual(10);
-        expect(isOneTwoFiveTimesPowerOfTen(max)).toBe(true);
       }),
       { numRuns: 100 },
     );

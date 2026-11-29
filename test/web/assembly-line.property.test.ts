@@ -5,6 +5,7 @@ import {
   apparatusState,
   aliveLamp,
   assemblyLine,
+  STATUS_LABEL,
   STEP_ORDER,
   type ProgressState,
 } from "../../src/web/view-models.js";
@@ -45,7 +46,7 @@ describe("Assembly_Line and Alive_Station", () => {
         STEP_ORDER.forEach((step, index) => {
           const station = line[index]!;
           expect(station.state).toBe(STATE_FOR_STATUS[p.steps[step].status]);
-          expect(station.statusText).toBe(p.steps[step].status);
+          expect(station.statusText).toBe(STATUS_LABEL[p.steps[step].status]);
           const previous = index === 0 ? undefined : p.steps[STEP_ORDER[index - 1]!];
           expect(station.connectorLit).toBe(previous?.status === "succeeded");
         });

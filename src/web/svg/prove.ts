@@ -1,7 +1,7 @@
 /** Prove Instrument: a certificate with the verdict, coverage, seed, Disclaimer, and Report_Hash. */
 import type { SvgNode } from "../components.js";
 import type { EquivalenceReport } from "../../report/report.js";
-import { reportView } from "../view-models.js";
+import { plainTerms, reportView, STEP_LABEL } from "../view-models.js";
 import { path, skull } from "./ornaments.js";
 import { decorative, instrumentSvg, rect, textNode } from "./shared.js";
 
@@ -80,7 +80,7 @@ function sealed(opts: ProveOptions, report: EquivalenceReport): SvgNode {
   const seed = `Seed ${report.seed} (${report.seedSource})`;
   const cases = `Cases per property: ${report.casesPerProperty}`;
   const hashText = hashLines(opts.hash);
-  const stopped = report.stoppedAt ? ` Stopped at ${report.stoppedAt.step}: ${report.stoppedAt.reason}.` : "";
+  const stopped = report.stoppedAt ? ` Stopped at ${STEP_LABEL[report.stoppedAt.step]}: ${plainTerms(report.stoppedAt.reason)}.` : "";
   const desc =
     `Verdict ${view.verdictText}. ${view.coverage}. ${seed}. ${cases}.${stopped} ` +
     `${report.disclaimer} ${HASH_LABEL}: ${hashDescription(opts.hash)}. ${HASH_NOT_SIGNATURE}`;

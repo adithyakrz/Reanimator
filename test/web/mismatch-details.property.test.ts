@@ -216,7 +216,7 @@ describe("Property 35: Mismatch and timeout details are capped and complete", ()
         for (const shown of view.timeouts) {
           const record = timeoutRecords.find((r) => r.caseIndex === shown.caseIndex && label[r.entryPoint] === shown.entryPoint)!;
           expect(shown.reason).toBe(record.reason);
-          expect(shown.side).toBe(record.side === "original" ? "Original_Version" : "Patched_Version");
+          expect(shown.side).toBe(record.side === "original" ? "Original version" : "Patched version");
         }
         expect(view.mismatches.length).toBeLessThanOrEqual(DETAIL_CAP);
         expect(view.timeouts.length).toBeLessThanOrEqual(DETAIL_CAP);

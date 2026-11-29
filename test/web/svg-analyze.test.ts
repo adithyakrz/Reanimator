@@ -58,7 +58,7 @@ describe("analyzeInstrument", () => {
 
     expect(texts(compared!)).toEqual(["compared", "alpha"]);
     expect(texts(excluded!)).toEqual(["excluded", "beta"]);
-    expect(texts(unprobed!)).toEqual(["unprobed", "gamma"]);
+    expect(texts(unprobed!)).toEqual(["not run", "gamma"]);
     expect(find(excluded!, "title")[0]!.text).toBe("beta (excluded): uses the network");
   });
 
@@ -66,7 +66,7 @@ describe("analyzeInstrument", () => {
     const svg = render(anatomyOf(parts, "1 of 3 functions compared"));
     const desc = find(svg, "desc")[0]!.text!;
 
-    expect(desc).toContain("3 functions: 1 compared, 1 excluded, 1 unprobed.");
+    expect(desc).toContain("3 functions: 1 compared, 1 excluded, 1 not run.");
     expect(desc).toContain("1 of 3 functions compared");
     expect(find(svg, "title")[0]!.text).toBe("Analyze: 3 functions");
   });

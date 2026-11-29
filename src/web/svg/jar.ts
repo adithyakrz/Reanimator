@@ -1,7 +1,7 @@
 /** Specimen_Shelf: one jar for each job with its text label and link, and the totals gauges at the shelf ends. */
 import type { SvgNode } from "../components.js";
 import type { Jar, LedgerTotals } from "../view-models.js";
-import { gaugeAngle, gaugeMax } from "../view-models.js";
+import { gaugeAngle } from "../view-models.js";
 import { arcPath, path, skull, tickPath } from "./ornaments.js";
 import { decorative, instrumentSvg, line, rect, shortLabel, textNode } from "./shared.js";
 
@@ -81,8 +81,7 @@ function needle(angle: number): SvgNode {
   const base = line(0, 0, 0, -22, "gauge-needle");
   return { ...base, attrs: { ...base.attrs, transform: `rotate(${angle})`, style: `--angle: ${angle}deg` } };
 }
-function dial(label: string, value: number, x: number): SvgNode {
-  const max = gaugeMax(value);
+function dial(label: string, value: number, max: number, x: number): SvgNode {
   return {
     tag: "g",
     attrs: { class: "shelf-gauge", transform: `translate(${x} 40)` },
@@ -94,14 +93,17 @@ function dial(label: string, value: number, x: number): SvgNode {
         needle(gaugeAngle(value, max)),
         path("M-4 0 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0", "eng"),
       ),
-      textNode(`${label}: ${value}`, 0, 46, "gauge-text", { "text-anchor": "middle" }),
+      textNode(`${label}: ${value} of ${max}`, 0, 46, "gauge-text", { "text-anchor": "middle" }),
     ],
   };
-}function gaugeRow(totals: LedgerTotals, width: number): SvgNode[] {
+}function finishedJobs(totals: LedgerTotals): number {
+  return totals.passes + totals.failures + totals.inconclusive;
+}
+
+function gaugeRow(totals: LedgerTotals, width: number): SvgNode[] {
   return [
-    dial("Passes", totals.passes, 60),
-    dial("Jobs", totals.jobs, width / 2),
-    dial("Failures", totals.failures, width - 60),
+    dial("Passes", totals.passes, finishedJobs(totals), width / 3),
+    dial("Failures", totals.failures, finishedJobs(totals), (2 * width) / 3),
   ];
 }
 

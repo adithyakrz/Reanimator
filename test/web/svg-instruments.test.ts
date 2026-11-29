@@ -173,7 +173,7 @@ describe("proveInstrument", () => {
     const svg = render(report, { kind: "computing" });
 
     expect(texts(svg)).toContain(DISCLAIMER);
-    expect(find(svg, "desc")[0]!.text).toContain("Stopped at test: no tests.");
+    expect(find(svg, "desc")[0]!.text).toContain("Stopped at Test: no tests.");
   });
 
   it("shows PASS only for a pass report", () => {

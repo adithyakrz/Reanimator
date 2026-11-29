@@ -1,15 +1,17 @@
 /** Apparatus: a Tesla coil whose look follows the Apparatus_State. */
 import type { SvgNode } from "../components.js";
 import type { ApparatusState, ProgressState } from "../view-models.js";
-import { arcsOn, STEP_LABEL, STEP_ORDER } from "../view-models.js";
+import { arcsOn, plainTerms, STEP_LABEL, STEP_ORDER } from "../view-models.js";
 import { hatchPattern, path, ring, skull } from "./ornaments.js";
-import { decorative, instrumentSvg, line, rect, textNode } from "./shared.js";
+import { decorative, instrumentSvg, rect, textNode } from "./shared.js";
 
 export interface ApparatusOptions {
   id: string;
   state: ApparatusState;
   progress: ProgressState;
   functionsCompared?: number;
+  /** Plain sentence from the finished report, e.g. apparatusCause(report). */
+  cause?: string;
 }
 
 const ARC_COUNT: Record<ApparatusState, number> = {
@@ -21,6 +23,15 @@ const ARC_COUNT: Record<ApparatusState, number> = {
   inconclusive: 0,
 };
 
+const STATE_LABEL: Record<ApparatusState, string> = {
+  dormant: "Dormant",
+  charging: "Charging",
+  discharging: "Discharging",
+  alive: "Alive",
+  failed: "Failed",
+  inconclusive: "Inconclusive",
+};
+
 const TUBE_TONE: Record<ApparatusState, string> = {
   dormant: "dark",
   charging: "amber",
@@ -30,39 +41,19 @@ const TUBE_TONE: Record<ApparatusState, string> = {
   inconclusive: "amber-dim",
 };
 
-const GAUGE_TONE: Record<ApparatusState, string> = {
-  dormant: "brass",
-  charging: "brass",
-  discharging: "brass",
-  alive: "pass",
-  failed: "fail",
-  inconclusive: "warn",
-};
-
 const TUBE_X = [70, 130, 190, 250];
-const GAUGE_WIDTH = 200;
 
-export function chargeFraction(state: ApparatusState, progress: ProgressState): number {
-  switch (state) {
-    case "dormant":
-      return 0;
-    case "charging":
-      return (["analyze", "test", "patch"] as const).filter((s) => progress.steps[s].status === "succeeded").length / 4;
-    case "failed":
-      return 0.25;
-    case "inconclusive":
-      return 0.5;
-    default:
-      return 1;
-  }
+function sentence(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 function failureText(progress: ProgressState): string {
-  if (progress.error !== undefined) return progress.error;
+  if (progress.error !== undefined) return `Failed: ${sentence(plainTerms(progress.error))}`;
   const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed");
-  if (step === undefined) return "The verdict is fail.";
+  if (step === undefined) return "Failed in Prove: the comparison found mismatches or timeouts.";
   const reason = progress.steps[step].reason;
-  return reason === undefined ? `${STEP_LABEL[step]} failed.` : `${STEP_LABEL[step]} failed: ${reason}`;
+  return reason === undefined ? `Stopped at ${STEP_LABEL[step]}.` : `Stopped at ${STEP_LABEL[step]}: ${sentence(plainTerms(reason))}`;
 }
 
 function runningText(progress: ProgressState): string {
@@ -80,11 +71,11 @@ export function apparatusText(opts: ApparatusOptions): string {
     case "discharging":
       return "Discharging. Proving equivalence.";
     case "alive":
-      return "Alive. The patched package matched on every compared case.";
+      return opts.cause ?? "Alive.";
     case "failed":
-      return `Failed. ${failureText(progress)}`;
+      return progress.error === undefined && opts.cause !== undefined ? opts.cause : failureText(progress);
     case "inconclusive":
-      return opts.functionsCompared === 0 ? "Inconclusive. No functions were compared." : "Inconclusive.";
+      return opts.cause ?? (opts.functionsCompared === 0 ? "Inconclusive. No functions were compared." : "Inconclusive.");
   }
 }
 
@@ -155,15 +146,14 @@ function posts(): SvgNode[] {
 function crack(): SvgNode {
   return { tag: "path", attrs: { d: "M72 292 L80 306 L74 316 L84 328", class: "crack", fill: "none" } };
 }export function apparatusInstrument(opts: ApparatusOptions): SvgNode {
-  const { state, progress, id } = opts;
+  const { state, id } = opts;
   const text = apparatusText(opts);
-  const fraction = chargeFraction(state, progress);
   const arcState = arcsOn(state) ? "on" : "off";
   const svg = instrumentSvg({
     id,
-    viewBox: "0 -56 320 416",
-    title: `Apparatus: ${state}`,
-    desc: `${text} Charge ${fraction}. Arcs ${arcState}.`,
+    viewBox: "0 -56 320 396",
+    title: `Apparatus: ${STATE_LABEL[state]}`,
+    desc: `${text} Arcs ${arcState === "on" ? "running" : "off"}.`,
     className: `instrument instrument-apparatus apparatus-${state}`,
     children: [
       { tag: "defs", children: [hatchPattern(`${id}-hatch`)] },
@@ -173,10 +163,7 @@ function crack(): SvgNode {
       ...arcs(ARC_COUNT[state]),
       ...tubes(state),
       ...(state === "failed" ? [crack(), decorative(rect(136, 118, 48, 52, "skull-plate"), skull(148, 128, 1.05, "apparatus-skull"))] : []),
-      rect(60, 340, GAUGE_WIDTH, 6, "gauge-track"),
-      rect(60, 340, GAUGE_WIDTH * fraction, 6, `gauge-fill gauge-${GAUGE_TONE[state]}`, { "data-fraction": fraction }),
-      line(60, 336, 60, 350, "gauge-tick"),
-      textNode(state.charAt(0).toUpperCase() + state.slice(1), 160, -32, "apparatus-text", { "text-anchor": "middle" }),
+      textNode(STATE_LABEL[state], 160, -32, "apparatus-text", { "text-anchor": "middle" }),
     ],
   });
   return { ...svg, attrs: { ...svg.attrs, "data-state": state, "data-arcs": arcState } };

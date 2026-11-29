@@ -3,7 +3,7 @@
 import type { LogLevel } from "../pipeline/events.js";
 import type { StepName } from "../report/report.js";
 import { cornerOrnament, fleuron, arcPath, path, tickPath } from "./svg/ornaments.js";
-import { filterLogs, gaugeAngle, STEP_ORDER, type LogLineView } from "./view-models.js";
+import { filterLogs, gaugeAngle, STEP_LABEL, STEP_ORDER, type LogLineView } from "./view-models.js";
 
 export interface SvgNode {
   tag: string;
@@ -117,12 +117,12 @@ function dialArt(angle: number): SvgNode[] {
 
 export function gauge(
   doc: Document,
-  opts: { label: string; value: number; max: number; unit?: string; tone?: GaugeTone },
+  opts: { label: string; value: number; max: number; unit?: string; tone?: GaugeTone; valueText?: string },
 ): HTMLElement {
   const root = make(doc, "div", "gauge");
   const state = GAUGE_STATE[opts.tone ?? "brass"];
   if (state) root.setAttribute("data-state", state);
-  const valueText = `${opts.value}${opts.unit ? ` ${opts.unit}` : ""} of ${opts.max}`;
+  const valueText = opts.valueText ?? `${opts.value}${opts.unit ? ` ${opts.unit}` : ""} of ${opts.max}`;
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", `${opts.label}: ${valueText}`);
   const dial: SvgNode = {
@@ -159,13 +159,16 @@ export function button(
   return element;
 }
 
-function cell(doc: Document, tag: "td" | "th", text: string, scope?: string): HTMLElement {
-  const element = make(doc, tag, undefined, text);
+export type TableCell = string | Node;
+
+function cell(doc: Document, tag: "td" | "th", content: TableCell, scope?: string): HTMLElement {
+  const element = make(doc, tag, undefined, typeof content === "string" ? content : undefined);
+  if (typeof content !== "string") element.append(content);
   if (scope) element.setAttribute("scope", scope);
   return element;
 }
 
-function bodyRow(doc: Document, values: string[], rowHeader: boolean): HTMLElement {
+function bodyRow(doc: Document, values: TableCell[], rowHeader: boolean): HTMLElement {
   const row = make(doc, "tr");
   values.forEach((value, index) => {
     row.appendChild(rowHeader && index === 0 ? cell(doc, "th", value, "row") : cell(doc, "td", value));
@@ -175,13 +178,13 @@ function bodyRow(doc: Document, values: string[], rowHeader: boolean): HTMLEleme
 
 export function dataTable(
   doc: Document,
-  opts: { caption: string; columns: string[]; rows: string[][]; totals?: string[] },
+  opts: { caption: string; columns: string[]; rows: TableCell[][]; totals?: string[]; className?: string },
 ): HTMLElement {
   const wrapper = make(doc, "div");
   wrapper.style.overflowX = "auto";
   wrapper.setAttribute("tabindex", "0");
   wrapper.setAttribute("role", "region");
-  const table = make(doc, "table", "table");
+  const table = make(doc, "table", opts.className ? `table ${opts.className}` : "table");
   const caption = make(doc, "caption", undefined, opts.caption);
   caption.id = nextId("table-caption");
   wrapper.setAttribute("aria-labelledby", caption.id);
@@ -202,6 +205,7 @@ export function dataTable(
 }
 
 const LOG_LEVELS: readonly LogLevel[] = ["info", "warn", "error"];
+const LEVEL_LABEL: Readonly<Record<LogLevel, string>> = { info: "Info", warn: "Warn", error: "Error" };
 const PIN_TOLERANCE_PX = 8;
 
 export function clockTime(at: string): string {
@@ -215,20 +219,20 @@ function logLine(doc: Document, line: LogLineView): HTMLElement {
   element.setAttribute("data-step", line.step);
   const time = make(doc, "time", undefined, clockTime(line.at));
   time.setAttribute("title", line.at);
-  element.append(time, ` ${line.level.toUpperCase()} ${line.step} `, make(doc, "span", "logmessage", line.message));
+  element.append(time, ` ${line.level.toUpperCase()} ${STEP_LABEL[line.step]} `, make(doc, "span", "logmessage", line.message));
   return element;
 }
 
-function filterBox<T extends string>(doc: Document, group: string, value: T, checked: boolean, onChange: () => void): HTMLElement {
-  const label = make(doc, "label");
+function filterBox<T extends string>(doc: Document, group: string, value: T, label: string, checked: boolean, onChange: () => void): HTMLElement {
+  const box = make(doc, "label");
   const input = make(doc, "input");
   input.setAttribute("type", "checkbox");
   input.setAttribute("name", group);
   input.setAttribute("value", value);
   input.checked = checked;
   input.addEventListener("change", onChange);
-  label.append(input, ` ${value}`);
-  return label;
+  box.append(input, ` ${label}`);
+  return box;
 }
 
 function filterFieldset(
@@ -236,12 +240,15 @@ function filterFieldset(
   legend: string,
   group: string,
   values: readonly string[],
+  labels: Readonly<Record<string, string>>,
   selected: readonly string[],
   onChange: () => void,
 ): HTMLElement {
   const fieldset = make(doc, "fieldset");
   fieldset.appendChild(make(doc, "legend", undefined, legend));
-  for (const value of values) fieldset.appendChild(filterBox(doc, group, value, selected.includes(value), onChange));
+  for (const value of values) {
+    fieldset.appendChild(filterBox(doc, group, value, labels[value] ?? value, selected.includes(value), onChange));
+  }
   return fieldset;
 }
 
@@ -289,8 +296,8 @@ export function logView(
   });
 
   root.append(
-    filterFieldset(doc, "Levels", "log-level", LOG_LEVELS, opts.levels, render),
-    filterFieldset(doc, "Steps", "log-step", STEP_ORDER, opts.steps, render),
+    filterFieldset(doc, "Levels", "log-level", LOG_LEVELS, LEVEL_LABEL, opts.levels, render),
+    filterFieldset(doc, "Steps", "log-step", STEP_ORDER, STEP_LABEL, opts.steps, render),
     status,
   );
   if (opts.dropped > 0) root.appendChild(make(doc, "p", "log-dropped", `${opts.dropped} log lines were dropped.`));

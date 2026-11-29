@@ -365,7 +365,7 @@ describe("Dashboard DOM", () => {
     const text = blocks[0]!.textContent;
     expect(text).toContain(markup);
     expect(text).toContain("3 more mismatches not shown");
-    expect(text).toContain("ESM, Case 3, Patched_Version timed out (per-call)");
+    expect(text).toContain("ESM, case 3: the patched version timed out (per call)");
     expect(view.textContent).toContain("Random testing is evidence, not formal proof.");
   });
 
@@ -404,7 +404,7 @@ describe("Dashboard DOM", () => {
     await flush();
     const header = byId["assembly-line"]!;
     expect(labState(header).textContent).toBe("Reviving left-pad: Test");
-    expect(stations(header).map(statusOf)).toEqual(["succeeded", "running", "pending", "pending", "Dormant"]);
+    expect(stations(header).map(statusOf)).toEqual(["Succeeded", "Running", "Pending", "Pending", "Dormant"]);
   });
 
   it("wraps every animation in the reduced-motion media query", () => {
@@ -434,7 +434,7 @@ describe("Dashboard DOM", () => {
       "Prove",
       "Alive",
     ]);
-    expect(items.map(statusOf)).toEqual(["running", "pending", "pending", "pending", "Dormant"]);
+    expect(items.map(statusOf)).toEqual(["Running", "Pending", "Pending", "Pending", "Dormant"]);
     expect(items[0]!.attributes["aria-current"]).toBe("step");
     expect(labState(line).textContent).toBe("Reviving demo: Analyze");
   });
@@ -731,8 +731,8 @@ describe("Dashboard history, job views and logs", () => {
     sources[0]!.emit("log", logEvent("warn", "test", "slow"));
     const progress = byId["view-progress"]!;
     expect(logLinesIn(progress).map((l) => l.textContent)).toEqual([
-      expect.stringContaining("INFO analyze starting"),
-      expect.stringContaining("WARN test slow"),
+      expect.stringContaining("INFO Analyze starting"),
+      expect.stringContaining("WARN Test slow"),
     ]);
     expect(progress.textContent).toContain("2 of 2 lines shown");
     const warnBox = progress.find((e) => e.attributes.name === "log-level" && e.attributes.value === "warn")[0]!;
@@ -1046,7 +1046,7 @@ describe("Dashboard states and errors", () => {
 });
 
 describe("Run view regions and scroll containers", () => {
-  const REGION_ORDER = ["apparatus", "analyze", "test", "patch", "prove", "details", "log"];
+  const REGION_ORDER = ["comparison", "apparatus", "analyze", "test", "patch", "prove", "details", "log"];
 
   const renderedReportView = async (): Promise<FakeElement> => {
     const { doc, byId } = fakeDocument();
@@ -1158,12 +1158,12 @@ describe("Live run section on the Progress_View", () => {
     const { card, emit } = await openRun();
     expect(STEPS.map((s) => card(s).attributes["data-state"])).toEqual(["waiting", "waiting", "waiting", "waiting"]);
     await emit(step("analyze", "running", 1));
-    expect(textOf(card("analyze"), "stage-state")).toBe("active");
+    expect(textOf(card("analyze"), "stage-state")).toBe("Active");
     expect(card("analyze").attributes["aria-current"]).toBe("step");
     expect(card("analyze").find((e) => e.tag === "svg")[0]!.attributes["data-state"]).toBe("running");
     await emit(step("analyze", "succeeded", 3), step("test", "running", 3), step("test", "succeeded", 5), step("patch", "running", 5));
     await emit(step("patch", "failed", 6, "Package uuid is already dual."));
-    expect(STEPS.map((s) => textOf(card(s), "stage-state"))).toEqual(["done", "done", "failed", "waiting"]);
+    expect(STEPS.map((s) => textOf(card(s), "stage-state"))).toEqual(["Done", "Done", "Failed", "Waiting"]);
     expect(card("patch").find((e) => e.tag === "svg")[0]!.attributes["data-state"]).toBe("failed");
     expect(card("test").find((e) => e.tag === "svg")[0]!.attributes["data-state"]).toBe("succeeded");
   });
@@ -1297,7 +1297,7 @@ describe("Live run section on the Progress_View", () => {
     const { live, card, emit } = await openRun();
     await emit(step("analyze", "running", 1), step("analyze", "succeeded", 2), step("test", "running", 2), { type: "error", message: "EPERM: disk said no" });
     expect(textOf(live(), "run-failure-text")).toBe("Failed during Test: EPERM: disk said no");
-    expect(textOf(card("test"), "stage-state")).toBe("failed");
+    expect(textOf(card("test"), "stage-state")).toBe("Failed");
     expect(card("test").find((e) => e.className === "stage-time")).toHaveLength(0);
   });
 
@@ -1345,5 +1345,150 @@ describe("Live run section on the Progress_View", () => {
     expect(vi.getTimerCount()).toBe(before + 2);
     await emit({ type: "error", message: "boom" });
     expect(vi.getTimerCount()).toBe(before + 1);
+  });
+});
+
+describe("Report page summary, comparison table, labels and gauges", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const mismatchAt = (fn: string, entryPoint: string, caseIndex: number) => ({
+    functionName: fn, caseIndex, entryPoint, input: ["a_b"],
+    originalResult: { kind: "return", value: "x_y" },
+    patchedResult: { kind: "throw", name: "TypeError", message: "bad_value" },
+  });
+  const side = (cases: number[], fn: string, entryPoint: string) => ({
+    casesRun: 10, mismatches: cases.length, timeouts: 0, result: cases.length > 0 ? "fail" : "pass",
+    mismatchDetails: cases.map((i) => mismatchAt(fn, entryPoint, i)), timeoutDetails: [],
+  });
+  const prop = (fn: string, cjs: number[], esm: number[]) => ({
+    name: `${fn}: patched results equal original results`, functionName: fn, casesRun: 10,
+    mismatches: cjs.length + esm.length, timeouts: 0, result: cjs.length + esm.length > 0 ? "fail" : "pass",
+    entryPoints: { cjs: side(cjs, fn, "cjs"), esm: side(esm, fn, "esm") },
+  });
+  const failingReport = {
+    ...report,
+    schemaVersion: 1,
+    verdict: "fail",
+    stoppedAt: null,
+    functionsCompared: 2,
+    functionsTotal: 2,
+    disclaimer: "Random testing is evidence of equivalence, not formal proof.",
+    properties: [prop("odd", [0, 1, 2, 3], [0, 1]), prop("even", [], [])],
+    excludedFunctions: [{ functionName: "z", reason: "Original_Version results differed between run A and run B at case index 3" }],
+  };
+  const stoppedReport = {
+    ...report,
+    schemaVersion: 1,
+    verdict: "fail",
+    functionsCompared: 0,
+    functionsTotal: 4,
+    disclaimer: "Random testing is evidence of equivalence, not formal proof.",
+    stoppedAt: { step: "patch", reason: "The package already provides both CommonJS and ESM entry points (already dual)." },
+  };
+
+  const openReport = async (body: unknown): Promise<FakeElement> => {
+    const { doc, byId } = fakeDocument();
+    const finished = { ...runningSnapshot, status: "finished", verdict: (body as { verdict: string }).verdict, report: body };
+    startApp(envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, "#/report/job1"));
+    await flush();
+    return byId["view-report"]!;
+  };
+  const byClass = (root: FakeElement, name: string): FakeElement[] =>
+    root.find((e) => e.className.split(" ").includes(name));
+
+  it("puts the plain-language banner above the verdict badge, with the method sentence and the Disclaimer still shown", async () => {
+    const view = await openReport(failingReport);
+    const classes = view.children.map((c) => c.className);
+    expect(classes.indexOf("verdict-banner")).toBeLessThan(classes.findIndex((c) => c.startsWith("verdict ")));
+    const banner = byClass(view, "verdict-banner")[0]!;
+    expect(banner.textContent).toContain(
+      "FAIL: the patched version behaved differently from the original on 4 of 20 inputs (6 of 40 comparisons, each input run through CommonJS and ESM), across 1 of 2 functions.",
+    );
+    expect(byClass(banner, "verdict-word")[0]!.className).toContain("verdict-fail");
+    expect(view.textContent).toContain("This is evidence of equivalence, not formal proof.");
+    expect(view.textContent).toContain(failingReport.disclaimer);
+  });
+
+  it("shows at most 5 mismatches in the Original vs Patched table with real shown and total counts", async () => {
+    const view = await openReport(failingReport);
+    const section = byClass(view, "comparison")[0]!;
+    expect(section.find((e) => e.tag === "h3")[0]!.textContent).toBe("Original vs Patched");
+    expect(section.find((e) => e.tag === "caption")[0]!.textContent).toBe("Showing 5 of 6 mismatches");
+    expect(section.find((e) => e.tag === "th").map((e) => e.textContent)).toEqual(["Function", "Input", "Original output", "Patched output"]);
+    const rows = section.find((e) => e.tag === "tbody")[0]!.children;
+    expect(rows).toHaveLength(5);
+    expect(byClass(rows[0]!, "entry-label")[0]!.textContent).toBe("CJS");
+    expect(view.textContent).toContain("All mismatch details by function");
+  });
+
+  it("shows an empty state instead of a table when nothing differed or nothing was compared", async () => {
+    const pass = await openReport({ ...failingReport, verdict: "pass", properties: [prop("even", [], [])], functionsCompared: 1 });
+    expect(byClass(pass, "comparison")[0]!.textContent).toContain(
+      "No mismatches: the original and patched versions returned the same results for every compared input.",
+    );
+    const stopped = await openReport(stoppedReport);
+    expect(byClass(stopped, "comparison")[0]!.textContent).toContain("Nothing was compared.");
+    expect(byClass(stopped, "comparison")[0]!.find((e) => e.tag === "table")).toHaveLength(0);
+  });
+
+  const valueCells = (root: FakeElement): Set<FakeElement> =>
+    new Set(root.find((e) => e.tag === "table" && e.className.includes("value-table")).flatMap((t) => t.find((c) => c.tag === "td")));
+
+  const ownText = (e: FakeElement): string => {
+    const children = e.children.map((c) => c.textContent).join("");
+    return e.textContent.slice(0, e.textContent.length - children.length);
+  };
+  const visibleText = (root: FakeElement, skip: Set<FakeElement>): string =>
+    skip.has(root) || root.attributes.role === "log"
+      ? ""
+      : [ownText(root), ...root.children.map((c) => visibleText(c, skip))].join(" ");
+
+  it("renders no underscore in labels, text or aria-labels outside code values", async () => {
+    for (const body of [failingReport, stoppedReport]) {
+      const view = await openReport(body);
+      const skip = valueCells(view);
+      const text = visibleText(view, skip);
+      expect(text).not.toMatch(/_/);
+      const labels = view.find((e) => !skip.has(e) && e.tag !== "time").flatMap((e) => [e.attributes["aria-label"] ?? "", e.attributes.title ?? ""]);
+      for (const label of labels) expect(label).not.toMatch(/_/);
+    }
+  });
+
+  it("shows Pass and Fail in the property table instead of raw result keys", async () => {
+    const view = await openReport(failingReport);
+    const table = view.find((e) => e.tag === "caption" && e.textContent === "Property comparison")[0]!;
+    expect(table).toBeDefined();
+    const cells = view.find((e) => e.tag === "td").map((e) => e.textContent);
+    expect(cells).toContain("Fail");
+    expect(cells).toContain("Pass");
+    expect(cells).not.toContain("pass");
+    expect(cells).not.toContain("fail");
+  });
+
+  it("binds every gauge to a real maximum and drops the Charge gauge", async () => {
+    const view = await openReport(failingReport);
+    const labels = view.find((e) => e.className === "gauge").map((e) => e.attributes["aria-label"]);
+    expect(labels).toEqual([
+      "Functions compared: 2 of 2 functions",
+      "Properties passed: 1 of 2 properties",
+      "Mismatches: 6 of 40 comparisons",
+      "Timeout cases: 0 of 40 comparisons",
+    ]);
+    expect(view.textContent).not.toContain("Charge");
+  });
+
+  it("names the failing stage and reason, or the main cause, in the apparatus sentence", async () => {
+    const stopped = await openReport(stoppedReport);
+    expect(byClass(stopped, "apparatus-state")[0]!.textContent).toBe(
+      "Stopped at Patch: The package already provides both CommonJS and ESM entry points (already dual).",
+    );
+    const failed = await openReport(failingReport);
+    expect(byClass(failed, "apparatus-state")[0]!.textContent).toBe("Failed: 1 of 2 functions behaved differently.");
+    expect(failed.textContent).not.toContain("The verdict is fail");
   });
 });

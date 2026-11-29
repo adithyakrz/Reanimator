@@ -55,6 +55,13 @@ export interface ReportView {
 }
 
 const VERDICT_TEXT = { pass: "PASS", fail: "FAIL", inconclusive: "INCONCLUSIVE" } as const;
+export const RESULT_LABEL = { pass: "Pass", fail: "Fail" } as const;
+export const STATUS_LABEL: Readonly<Record<StepStatus, string>> = {
+  pending: "Pending",
+  running: "Running",
+  succeeded: "Succeeded",
+  failed: "Failed",
+};
 const VERDICT_CLASS = {
   pass: "verdict-pass",
   fail: "verdict-fail",
@@ -243,7 +250,7 @@ export interface TimeoutView {
   functionName: string;
   entryPoint: "CJS" | "ESM";
   caseIndex: number;
-  side: "Original_Version" | "Patched_Version";
+  side: "Original version" | "Patched version";
   reason: "per-call" | "overall";
 }
 
@@ -259,7 +266,7 @@ export interface PropertyDetailView {
 
 const ENTRY_POINT_LABEL = { cjs: "CJS", esm: "ESM" } as const;
 const ENTRY_POINT_RANK = { cjs: 0, esm: 1 } as const;
-const SIDE_LABEL = { original: "Original_Version", patched: "Patched_Version" } as const;
+const SIDE_LABEL = { original: "Original version", patched: "Patched version" } as const;
 
 function byCaseThenEntryPoint(a: MismatchRecord | TimeoutRecord, b: MismatchRecord | TimeoutRecord): number {
   return a.caseIndex - b.caseIndex || ENTRY_POINT_RANK[a.entryPoint] - ENTRY_POINT_RANK[b.entryPoint];
@@ -304,6 +311,173 @@ export function propertyDetails(property: PropertyResult, cap = DETAIL_CAP): Pro
     timeouts,
     timeoutsNotShown: Math.max(0, property.timeouts - timeouts.length),
   };
+}
+
+export const SAMPLE_CAP = 5;
+
+export interface MismatchSamples {
+  rows: MismatchView[];
+  shown: number;
+  total: number;
+}
+
+export function mismatchSamples(report: EquivalenceReport, cap = SAMPLE_CAP): MismatchSamples {
+  const limit = Math.max(0, cap);
+  const rows = report.properties.flatMap((p) => propertyDetails(p, limit)?.mismatches ?? []).slice(0, limit);
+  const total = report.properties.reduce((sum, p) => sum + p.mismatches, 0);
+  return { rows, shown: rows.length, total };
+}
+
+/**
+ * PropertyResult.casesRun counts each seeded input once, while mismatches and timeouts are summed over the
+ * CJS and ESM entry points, so one input can count twice. Comparisons are input-and-entry-point pairs.
+ */
+export interface ComparisonCounts {
+  inputs: number;
+  comparisons: number;
+  mismatches: number;
+  timeouts: number;
+  functions: number;
+  failingFunctions: number;
+  /** Distinct inputs with a mismatch, or null when a capped detail list makes the exact count unknowable. */
+  mismatchInputs: number | null;
+}
+
+function detailsComplete(e: PropertyResult["entryPoints"]["cjs"]): boolean {
+  return e.mismatchDetails.length === e.mismatches;
+}
+
+function distinctMismatchInputs(properties: PropertyResult[]): number | null {
+  let count = 0;
+  for (const p of properties) {
+    const { cjs, esm } = p.entryPoints;
+    if (!detailsComplete(cjs) || !detailsComplete(esm)) return null;
+    count += new Set([...cjs.mismatchDetails, ...esm.mismatchDetails].map((r) => r.caseIndex)).size;
+  }
+  return count;
+}
+
+export function comparisonCounts(report: EquivalenceReport): ComparisonCounts {
+  const properties = report.properties;
+  const sum = (pick: (p: PropertyResult) => number): number => properties.reduce((total, p) => total + pick(p), 0);
+  return {
+    inputs: sum((p) => p.casesRun),
+    comparisons: sum((p) => p.entryPoints.cjs.casesRun + p.entryPoints.esm.casesRun),
+    mismatches: sum((p) => p.mismatches),
+    timeouts: sum((p) => p.timeouts),
+    functions: properties.length,
+    failingFunctions: properties.filter((p) => p.mismatches > 0 || p.timeouts > 0).length,
+    mismatchInputs: distinctMismatchInputs(properties),
+  };
+}
+
+function plural(count: number, noun: string): string {
+  return count === 1 ? noun : `${noun}s`;
+}
+
+function ofTotal(count: number, total: number, noun: string): string {
+  return `${count} of ${total} ${plural(total, noun)}`;
+}
+
+const GLOSSARY_TERM = /\b[A-Z][a-z]+(?:_[A-Z][a-z]+)+\b/g;
+
+/** Turns glossary terms such as Original_Version, which some pipeline reasons contain, into plain words. */
+export function plainTerms(text: string): string {
+  return text.replace(GLOSSARY_TERM, (term, offset: number) => {
+    const words = term.split("_").join(" ").toLowerCase();
+    return offset === 0 ? words.charAt(0).toUpperCase() + words.slice(1) : words;
+  });
+}
+
+function withFullStop(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+export const METHOD_SENTENCE =
+  "Reanimator ran the original package and the patched version on the same seeded random inputs and compared their results. This is evidence of equivalence, not formal proof.";
+
+export interface VerdictBanner {
+  verdictText: ReportView["verdictText"];
+  verdictClass: ReportView["verdictClass"];
+  body: string;
+  text: string;
+  method: string;
+}
+
+function stopDetail(stop: { step: StepName; reason: string }, packageSpec: string): string {
+  const notice = describeStop(stop, packageSpec);
+  return withFullStop(plainTerms(notice.kind === "step-failed" ? stop.reason : notice.message));
+}
+
+function stoppedBody(report: EquivalenceReport, stop: { step: StepName; reason: string }): string {
+  const compared =
+    report.functionsCompared === 0
+      ? "Nothing was compared."
+      : `${ofTotal(report.functionsCompared, report.functionsTotal, "function")} were compared before it stopped.`;
+  return `the run stopped at ${STEP_LABEL[stop.step]}: ${stopDetail(stop, report.package.name)} ${compared}`;
+}
+
+function differedIn(c: ComparisonCounts): string {
+  const perEntryPoint = `${ofTotal(c.mismatches, c.comparisons, "comparison")}`;
+  if (c.mismatchInputs !== null) {
+    return `on ${ofTotal(c.mismatchInputs, c.inputs, "input")} (${perEntryPoint}, each input run through CommonJS and ESM)`;
+  }
+  return `in ${perEntryPoint} (${c.inputs} ${plural(c.inputs, "input")}, each run through CommonJS and ESM)`;
+}
+
+function comparisonFailBody(report: EquivalenceReport, c: ComparisonCounts): string {
+  const functions = `across ${ofTotal(c.failingFunctions, report.functionsCompared, "function")}`;
+  const timeouts = c.timeouts === 0 ? "" : ` ${ofTotal(c.timeouts, c.comparisons, "comparison")} timed out.`;
+  if (c.mismatches === 0) return `${ofTotal(c.timeouts, c.comparisons, "comparison")} timed out, ${functions}.`;
+  return `the patched version behaved differently from the original ${differedIn(c)}, ${functions}.${timeouts}`;
+}
+
+function passBody(report: EquivalenceReport, c: ComparisonCounts): string {
+  const m = report.functionsCompared;
+  const scope =
+    m === report.functionsTotal
+      ? `in ${ofTotal(m, m, "function")}`
+      : `in ${ofTotal(m, m, "compared function")} (${report.functionsTotal - m} of ${report.functionsTotal} ${plural(report.functionsTotal, "function")} not compared)`;
+  return `no differences found across ${c.inputs} ${plural(c.inputs, "input")} ${scope}.`;
+}
+
+function inconclusiveBody(report: EquivalenceReport): string {
+  const excluded = report.excludedFunctions.length;
+  if (report.functionsTotal === 0) return "no functions were compared because the package exposes no functions to compare.";
+  if (excluded === 0) return `no functions were compared out of ${report.functionsTotal}.`;
+  return `no functions were compared: ${ofTotal(excluded, report.functionsTotal, "function")} ${excluded === 1 ? "was" : "were"} excluded because the original did not return the same results on two identical runs.`;
+}
+
+function bannerVerdict(report: EquivalenceReport): Verdict {
+  return report.verdict === "pass" && !(report.functionsCompared >= 1) ? "inconclusive" : report.verdict;
+}
+
+export function verdictBanner(report: EquivalenceReport): VerdictBanner {
+  const verdict = bannerVerdict(report);
+  const counts = comparisonCounts(report);
+  const stop = report.stoppedAt ?? null;
+  let body: string;
+  if (stop !== null) body = stoppedBody(report, stop);
+  else if (verdict === "pass") body = passBody(report, counts);
+  else if (verdict === "fail") body = comparisonFailBody(report, counts);
+  else body = inconclusiveBody(report);
+  const verdictText = VERDICT_TEXT[verdict];
+  return { verdictText, verdictClass: VERDICT_CLASS[verdict], body, text: `${verdictText}: ${body}`, method: METHOD_SENTENCE };
+}
+
+/** The apparatus sentence for a finished report: the failing stage and reason, or the main cause. */
+export function apparatusCause(report: EquivalenceReport): string {
+  const stop = report.stoppedAt ?? null;
+  if (stop !== null) return `Stopped at ${STEP_LABEL[stop.step]}: ${withFullStop(plainTerms(stop.reason))}`;
+  const c = comparisonCounts(report);
+  const m = report.functionsCompared;
+  if (report.verdict === "fail") {
+    const verb = c.mismatches === 0 ? "timed out" : c.timeouts === 0 ? "behaved differently" : "behaved differently or timed out";
+    return `Failed: ${c.failingFunctions} of ${m} ${plural(m, "function")} ${verb}.`;
+  }
+  if (report.verdict === "pass" && m >= 1) return `Alive: ${m} of ${m} ${plural(m, "function")} matched.`;
+  return `Inconclusive: ${inconclusiveBody(report)}`;
 }
 
 export interface SpecSummary {
@@ -392,8 +566,8 @@ const STRIP_PAD = 16;
 const DEFAULT_STRIP_SIZE: StripChartSize = { minWidth: 480, height: 160, spacing: 28 };
 
 function tickLabel(p: PropertyResult): string {
-  if (p.result === "pass" || (p.mismatches === 0 && p.timeouts === 0)) return `${p.functionName}: ${p.result}`;
-  return `${p.functionName}: fail (${p.mismatches} mismatches, ${p.timeouts} timeouts)`;
+  if (p.result === "pass" || (p.mismatches === 0 && p.timeouts === 0)) return `${p.functionName}: ${RESULT_LABEL[p.result]}`;
+  return `${p.functionName}: Fail (${p.mismatches} mismatches, ${p.timeouts} timeouts)`;
 }
 
 export function stripChart(properties: PropertyResult[], size: StripChartSize = DEFAULT_STRIP_SIZE): StripChart {
@@ -414,25 +588,12 @@ export function stripChart(properties: PropertyResult[], size: StripChartSize = 
   }));
   return { width, height, baseline, ticks, empty: count === 0 };
 }
-const MIN_GAUGE_MAX = 10;
-const GAUGE_MULTIPLIERS = [1, 2, 5] as const;
 
 export function gaugeAngle(value: number, max: number, sweepDegrees = 240): number {
   const minAngle = -sweepDegrees / 2;
   if (!Number.isFinite(value) || !(max > 0)) return minAngle;
   const fraction = Math.min(1, Math.max(0, value / max));
   return fraction * sweepDegrees + minAngle;
-}
-
-export function gaugeMax(value: number): number {
-  if (!Number.isFinite(value) || value <= MIN_GAUGE_MAX) return MIN_GAUGE_MAX;
-  for (let power = 1; ; power *= 10) {
-    for (const multiplier of GAUGE_MULTIPLIERS) {
-      const candidate = multiplier * power;
-      if (candidate >= value) return candidate;
-    }
-    if (!Number.isFinite(power * 10)) return Number.MAX_VALUE;
-  }
 }
 
 const PATCH_PROGRESS = {
@@ -504,7 +665,7 @@ export function assemblyLine(progress: ProgressState, hasJob: boolean): Station[
       id: step,
       label: STEP_LABEL[step],
       state: STATION_STATE[status],
-      statusText: status,
+      statusText: STATUS_LABEL[status],
       connectorLit: previous?.status === "succeeded",
     };
   });
@@ -782,7 +943,7 @@ export function describeStop(stop: { step: StepName; reason: string }, packageSp
     "no-testable-exports": "No testable exports were found in this package, so there is nothing to compare.",
     "package-not-found": `Package "${packageNameOf(packageSpec)}" was not found in the npm registry. Check the spelling and the version.`,
     "no-patch-applied": "No patch applied: the package already provides both CommonJS and ESM entry points.",
-    "step-failed": `Stopped at the ${stop.step} step: ${stop.reason}`,
+    "step-failed": `Stopped at the ${STEP_LABEL[stop.step]} step: ${plainTerms(stop.reason)}`,
   };
   return { kind, step: stop.step, message: messages[kind], reason: stop.reason };
 }
@@ -799,6 +960,13 @@ const CARD_STATE: Record<StepStatus, StageCardState> = {
 export function stageCardState(status: StepStatus): StageCardState {
   return CARD_STATE[status];
 }
+
+export const STAGE_STATE_LABEL: Readonly<Record<StageCardState, string>> = {
+  waiting: "Waiting",
+  active: "Active",
+  done: "Done",
+  failed: "Failed",
+};
 
 export const STAGE_ACTIVITY: Readonly<Record<StepName, string>> = {
   analyze: "Analyzing exports…",
@@ -908,14 +1076,14 @@ export function runFailure(progress: ProgressState, packageSpec: string): RunFai
   const error = progress.error;
   if (error !== undefined) {
     const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed" && progress.steps[s].reason === error) ?? null;
-    const text = step === null ? `The run failed: ${error}` : `Failed during ${STEP_LABEL[step]}: ${error}`;
+    const text = step === null ? `The run failed: ${plainTerms(error)}` : `Failed during ${STEP_LABEL[step]}: ${plainTerms(error)}`;
     return { step, kind: "error", text };
   }
   const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed");
   if (step === undefined) return null;
   const reason = progress.steps[step].reason ?? "";
   const notice = describeStop({ step, reason }, packageSpec);
-  const detail = notice.kind === "step-failed" ? reason : notice.message;
+  const detail = notice.kind === "step-failed" ? plainTerms(reason) : notice.message;
   return { step, kind: notice.kind, text: detail === "" ? `Failed at ${STEP_LABEL[step]}` : `Failed at ${STEP_LABEL[step]}: ${detail}` };
 }
 
