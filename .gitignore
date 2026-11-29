@@ -6,3 +6,4 @@ reanimator-out/
 .tmp-*
 out*.txt
 *-out.log
+/assets/

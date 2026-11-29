@@ -2,6 +2,7 @@
 import type { SvgNode } from "../components.js";
 import type { StepState } from "../view-models.js";
 import { patchProgress } from "../view-models.js";
+import { hatchPattern, path } from "./ornaments.js";
 import { decorative, instrumentSvg, line, rect, textNode } from "./shared.js";
 
 export const SEAM_MARKS = 12;
@@ -32,6 +33,21 @@ function stitchMark(index: number, stitched: boolean, openEnd: boolean): SvgNode
   };
 }
 
+function seam(stitched: number): SvgNode[] {
+  const closedTo = SEAM_X + Math.max(stitched, 0) * MARK_SPACING;
+  return [
+    path(`M${SEAM_X - 8} ${SEAM_Y} C${SEAM_X + 80} ${SEAM_Y - 6} ${SEAM_X + 200} ${SEAM_Y + 6} ${SEAM_X + 12 * MARK_SPACING} ${SEAM_Y}`, "eng-dim"),
+    ...(stitched > 0 ? [path(`M${SEAM_X - 8} ${SEAM_Y} L${closedTo} ${SEAM_Y}`, "seam-thread")] : []),
+  ];
+}
+function tableArt(hatchId: string): SvgNode[] {
+  return [
+    path("M20 94 H340 V112 H20 Z", "eng"),
+    rect(20, 94, 320, 18, "eng-hatched", { fill: `url(#${hatchId})` }),
+    path("M36 112 V144 M324 112 V144 M30 144 H48 M312 144 H330 M60 112 L52 130 M300 112 L308 130", "eng"),
+    path("M60 56 C100 44 140 60 180 52 C220 44 260 60 300 54", "eng-dim"),
+  ];
+}
 function arm(status: StepState["status"], stitched: number): SvgNode {
   const x = SEAM_X + Math.min(stitched, SEAM_MARKS - 1) * MARK_SPACING + 4;
   const raised = status === "failed";
@@ -40,7 +56,7 @@ function arm(status: StepState["status"], stitched: number): SvgNode {
   return {
     tag: "g",
     attrs: { class: `stitch-arm${raised ? " stitch-arm-raised" : ""}`, "data-state": status, ...active },
-    children: [line(x, 20, x, y2, "arm-line")],
+    children: [line(x, 20, x, y2, "arm-line"), path(`M${x - 5} 20 H${x + 5} M${x} ${y2} l-3 -9 h6 Z`, "arm-needle")],
   };
 }
 
@@ -59,7 +75,8 @@ export function patchInstrument(opts: PatchOptions): SvgNode {
     desc,
     className: "instrument instrument-patch",
     children: [
-      decorative(rect(20, SEAM_Y + 14, 320, 18, "table-top")),
+      { tag: "defs", children: [hatchPattern(`${opts.id}-hatch`)] },
+      decorative(rect(20, SEAM_Y + 14, 320, 18, "table-top"), ...tableArt(`${opts.id}-hatch`), ...seam(stitched)),
       ...marks,
       arm(status, stitched),
       rect(GAUGE_X, GAUGE_Y, GAUGE_WIDTH, 10, "gauge-track"),
@@ -68,3 +85,5 @@ export function patchInstrument(opts: PatchOptions): SvgNode {
     ],
   });
 }
+
+

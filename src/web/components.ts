@@ -2,6 +2,7 @@
 /** DOM helpers for the Dashboard. Text goes through textContent and attributes through setAttribute, never through HTML strings. */
 import type { LogLevel } from "../pipeline/events.js";
 import type { StepName } from "../report/report.js";
+import { cornerOrnament, fleuron, arcPath, path, tickPath } from "./svg/ornaments.js";
 import { filterLogs, gaugeAngle, STEP_ORDER, type LogLineView } from "./view-models.js";
 
 export interface SvgNode {
@@ -31,6 +32,11 @@ const GAUGE_STATE: Record<GaugeTone, string | null> = {
   warn: "inconclusive",
 };
 
+const BUTTON_CLASS: Record<ButtonTone, string> = {
+  primary: "btn primary",
+  quiet: "btn quiet",
+  danger: "btn danger",
+};
 let idCounter = 0;
 function nextId(prefix: string): string {
   idCounter += 1;
@@ -57,6 +63,15 @@ export function svgEl(doc: Document, node: SvgNode): SVGElement {
   return element;
 }
 
+/** An engraved double-rule frame: inner rule, four brass corner flourishes and a top fleuron. Purely decorative. */
+export function frame(doc: Document, withFleuron = true): HTMLElement {
+  const holder = make(doc, "span", "frame");
+  holder.setAttribute("aria-hidden", "true");
+  const corners = (["tl", "tr", "bl", "br"] as const).map((position) => svgEl(doc, cornerOrnament(position)));
+  holder.append(...corners, ...(withFleuron ? [svgEl(doc, fleuron())] : []));
+  return holder;
+}
+
 export function panel(
   doc: Document,
   opts: { title: string; headingLevel?: 2 | 3; riveted?: boolean; className?: string },
@@ -67,11 +82,38 @@ export function panel(
   const heading = make(doc, opts.headingLevel === 3 ? "h3" : "h2", undefined, opts.title);
   heading.id = nextId("panel-title");
   section.setAttribute("aria-labelledby", heading.id);
-  section.append(heading, ...children);
+  section.append(frame(doc), heading, ...children);
   return section;
 }
 
-const DIAL_RADIUS = 40;
+const DIAL_CENTER = { x: 60, y: 52 };
+const DIAL_RADIUS = 42;
+const DIAL_SWEEP = 120;
+const DIAL_TICKS = Array.from({ length: 13 }, (_, i) => -DIAL_SWEEP + i * 20);
+
+function dialArt(angle: number): SvgNode[] {
+  const { x, y } = DIAL_CENTER;
+  return [
+    path(arcPath(x, y, DIAL_RADIUS + 5, -DIAL_SWEEP, DIAL_SWEEP), "dial-line"),
+    path(arcPath(x, y, DIAL_RADIUS - 1, -DIAL_SWEEP, DIAL_SWEEP), "dial-line dial-thin"),
+    path(tickPath(x, y, DIAL_RADIUS - 8, DIAL_RADIUS - 1, DIAL_TICKS), "dial-line dial-thin"),
+    path(tickPath(x, y, DIAL_RADIUS - 12, DIAL_RADIUS - 1, [-DIAL_SWEEP, 0, DIAL_SWEEP]), "dial-line"),
+    path(`M${x - 22} ${y + 12} H${x + 22} M${x - 14} ${y + 17} H${x + 14}`, "dial-line dial-thin"),
+    {
+      tag: "line",
+      attrs: {
+        x1: x,
+        y1: y,
+        x2: x,
+        y2: y - DIAL_RADIUS + 8,
+        class: "dial-needle",
+        transform: `rotate(${angle} ${x} ${y})`,
+        style: `--angle: ${angle}deg`,
+      },
+    },
+    path(`M${x - 5} ${y} a5 5 0 1 0 10 0 a5 5 0 1 0 -10 0`, "dial-hub"),
+  ];
+}
 
 export function gauge(
   doc: Document,
@@ -83,26 +125,10 @@ export function gauge(
   const valueText = `${opts.value}${opts.unit ? ` ${opts.unit}` : ""} of ${opts.max}`;
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", `${opts.label}: ${valueText}`);
-  const angle = gaugeAngle(opts.value, opts.max);
   const dial: SvgNode = {
     tag: "svg",
-    attrs: { viewBox: "0 0 100 60", width: 100, height: 60, "aria-hidden": "true", focusable: "false" },
-    children: [
-      { tag: "circle", attrs: { cx: 50, cy: 50, r: DIAL_RADIUS, fill: "none", stroke: "currentColor", "stroke-width": 2 } },
-      {
-        tag: "line",
-        attrs: {
-          x1: 50,
-          y1: 50,
-          x2: 50,
-          y2: 50 - DIAL_RADIUS + 6,
-          stroke: "currentColor",
-          "stroke-width": 3,
-          transform: `rotate(${angle} 50 50)`,
-          style: `--angle: ${angle}deg`,
-        },
-      },
-    ],
+    attrs: { viewBox: "0 0 120 78", width: 120, height: 78, class: "dial", "aria-hidden": "true", focusable: "false" },
+    children: dialArt(gaugeAngle(opts.value, opts.max)),
   };
   root.append(
     svgEl(doc, dial),
@@ -111,7 +137,6 @@ export function gauge(
   );
   return root;
 }
-
 export function badge(doc: Document, text: string, tone: BadgeTone): HTMLElement {
   const toneClass = BADGE_CLASS[tone];
   return make(doc, "span", toneClass ? `badge ${toneClass}` : "badge", text);
@@ -121,7 +146,7 @@ export function button(
   doc: Document,
   opts: { label: string; onClick?: () => void; href?: string; tone?: ButtonTone },
 ): HTMLElement {
-  const className = opts.tone === "danger" ? "btn danger" : "btn";
+  const className = BUTTON_CLASS[opts.tone ?? "primary"];
   if (opts.href !== undefined) {
     const anchor = make(doc, "a", className, opts.label);
     anchor.setAttribute("href", opts.href);
@@ -274,3 +299,4 @@ export function logView(
   syncJump();
   return root;
 }
+

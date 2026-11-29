@@ -512,6 +512,16 @@ export function assemblyLine(progress: ProgressState, hasJob: boolean): Station[
   return [...steps, alive];
 }
 
+export const LAB_IDLE = "Lab idle";
+
+export function labStatusText(progress: ProgressState | null, packageSpec: string): string {
+  if (progress === null) return LAB_IDLE;
+  const current =
+    STEP_ORDER.find((step) => progress.steps[step].status === "running") ??
+    STEP_ORDER.find((step) => progress.steps[step].status === "pending");
+  return current === undefined ? `Reviving ${packageSpec}` : `Reviving ${packageSpec}: ${STEP_LABEL[current]}`;
+}
+
 export async function sha256Hex(bytes: ArrayBuffer, subtle: Pick<SubtleCrypto, 'digest'>): Promise<string> {
   const digest = await subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');

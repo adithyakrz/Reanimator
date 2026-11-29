@@ -17,6 +17,14 @@ export const PAGE_TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
 };
 
+const CACHEABLE_EXTENSIONS = new Set([".woff2", ".webp", ".png", ".jpg", ".jpeg", ".svg"]);
+const CACHE_SECONDS = 86400;
+
+/** Fonts and images change only with a release, so browsers may keep them for a day. Everything else is revalidated. */
+export function cacheControlFor(file: string): string {
+  return CACHEABLE_EXTENSIONS.has(path.extname(file).toLowerCase()) ? `public, max-age=${CACHE_SECONDS}` : "no-cache";
+}
+
 function decodePath(requestPath: string): string | null {
   try {
     const decoded = decodeURIComponent(requestPath);

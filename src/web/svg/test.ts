@@ -2,6 +2,7 @@
 import type { SvgNode } from "../components.js";
 import type { StepStatus } from "../../pipeline/events.js";
 import type { StripChart, StripTick } from "../view-models.js";
+import { path } from "./ornaments.js";
 import { decorative, instrumentSvg, line, shortLabel, textNode } from "./shared.js";
 
 export const MAX_LABELLED_TICKS = 12;
@@ -60,6 +61,20 @@ function graticule(chart: StripChart): SvgNode {
   return decorative(...lines);
 }
 
+function bezel(chart: StripChart): SvgNode {
+  const { width, height } = chart;
+  const rulerTicks = Array.from({ length: Math.floor(width / 10) + 1 }, (_, i) => `M${i * 10} 0 V${i % 4 === 0 ? 8 : 4}`).join(" ");
+  const corner = (x: number, y: number, dx: number, dy: number): string => `M${x} ${y + dy * 14} V${y} H${x + dx * 14}`;
+  return decorative(
+    path(rulerTicks, "eng-dim"),
+    path(`M0 ${chart.baseline} H${width}`, "eng-dim"),
+    path(
+      [corner(1, 1, 1, 1), corner(width - 1, 1, -1, 1), corner(1, height - 1, 1, -1), corner(width - 1, height - 1, -1, -1)].join(" "),
+      "eng",
+    ),
+    path(`M${width * 0.5} 0 V${height}`, "eng-dim"),
+  );
+}
 function describe(chart: StripChart, status: StepStatus): string {
   if (chart.empty) return `No properties yet. Test step: ${status}.`;
   const passed = chart.ticks.filter((t) => t.result === "pass").length;
@@ -81,6 +96,11 @@ export function testInstrument(opts: TestOptions): SvgNode {
     : `Test strip chart: ${chart.ticks.length} properties, ${chart.ticks.filter((t) => t.result === "pass").length} pass, ${chart.ticks.filter((t) => t.result === "fail").length} fail`;
   const children: SvgNode[] = [
     graticule(chart),
+    bezel(chart),
+    {
+      tag: "polyline",
+      attrs: { points: tracePoints(chart), class: "trace-glow", fill: "none" },
+    },
     {
       tag: "polyline",
       attrs: { points: tracePoints(chart), class: traceClass(chart, status), fill: "none", ...active },
@@ -103,3 +123,4 @@ export function testInstrument(opts: TestOptions): SvgNode {
     children,
   });
 }
+

@@ -77,7 +77,7 @@ function toNode(node: FakeElement | string): FakeElement {
 }
 
 function fakeDocument(): { doc: Document; byId: Record<string, FakeElement> } {
-  const ids = ["server-banner", "view-graveyard", "view-progress", "view-report", "assembly-line"];
+  const ids = ["server-banner", "hero", "view-landing", "view-resurrect", "view-scan", "view-progress", "view-report", "assembly-line"];
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement("div")]));
   const doc = {
     getElementById: (id: string) => byId[id] ?? null,
@@ -124,6 +124,10 @@ const STEPS = ["analyze", "test", "patch", "prove"] as const;
 
 function stations(root: FakeElement): FakeElement[] {
   return root.find((e) => e.tag === "li" && e.className.startsWith("station "));
+}
+
+function labState(root: FakeElement): FakeElement {
+  return root.find((e) => e.className === "lab-state")[0]!;
 }
 
 function statusOf(station: FakeElement): string {
@@ -277,25 +281,30 @@ describe("Dashboard DOM", () => {
     expect(html).toMatch(/<title>[^<]*Reanimator[^<]*<\/title>/);
   });
 
-  it("links to the Graveyard, Progress and Report views", () => {
-    for (const hash of ["#/graveyard", "#/progress", "#/report"]) {
-      expect(html).toContain(`<a href="${hash}">`);
-    }
+  it("links the header nav only to the Resurrect, Scan, Progress and Report screens", () => {
+    const nav = /<nav[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "";
+    expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(["#/resurrect", "#/scan", "#/progress", "#/report"]);
+  });
+
+  it("makes the header brand a named link to the landing page with a visible focus state", () => {
+    const brand = /<h1 class="brand">([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "";
+    expect(brand).toMatch(/<a class="brand-link" href="\/" aria-label="Reanimator[^"]*">Reanimator<\/a>/);
+    expect(css).toMatch(/\.brand-link:focus-visible\s*{[^}]*border-bottom-color:\s*var\(--accent\)/);
   });
 
   it("declares the unreachable-server banner text", () => {
     expect(html).toContain("The Reanimator server is unreachable.");
   });
 
-  it("shows the empty Graveyard message", () => {
+  it("shows the not-yet-scanned empty state on the Scan screen", () => {
     const { doc, byId } = fakeDocument();
-    startApp(envFor(doc, () => Promise.resolve({ ok: true }), "#/graveyard"));
-    expect(byId["view-graveyard"]!.textContent).toContain("No dead packages were found.");
+    startApp(envFor(doc, () => Promise.resolve({ ok: true }), "#/scan"));
+    expect(byId["view-scan"]!.textContent).toContain("No manifest scanned yet.");
   });
 
   it("shows the banner when fetch fails", async () => {
     const { doc, byId } = fakeDocument();
-    startApp(envFor(doc, () => Promise.reject(new Error("down")), "#/graveyard"));
+    startApp(envFor(doc, () => Promise.reject(new Error("down")), "#/resurrect"));
     await flush();
     expect(byId["server-banner"]!.hidden).toBe(false);
   });
@@ -303,7 +312,7 @@ describe("Dashboard DOM", () => {
   it("hides the banner when the server is reachable", async () => {
     const { doc, byId } = fakeDocument();
     byId["server-banner"]!.hidden = true;
-    startApp(envFor(doc, () => Promise.resolve({ ok: true }), "#/graveyard"));
+    startApp(envFor(doc, () => Promise.resolve({ ok: true }), "#/resurrect"));
     await flush();
     expect(byId["server-banner"]!.hidden).toBe(true);
   });
@@ -321,8 +330,8 @@ describe("Dashboard DOM", () => {
     expect(links.map((l) => [l.textContent, hrefOf(l)])).toEqual([
       ["Download JSON", "/api/jobs/job1/report.json"],
       ["Download Markdown", "/api/jobs/job1/report.md"],
-      ["Back to Graveyard", "#/graveyard"],
-      ["Start a new resurrection", "#/graveyard/new"],
+      ["Back to the ledger", "#/resurrect"],
+      ["Start a new resurrection", "#/resurrect"],
     ]);
   });
 
@@ -360,18 +369,42 @@ describe("Dashboard DOM", () => {
     expect(view.textContent).toContain("Random testing is evidence, not formal proof.");
   });
 
-  it.each([
-    ["pass", "lit", "Alive"],
-    ["fail", "cracked", "Failed"],
-  ])("lights the header from a %s report opened at its report address", async (verdict, lamp, text) => {
+  it.each(["pass", "fail"])("keeps the header at Lab idle on a %s report opened at its report address", async (verdict) => {
     const { doc, byId } = fakeDocument();
     const finished = { ...runningSnapshot, status: "finished", verdict, report: { ...report, verdict } };
     startApp(envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, "#/report/job1"));
     await flush();
-    const items = stations(byId["assembly-line"]!);
-    expect(items.slice(0, 4).map(statusOf)).toEqual(["succeeded", "succeeded", "succeeded", "succeeded"]);
-    expect(items[4]!.attributes["data-lamp"]).toBe(lamp);
-    expect(statusOf(items[4]!)).toBe(text);
+    expect(byId["view-report"]!.textContent).toContain("Report for demo@1.0.0");
+    expect(stations(byId["assembly-line"]!)).toHaveLength(0);
+    expect(labState(byId["assembly-line"]!).textContent).toBe("Lab idle");
+  });
+
+  it("shows only a polite Lab idle label in the header when no job is running", async () => {
+    const { doc, byId } = fakeDocument();
+    startApp(envFor(doc, (() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) })) as () => Promise<unknown>, ""));
+    await flush();
+    const header = byId["assembly-line"]!;
+    const label = labState(header);
+    expect(label.textContent).toBe("Lab idle");
+    expect(label.attributes["aria-live"]).toBe("polite");
+    expect(stations(header)).toHaveLength(0);
+    expect(header.find((e) => e.tag === "ol")[0]!.hidden).toBe(true);
+  });
+
+  it("lights the header from the polled running job while on another screen", async () => {
+    const { doc, byId } = fakeDocument();
+    const running = { ...runningSnapshot, package: "left-pad", steps: { ...runningSnapshot.steps, analyze: { status: "succeeded" }, test: { status: "running" } } };
+    const fetchImpl = (url: string): Promise<unknown> =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(url === "/api/jobs" ? [summary("job1", "left-pad", "running", null)] : url === "/api/jobs/job1" ? running : {}),
+      });
+    startApp(envFor(doc, fetchImpl as () => Promise<unknown>, ""));
+    await flush();
+    const header = byId["assembly-line"]!;
+    expect(labState(header).textContent).toBe("Reviving left-pad: Test");
+    expect(stations(header).map(statusOf)).toEqual(["succeeded", "running", "pending", "pending", "Dormant"]);
   });
 
   it("wraps every animation in the reduced-motion media query", () => {
@@ -403,17 +436,27 @@ describe("Dashboard DOM", () => {
     ]);
     expect(items.map(statusOf)).toEqual(["running", "pending", "pending", "pending", "Dormant"]);
     expect(items[0]!.attributes["aria-current"]).toBe("step");
+    expect(labState(line).textContent).toBe("Reviving demo: Analyze");
   });
 
-  it.each([
-    ["pass", "lit", "Alive"],
-    ["fail", "cracked", "Failed"],
-    ["inconclusive", "sputtering", "Inconclusive"],
-  ])("sets the Alive_Station for a %s report", async (verdict, lamp, text) => {
+  it("follows the real current stage of the running job", async () => {
+    const line = await runJob([
+      { type: "step", step: "analyze", status: "succeeded" },
+      { type: "step", step: "test", status: "running" },
+    ]);
+    expect(labState(line).textContent).toBe("Reviving demo: Test");
+    expect(stations(line).find((s) => s.attributes["aria-current"] === "step")!.find((e) => e.tag === "strong")[0]!.textContent).toBe("Test");
+  });
+
+  it.each(["pass", "fail", "inconclusive"])("returns the header to Lab idle when the run ends with %s", async (verdict) => {
     const line = await runJob([...allSucceeded, { type: "done", verdict }]);
-    const alive = stations(line)[4]!;
-    expect(alive.attributes["data-lamp"]).toBe(lamp);
-    expect(statusOf(alive)).toBe(text);
+    expect(stations(line)).toHaveLength(0);
+    expect(labState(line).textContent).toBe("Lab idle");
+  });
+
+  it("returns the header to Lab idle when the run errors", async () => {
+    const line = await runJob([{ type: "error", message: "boom" }]);
+    expect(labState(line).textContent).toBe("Lab idle");
   });
 
   it("contains no emoji code point in index.html, styles.css or app.ts", () => {
@@ -424,10 +467,14 @@ describe("Dashboard DOM", () => {
 });
 
 describe("parseRoute", () => {
-  it("maps the graveyard routes and sets focusForm only for #/graveyard/new", () => {
-    expect(parseRoute("#/graveyard")).toEqual({ view: "graveyard", focusForm: false });
-    expect(parseRoute("")).toEqual({ view: "graveyard", focusForm: false });
-    expect(parseRoute("#/graveyard/new")).toEqual({ view: "graveyard", focusForm: true });
+  it("maps an empty or unknown hash to the landing page", () => {
+    for (const hash of ["", "#", "#/", "#/nowhere"]) expect(parseRoute(hash)).toEqual({ view: "landing" });
+  });
+  it("maps the Resurrect and Scan screens and keeps the old Graveyard addresses on Resurrect", () => {
+    expect(parseRoute("#/resurrect")).toEqual({ view: "resurrect" });
+    expect(parseRoute("#/scan")).toEqual({ view: "scan" });
+    expect(parseRoute("#/graveyard")).toEqual({ view: "resurrect" });
+    expect(parseRoute("#/graveyard/new")).toEqual({ view: "resurrect" });
   });
   it("keeps the job id for progress and report", () => {
     expect(parseRoute("#/progress/a%20b")).toEqual({ view: "progress", jobId: "a b" });
@@ -449,7 +496,7 @@ describe("Resurrect_Form", () => {
     const env = envFor(doc, fetchImpl as () => Promise<unknown>, hash);
     env.setHash = (h) => hashes.push(h);
     startApp(env);
-    const form = byId["view-graveyard"]!.find((e) => e.tag === "form")[0]!;
+    const form = byId["view-resurrect"]!.find((e) => e.tag === "form")[0]!;
     const inputs = form.find((e) => e.tag === "input");
     const submit = (): void => form.listeners["submit"]![0]!({ preventDefault: () => undefined });
     return { form, inputs, submit, hashes };
@@ -457,7 +504,7 @@ describe("Resurrect_Form", () => {
 
   it("shows a validation message and sends no request for an empty package", async () => {
     const posts: string[] = [];
-    const { form, submit } = setup("#/graveyard", (url, init) => {
+    const { form, submit } = setup("#/resurrect", (url, init) => {
       if (init?.body !== undefined) posts.push(url);
       return Promise.resolve({ ok: true });
     });
@@ -469,7 +516,7 @@ describe("Resurrect_Form", () => {
 
   it("posts only the entered fields and opens the progress view on success", async () => {
     const bodies: string[] = [];
-    const { inputs, submit, hashes } = setup("#/graveyard", (_url, init) => {
+    const { inputs, submit, hashes } = setup("#/resurrect", (_url, init) => {
       if (init?.body === undefined) return Promise.resolve({ ok: true });
       bodies.push(init.body);
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ jobId: "j 1" }) });
@@ -483,7 +530,7 @@ describe("Resurrect_Form", () => {
   });
 
   it("shows the server message when the request fails", async () => {
-    const { form, inputs, submit } = setup("#/graveyard", (_url, init) =>
+    const { form, inputs, submit } = setup("#/resurrect", (_url, init) =>
       Promise.resolve(
         init?.body === undefined
           ? { ok: true }
@@ -496,9 +543,74 @@ describe("Resurrect_Form", () => {
     expect(form.textContent).toContain("A resurrection is already running.");
   });
 
-  it("focuses the package field on #/graveyard/new", () => {
-    const { inputs } = setup("#/graveyard/new", () => Promise.resolve({ ok: true }));
+  it.each(["#/resurrect", "#/graveyard/new"])("focuses the package field on %s", (hash) => {
+    const { inputs } = setup(hash, () => Promise.resolve({ ok: true }));
     expect(inputs[0]!.focused).toBe(true);
+  });
+});
+
+describe("Landing page and flow screens", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const start = (hash: string): Record<string, FakeElement> => {
+    const { doc, byId } = fakeDocument();
+    startApp(envFor(doc, () => Promise.resolve({ ok: true }), hash));
+    return byId;
+  };
+  const headings = (root: FakeElement): string[] => root.find((e) => e.tag === "h2").map((h) => h.textContent);
+  const fileInputs = (root: FakeElement): FakeElement[] =>
+    root.find((e) => (e as { type?: string }).type === "file");
+
+  it("has no form or input in the landing markup", () => {
+    const body = html.slice(html.indexOf("<body"));
+    expect(body).not.toMatch(/<form|<input/);
+  });
+
+  it("renders the landing page with the hero, How it works and a closing call to action, and no form", () => {
+    const byId = start("");
+    const landing = byId["view-landing"]!;
+    expect(landing.hidden).toBe(false);
+    expect(byId.hero!.hidden).toBe(false);
+    for (const id of ["view-resurrect", "view-scan", "view-progress", "view-report"]) expect(byId[id]!.hidden, id).toBe(true);
+    expect(headings(landing)).toEqual(["How it works", "Raise the dead"]);
+    expect(landing.find((e) => e.tag === "form" || e.tag === "input")).toEqual([]);
+    const stones = landing.find((e) => e.tag === "svg" && (e.attributes.class ?? "").startsWith("gravestone"));
+    expect(stones).toHaveLength(3);
+    expect(linksIn(landing)).toEqual([
+      ["Resurrect a package", "#/resurrect"],
+      ["Scan a manifest", "#/scan"],
+    ]);
+  });
+
+  it("renders the single-package flow on #/resurrect with its own heading and no manifest picker", () => {
+    const byId = start("#/resurrect");
+    const view = byId["view-resurrect"]!;
+    expect(view.hidden).toBe(false);
+    expect(byId.hero!.hidden).toBe(true);
+    expect(headings(view)).toEqual(["Resurrect a package"]);
+    const form = view.find((e) => e.tag === "form")[0]!;
+    expect(form.find((e) => e.tag === "label").map((l) => l.textContent)).toEqual(["Package", "Seed (optional)", "Runs (optional)"]);
+    expect(form.find((e) => e.attributes.type === "submit")[0]!.textContent).toBe("Resurrect");
+    expect(fileInputs(view)).toEqual([]);
+  });
+
+  it("renders the manifest flow on #/scan with its own heading, a labelled file picker and no package form", () => {
+    const byId = start("#/scan");
+    const view = byId["view-scan"]!;
+    expect(view.hidden).toBe(false);
+    expect(byId.hero!.hidden).toBe(true);
+    expect(headings(view)).toEqual(["Scan a manifest"]);
+    expect(view.find((e) => e.tag === "form")).toEqual([]);
+    const [input] = fileInputs(view);
+    expect(input!.focused).toBe(true);
+    const label = view.find((e) => e.tag === "label" && e.attributes.for === input!.id)[0]!;
+    expect(label.textContent).toBe("Choose a manifest");
+    expect(view.textContent).toContain("Dead packages");
   });
 });
 
@@ -536,7 +648,7 @@ describe("Dashboard history, job views and logs", () => {
   };
 
   it("shows the empty History_List message when no jobs have run", async () => {
-    const view = await open("#/graveyard", historyFetch([]), "view-graveyard");
+    const view = await open("#/resurrect", historyFetch([]), "view-resurrect");
     expect(view.textContent).toContain("No jobs have run since the server started.");
     expect(view.find((e) => e.className === "history-list")).toHaveLength(0);
   });
@@ -546,7 +658,7 @@ describe("Dashboard history, job views and logs", () => {
     const view = await open(
       "#/graveyard",
       historyFetch([summary("a", "demo", "finished", "pass", totals), summary("bb", "busy", "running", null), summary("ccc", "bad", "error", null)]),
-      "view-graveyard",
+      "view-resurrect",
     );
     const links = linksIn(view);
     expect(links).toEqual(
@@ -577,11 +689,11 @@ describe("Dashboard history, job views and logs", () => {
     expect(progressView.textContent).toContain("Progress for job job1");
   });
 
-  it.each(["view-progress", "view-report"])("shows the unknown-job message and a Back to Graveyard link in %s", async (view) => {
+  it.each(["view-progress", "view-report"])("shows the unknown-job message and a Back to the ledger link in %s", async (view) => {
     const hash = view === "view-progress" ? "#/progress/nope" : "#/report/nope";
     const shown = await open(hash, snapshotFetch(null, 404) as () => Promise<unknown>, view);
     expect(shown.textContent).toContain("This job is not known to the server. Jobs are kept only until the server restarts.");
-    expect(linksIn(shown)).toContainEqual(["Back to Graveyard", "#/graveyard"]);
+    expect(linksIn(shown)).toContainEqual(["Back to the ledger", "#/resurrect"]);
   });
 
   it("tells the user a running job has no report yet and links to its progress", async () => {
@@ -660,7 +772,7 @@ describe("Dashboard states and errors", () => {
   const flaggedScan = {
     dependencies: [{ name: "old-lib", resolvedVersion: "1.0.0", lastPublish: "2015-01-01", status: "stale", reasons: ["stale"] }],
   };
-  const openGraveyard = async (handler: Handler) => {
+  const openScreen = async (handler: Handler, screen: "resurrect" | "scan") => {
     const { doc, byId } = fakeDocument();
     const calls: { url: string; body?: string }[] = [];
     const env = envFor(
@@ -669,21 +781,27 @@ describe("Dashboard states and errors", () => {
         calls.push({ url, body: init?.body });
         return handler(url, init);
       }) as () => Promise<unknown>,
-      "#/graveyard",
+      `#/${screen}`,
     );
     startApp(env);
     await flush();
-    const view = byId["view-graveyard"]!;
+    return { view: byId[`view-${screen}`]!, calls };
+  };
+  const openResurrect = async (handler: Handler) => {
+    const { view, calls } = await openScreen(handler, "resurrect");
     const form = view.find((e) => e.tag === "form")[0]!;
-    const fileInput = view.find((e) => e.attributes.type === "file" || (e as { type?: string }).type === "file")[0];
-    const buttons = view.find((e) => e.tag === "button");
     const submit = (): void => form.listeners["submit"]![0]!({ preventDefault: () => undefined });
+    return { view, form, submit, calls, inputs: form.find((e) => e.tag === "input") };
+  };
+  const openScan = async (handler: Handler) => {
+    const { view, calls } = await openScreen(handler, "scan");
+    const fileInput = view.find((e) => (e as { type?: string }).type === "file")[0];
     const scan = async (): Promise<void> => {
       Object.assign(fileInput!, { files: [{ name: "package.json", text: () => Promise.resolve("{}") }] });
       fileInput!.listeners["change"]![0]!({});
       await flush();
     };
-    return { view, form, submit, scan, calls, fileInput, buttons, inputs: form.find((e) => e.tag === "input") };
+    return { view, scan, calls, fileInput };
   };
   const disabledOf = (e: FakeElement): unknown => (e as unknown as { disabled?: boolean }).disabled;
   const posts = (calls: { url: string; body?: string }[]) => calls.filter((c) => c.body !== undefined);
@@ -697,7 +815,7 @@ describe("Dashboard states and errors", () => {
     ["left-pad", "4.5", "", "Seed must be a whole number"],
     ["left-pad", "", "0", "Runs must be a whole number of at least 1"],
   ])("shows a field message and sends nothing for %j seed %j runs %j", async (spec, seed, runs, message) => {
-    const { form, inputs, submit, calls } = await openGraveyard(idle);
+    const { form, inputs, submit, calls } = await openResurrect(idle);
     inputs[0]!.value = spec;
     inputs[1]!.value = seed;
     inputs[2]!.value = runs;
@@ -708,7 +826,7 @@ describe("Dashboard states and errors", () => {
   });
 
   it("posts package, seed and runs when all are entered", async () => {
-    const { inputs, submit, calls } = await openGraveyard((_url, init) =>
+    const { inputs, submit, calls } = await openResurrect((_url, init) =>
       init?.body === undefined ? okJson([]) : okJson({ jobId: "j1" }),
     );
     inputs[0]!.value = " left-pad@1.3.0 ";
@@ -719,35 +837,79 @@ describe("Dashboard states and errors", () => {
     expect(posts(calls).map((c) => JSON.parse(c.body!))).toEqual([{ package: "left-pad@1.3.0", seed: 7, runs: 25 }]);
   });
 
-  it("disables the controls while a request is in flight, ignores a second request, and re-enables them after a failure", async () => {
+  const heldStart = (scanBody: unknown = flaggedScan) => {
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const { view, inputs, submit, calls, fileInput, scan } = await openGraveyard((url, init) => {
-      if (url === "/api/scan") return okJson(flaggedScan);
+    const handler: Handler = (url, init) => {
+      if (url === "/api/scan") return okJson(scanBody);
       if (init?.body === undefined) return okJson([]);
       return pending.then(() => failJson(500, "boom"));
-    });
-    await scan();
-    const resurrect = view.find((e) => e.tag === "button" && e.textContent === "Resurrect" && e.attributes.type === "button");
-    expect(resurrect).toHaveLength(1);
+    };
+    return { handler, release: () => release() };
+  };
+
+  it("disables the Resurrect form while a start is in flight, ignores a second submit, and re-enables it after a failure", async () => {
+    const held = heldStart();
+    const { view, inputs, submit, calls } = await openResurrect(held.handler);
     inputs[0]!.value = "left-pad";
     submit();
     await flush();
     const submitButton = view.find((e) => e.attributes.type === "submit")[0]!;
-    expect([fileInput, submitButton, ...resurrect].map(disabledOf)).toEqual([true, true, true]);
+    expect(disabledOf(submitButton)).toBe(true);
     expect(view.textContent).toContain("Starting resurrection...");
     expect(hasSpinner(view)).toBe(false);
     submit();
-    resurrect[0]!.listeners["click"]![0]!({});
     await flush();
     expect(posts(calls).filter((c) => c.url === "/api/jobs")).toHaveLength(1);
-    release();
+    held.release();
     await flush();
-    expect([fileInput, submitButton, ...resurrect].map(disabledOf)).toEqual([false, false, false]);
+    expect(disabledOf(submitButton)).toBe(false);
     expect(view.textContent).toContain("The server could not complete the request (status 500).");
     expect(view.textContent).not.toContain("Starting resurrection...");
+  });
+
+  it("starts a job from a scanned tombstone, disabling the picker and tombstones while it starts", async () => {
+    const held = heldStart();
+    const { view, calls, fileInput, scan } = await openScan(held.handler);
+    await scan();
+    const resurrect = view.find((e) => e.tag === "button" && e.textContent === "Resurrect" && e.attributes.type === "button");
+    expect(resurrect).toHaveLength(1);
+    resurrect[0]!.listeners["click"]![0]!({});
+    await flush();
+    expect([fileInput, ...resurrect].map(disabledOf)).toEqual([true, true]);
+    expect(view.textContent).toContain("Starting resurrection...");
+    resurrect[0]!.listeners["click"]![0]!({});
+    await flush();
+    expect(posts(calls).filter((c) => c.url === "/api/jobs").map((c) => JSON.parse(c.body!))).toEqual([{ package: "old-lib@1.0.0" }]);
+    held.release();
+    await flush();
+    expect([fileInput, ...resurrect].map(disabledOf)).toEqual([false, false]);
+    expect(view.textContent).toContain("The server could not complete the request (status 500).");
+  });
+
+  it("opens the progress screen after starting a job from a tombstone", async () => {
+    const { doc, byId } = fakeDocument();
+    const hashes: string[] = [];
+    const env = envFor(
+      doc,
+      ((url: string, init?: Init) =>
+        url === "/api/scan" ? okJson(flaggedScan) : init?.body === undefined ? okJson([]) : okJson({ jobId: "j 1" })) as () => Promise<unknown>,
+      "#/scan",
+    );
+    env.setHash = (h) => hashes.push(h);
+    startApp(env);
+    await flush();
+    const view = byId["view-scan"]!;
+    const input = view.find((e) => (e as { type?: string }).type === "file")[0]!;
+    Object.assign(input, { files: [{ name: "package.json", text: () => Promise.resolve("{}") }] });
+    input.listeners["change"]![0]!({});
+    await flush();
+    expect(view.textContent).toContain("package.json");
+    view.find((e) => e.tag === "button" && e.textContent === "Resurrect")[0]!.listeners["click"]![0]!({});
+    await flush();
+    expect(hashes).toEqual(["#/progress/j%201"]);
   });
 
   it("shows the busy message while a scan is in flight and re-enables after a failed scan", async () => {
@@ -755,7 +917,7 @@ describe("Dashboard states and errors", () => {
     const pending = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const { view, scan, fileInput } = await openGraveyard((url) =>
+    const { view, scan, fileInput } = await openScan((url) =>
       url === "/api/scan" ? pending.then(() => failJson(413, "big")) : okJson([]),
     );
     await scan();
@@ -769,7 +931,7 @@ describe("Dashboard states and errors", () => {
 
   it("links to the running job after a 409", async () => {
     const running = [summary("run1", "busy-pkg", "running", null)];
-    const { view, inputs, submit } = await openGraveyard((url, init) => {
+    const { view, inputs, submit } = await openResurrect((url, init) => {
       if (init?.body !== undefined) return failJson(409, "busy");
       return url === "/api/jobs" ? okJson(running) : okJson({});
     });
@@ -781,7 +943,7 @@ describe("Dashboard states and errors", () => {
   });
 
   it("shows the unsupported-source message next to the control", async () => {
-    const { form, inputs, submit } = await openGraveyard((_url, init) =>
+    const { form, inputs, submit } = await openResurrect((_url, init) =>
       init?.body === undefined ? okJson([]) : failJson(400, 'Unsupported package source "x": only npm is supported in this version.'),
     );
     inputs[0]!.value = "left-pad";
@@ -796,11 +958,11 @@ describe("Dashboard states and errors", () => {
     const env = envFor(
       doc,
       (() => (down ? Promise.reject(new Error("down")) : okJson([]))) as () => Promise<unknown>,
-      "#/graveyard",
+      "#/resurrect",
     );
     startApp(env);
     await flush();
-    const form = byId["view-graveyard"]!.find((e) => e.tag === "form")[0]!;
+    const form = byId["view-resurrect"]!.find((e) => e.tag === "form")[0]!;
     form.find((e) => e.tag === "input")[0]!.value = "left-pad";
     down = true;
     form.listeners["submit"]![0]!({ preventDefault: () => undefined });
@@ -809,10 +971,14 @@ describe("Dashboard states and errors", () => {
     expect(byId["server-banner"]!.hidden).toBe(false);
   });
 
-  it("shows the empty table figure for an empty Graveyard with no spinner", async () => {
-    const { view } = await openGraveyard(idle);
-    const block = view.find((e) => e.attributes.role === "status")[0]!;
-    expect(block.textContent).toContain("No dead packages were found.");
+  it.each([
+    ["before a scan", false, "No manifest scanned yet."],
+    ["after a scan that finds nothing", true, "No dead packages were found."],
+  ])("shows the empty table figure %s with no spinner", async (_name, scanned, message) => {
+    const { view, scan } = await openScan((url) => (url === "/api/scan" ? okJson({ dependencies: [] }) : okJson([])));
+    if (scanned) await scan();
+    const block = view.find((e) => e.attributes.role === "status" && e.className === "state-block")[0]!;
+    expect(block.textContent).toContain(message);
     expect(block.find((e) => e.tag === "svg")).toHaveLength(1);
     expect(hasSpinner(view)).toBe(false);
   });

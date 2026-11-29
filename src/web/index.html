@@ -4,32 +4,44 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Reanimator</title>
+    <link rel="preload" as="image" href="assets/img/hero-bg.webp" type="image/webp" fetchpriority="high" />
+    <link rel="preload" as="font" href="assets/fonts/UnifrakturCook-Bold.woff2" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
     <a id="skip-link" class="skip-link" href="#main">Skip to main content</a>
-    <svg class="filters" width="0" height="0" aria-hidden="true" focusable="false">
-      <filter id="paper-grain" x="0" y="0" width="100%" height="100%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="7" result="noise" />
-        <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0.16  0 0 0 0 0.14  0 0 0 0 0.09  0 0 0 0.6 0" />
-      </filter>
-      <filter id="brushed" x="0" y="0" width="100%" height="100%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.004 0.7" numOctaves="2" seed="3" result="noise" />
-        <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0.69  0 0 0 0 0.55  0 0 0 0 0.34  0 0 0 0.35 0" />
-      </filter>
-    </svg>
     <header id="assembly-line" class="site-header assembly-line">
-      <h1 class="brand">Reanimator</h1>
+      <h1 class="brand"><a class="brand-link" href="/" aria-label="Reanimator, landing page">Reanimator</a></h1>
       <nav aria-label="Main">
-        <a href="#/graveyard">Graveyard</a>
+        <a href="#/resurrect">Resurrect</a>
+        <a href="#/scan">Scan</a>
         <a href="#/progress">Progress</a>
         <a href="#/report">Report</a>
       </nav>
     </header>
     <div id="server-banner" class="banner" role="alert" hidden>The Reanimator server is unreachable.</div>
+    <section id="hero" class="hero" aria-labelledby="hero-title">
+      <img class="hero-bg" src="assets/img/hero-bg.webp" alt="" width="1672" height="941" loading="eager" fetchpriority="high" decoding="async" />
+      <div class="hero-copy">
+        <p class="hero-kicker">A necromancer's terminal for npm</p>
+        <h2 id="hero-title" class="hero-title">Reanimator</h2>
+        <p class="hero-lede">
+          Pick an abandoned package. Reanimator analyzes it, tests it, patches it and proves the patched version
+          behaves like the original on the same seeded random inputs.
+        </p>
+        <p class="hero-note">Random testing is evidence, not formal proof. Every report says so.</p>
+        <p class="hero-actions">
+          <a class="btn primary" href="#/resurrect">Resurrect a package</a>
+          <a id="hero-scan" class="btn quiet" href="#/scan">Scan a manifest</a>
+        </p>
+      </div>
+      <img class="hero-subject" src="assets/img/hero-subject.webp" alt="A necromancer's still life: a grimoire with a pentagram, an hourglass, two candles, a skull and a flask in green smoke." width="1200" height="800" loading="eager" fetchpriority="high" decoding="async" />
+    </section>
     <main id="main" tabindex="-1">
-      <section id="view-graveyard" class="view" aria-label="Graveyard"></section>
+      <section id="view-landing" class="view" aria-label="About Reanimator"></section>
+      <section id="view-resurrect" class="view" aria-label="Resurrect a package" hidden></section>
+      <section id="view-scan" class="view" aria-label="Scan a manifest" hidden></section>
       <section id="view-progress" class="view" aria-label="Progress" hidden></section>
       <section id="view-report" class="view" aria-label="Report" hidden></section>
     </main>

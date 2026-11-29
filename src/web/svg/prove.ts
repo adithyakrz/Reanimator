@@ -2,6 +2,7 @@
 import type { SvgNode } from "../components.js";
 import type { EquivalenceReport } from "../../report/report.js";
 import { reportView } from "../view-models.js";
+import { path, skull } from "./ornaments.js";
 import { decorative, instrumentSvg, rect, textNode } from "./shared.js";
 
 export type HashState =
@@ -32,13 +33,34 @@ function hashDescription(hash: HashState): string {
   return hash.kind === "ready" ? `SHA-256 ${hash.hex}` : hashLines(hash).join(" ");
 }
 
+function certCorners(): string {
+  const spots: [number, number, number, number][] = [[16, 16, 1, 1], [344, 16, -1, 1], [16, 304, 1, -1], [344, 304, -1, -1]];
+  return spots
+    .map(([x, y, dx, dy]) => `M${x} ${y + dy * 30} V${y + dy * 8} Q${x} ${y} ${x + dx * 8} ${y} H${x + dx * 30} M${x + dx * 8} ${y + dy * 14} L${x + dx * 14} ${y + dy * 8} L${x + dx * 20} ${y + dy * 14} L${x + dx * 14} ${y + dy * 20} Z`)
+    .join(" ");
+}
 function paper(): SvgNode[] {
   return [
     rect(4, 4, 352, 312, "cert-paper", { rx: 4 }),
-    decorative(rect(12, 12, 336, 296, "cert-border"), rect(16, 16, 328, 288, "cert-border-inner")),
+    decorative(
+      rect(12, 12, 336, 296, "cert-border"),
+      rect(16, 16, 328, 288, "cert-border-inner"),
+      path(certCorners(), "cert-ornament"),
+      path("M120 112 H240 M150 118 H210 M176 108 L180 104 L184 108 L180 112 Z", "cert-ornament"),
+      path("M24 40 H34 M326 40 H336 M24 280 H34 M326 280 H336", "cert-ornament"),
+    ),
   ];
 }
-
+function seal(failed: boolean): SvgNode[] {
+  const rays = Array.from({ length: 24 }, (_, i) => {
+    const a = (i * 15 * Math.PI) / 180;
+    return `M${(180 + 44 * Math.sin(a)).toFixed(1)} ${(70 - 44 * Math.cos(a)).toFixed(1)} L${(180 + 50 * Math.sin(a)).toFixed(1)} ${(70 - 50 * Math.cos(a)).toFixed(1)}`;
+  }).join(" ");
+  return [
+    decorative(path(rays, "seal-rays"), path("M138 70 a42 42 0 1 0 84 0 a42 42 0 1 0 -84 0", "seal-ring")),
+    ...(failed ? [decorative(skull(84, 58, 0.9, "seal-skull"), skull(252, 58, 0.9, "seal-skull"))] : []),
+  ];
+}
 function unsealed(opts: ProveOptions): SvgNode {
   return instrumentSvg({
     id: opts.id,
@@ -74,6 +96,7 @@ function sealed(opts: ProveOptions, report: EquivalenceReport): SvgNode {
         tag: "g",
         attrs: { class: `cert-seal ${view.verdictClass}`, "data-verdict": view.verdictText },
         children: [
+          ...seal(view.verdictClass === "verdict-fail"),
           { tag: "circle", attrs: { cx: 180, cy: 70, r: 40, class: "seal-disc" } },
           textNode(view.verdictText, 180, 76, "cert-verdict", { "text-anchor": "middle" }),
         ],
@@ -94,3 +117,5 @@ function sealed(opts: ProveOptions, report: EquivalenceReport): SvgNode {
 export function proveInstrument(opts: ProveOptions): SvgNode {
   return opts.report === null ? unsealed(opts) : sealed(opts, opts.report);
 }
+
+

@@ -2,6 +2,7 @@
 import type { SvgNode } from "../components.js";
 import type { StepStatus } from "../../pipeline/events.js";
 import type { Anatomy, AnatomyPart } from "../view-models.js";
+import { hatchPattern, path } from "./ornaments.js";
 import { decorative, instrumentSvg, line, rect, shortLabel, textNode } from "./shared.js";
 
 export const MAX_VISIBLE_PARTS = 24;
@@ -68,19 +69,25 @@ function partNode(part: AnatomyPart, index: number, hatchId: string): SvgNode {
   };
 }
 
-function microscope(status: StepStatus): SvgNode {
+function microscope(status: StepStatus, hatchId: string): SvgNode {
   const lensState: Record<string, string> = status === "running" ? { "data-active": "true" } : {};
   return {
     tag: "g",
     attrs: { class: "microscope" },
     children: [
       decorative(
-        rect(14, 206, 84, 10, "brass-body"),
-        rect(50, 40, 12, 166, "brass-body"),
-        { tag: "path", attrs: { d: "M62 190 Q104 170 96 120", class: "brass-stroke", fill: "none" } },
-        { tag: "path", attrs: { d: "M30 20 L60 20 L68 96 L22 96 Z", class: "brass-body" } },
-        rect(38, 96, 14, 10, "brass-body"),
-        rect(40, 162, 60, 6, "brass-body"),
+        path("M8 216 H104 V206 H14 Z M20 206 L24 196 H88 L92 206", "scope-body"),
+        rect(14, 206, 90, 10, "eng-hatched", { fill: `url(#${hatchId})` }),
+        path("M50 196 V40 M62 196 V40", "eng"),
+        path("M62 190 Q108 172 98 118 Q94 100 76 96", "scope-arm"),
+        path("M66 184 Q104 168 94 120", "eng-dim"),
+        path("M30 18 L60 18 L68 96 L22 96 Z", "scope-body"),
+        path("M33 24 L26 92 M45 20 V94 M57 24 L64 92", "eng-dim"),
+        path("M26 44 H64 M24 70 H66", "eng"),
+        path("M28 12 H62 V18 H28 Z M34 6 H56 V12 H34 Z", "eng"),
+        path("M38 96 H52 V108 H38 Z M40 108 L43 120 H47 L50 108", "eng"),
+        path("M40 162 H100 V168 H40 Z M44 168 V176 M96 168 V176", "eng"),
+        path("M30 54 H18 V66 H30 M60 54 H72 V66 H60", "eng"),
       ),
       {
         tag: "circle",
@@ -89,7 +96,6 @@ function microscope(status: StepStatus): SvgNode {
     ],
   };
 }
-
 function slide(anatomy: Anatomy, hatchId: string): SvgNode[] {
   const visible = anatomy.parts.slice(0, MAX_VISIBLE_PARTS);
   const hidden = anatomy.parts.length - visible.length;
@@ -138,6 +144,10 @@ export function analyzeInstrument(opts: AnalyzeOptions): SvgNode {
       },
     ],
   };
+  const ground: SvgNode = {
+    tag: "defs",
+    children: [hatchPattern(`${id}-ground`, 3)],
+  };
   return instrumentSvg({
     id,
     viewBox: "0 0 360 240",
@@ -146,9 +156,11 @@ export function analyzeInstrument(opts: AnalyzeOptions): SvgNode {
     className: "instrument instrument-analyze",
     children: [
       hatch,
-      microscope(status),
+      ground,
+      microscope(status, `${id}-ground`),
       ...(empty ? emptySlide() : slide(anatomy, hatchId)),
       ...(empty ? [] : [textNode(anatomy.coverage, SLIDE_X, 236, "coverage-text")]),
     ],
   });
 }
+

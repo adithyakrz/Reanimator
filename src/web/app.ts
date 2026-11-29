@@ -1,12 +1,14 @@
 /// <reference lib="dom" />
-/** Dashboard entry point: hash routing, Graveyard, Progress_View, Report_View and the server health banner. */
+/** Dashboard entry point: hash routing, the landing page, the Resurrect and Scan screens, Progress_View, Report_View and the server health banner. */
 import type { JobEvent, LogLevel } from "../pipeline/events.js";
 import type { EquivalenceReport, StepName } from "../report/report.js";
 import type { ScanResult } from "../scanner/scanner.js";
 import type { JobSnapshot, JobSummary } from "../server/api-types.js";
-import { badge, button, dataTable, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone } from "./components.js";
+import { badge, button, dataTable, frame, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone } from "./components.js";
 import { analyzeInstrument } from "./svg/analyze.js";
 import { apparatusInstrument, apparatusText, chargeFraction } from "./svg/apparatus.js";
+import { jarGlyph } from "./svg/jar.js";
+import { gravestone, ledgerBook, type GraveState } from "./svg/ornaments.js";
 import { patchInstrument } from "./svg/patch.js";
 import { proveInstrument, type HashState } from "./svg/prove.js";
 import { emptyTable, failedExperiment, warmingMachine } from "./svg/states.js";
@@ -23,6 +25,7 @@ import {
   gaugeMax,
   historyView,
   initialProgress,
+  labStatusText,
   ledgerTotals,
   logLines,
   parsePlates,
@@ -68,6 +71,13 @@ type SnapshotResult = { kind: "ok"; snapshot: JobSnapshot } | { kind: "unknown" 
 
 const LOG_LEVELS: LogLevel[] = ["info", "warn", "error"];
 
+const GRAVE_STATE: Record<ProgressState["steps"][StepName]["status"], GraveState> = {
+  pending: "dormant",
+  running: "running",
+  succeeded: "succeeded",
+  failed: "failed",
+};
+
 function progressFromReport(report: EquivalenceReport): ProgressState {
   const stopped = report.stoppedAt ?? null;
   const stopIndex = stopped === null ? STEP_ORDER.length : STEP_ORDER.indexOf(stopped.step);
@@ -106,7 +116,9 @@ const VERDICT_TONE: Record<ReportView["verdictClass"], BadgeTone> = {
 };
 
 export type Route =
-  | { view: "graveyard"; focusForm: boolean }
+  | { view: "landing" }
+  | { view: "resurrect" }
+  | { view: "scan" }
   | { view: "progress"; jobId: string | null }
   | { view: "report"; jobId: string | null };
 
@@ -125,7 +137,10 @@ export function parseRoute(hash: string): Route {
   const jobId = id === undefined || id === "" ? null : decodeURIComponent(id);
   if (view === "progress") return { view, jobId };
   if (view === "report") return { view, jobId };
-  return { view: "graveyard", focusForm: view === "graveyard" && id === "new" };
+  if (view === "scan") return { view };
+  // #/graveyard and #/graveyard/new were the form addresses before the landing page was split off.
+  if (view === "resurrect" || view === "graveyard") return { view: "resurrect" };
+  return { view: "landing" };
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -196,6 +211,36 @@ export function plateFigure(doc: Document, plate: Plate): HTMLElement {
   return figure;
 }
 
+const HOW_IT_WORKS: { glyph: StepName; title: string; stages: string; text: string }[] = [
+  {
+    glyph: "analyze",
+    title: "Exhume",
+    stages: "Analyze",
+    text: "Reanimator fetches the package from the npm registry and finds every exported function it can call.",
+  },
+  {
+    glyph: "patch",
+    title: "Stitch",
+    stages: "Test and Patch",
+    text: "It writes seeded property tests and input generators for those functions, then patches a separate copy of the package.",
+  },
+  {
+    glyph: "prove",
+    title: "Prove",
+    stages: "Prove",
+    text: "The original and the patched copy run on identical seeded random inputs through CommonJS and ESM. The equivalence report counts every mismatch and timeout.",
+  },
+];
+
+const LANDING_NOTE =
+  "A pass needs at least one function compared. Random testing is evidence, not formal proof, and every report says so.";
+const CTA_TEXT =
+  "Bring one package back by name, or scan a package.json or package-lock.json to find the abandoned packages you depend on.";
+const RESURRECT_TEXT =
+  "Name an npm package, optionally with a version. A seed repeats the same random inputs; runs sets the cases per property.";
+const SCAN_TEXT =
+  "Choose a package.json or package-lock.json. Reanimator looks up each dependency in the npm registry and lays out the deprecated ones and those with no release in two years.";
+
 export function startApp(env: AppEnv): void {
   const doc = env.document;
   const byId = (id: string): HTMLElement => {
@@ -205,7 +250,9 @@ export function startApp(env: AppEnv): void {
   };
   const banner = byId("server-banner");
   const views = {
-    graveyard: byId("view-graveyard"),
+    landing: byId("view-landing"),
+    resurrect: byId("view-resurrect"),
+    scan: byId("view-scan"),
     progress: byId("view-progress"),
     report: byId("view-report"),
   };
@@ -213,9 +260,16 @@ export function startApp(env: AppEnv): void {
   const header = doc.getElementById("assembly-line");
   const stationList = el(doc, "ol", undefined, "stations");
   stationList.setAttribute("aria-label", "Assembly line");
-  header?.append(stationList);
+  const labLabel = el(doc, "p", labStatusText(null, ""), "lab-state");
+  labLabel.setAttribute("role", "status");
+  labLabel.setAttribute("aria-live", "polite");
+  const labStatus = el(doc, "div", undefined, "lab-status");
+  labStatus.append(labLabel, stationList);
+  header?.append(labStatus);
   let lineState = initialProgress();
-  let hasJob = false;
+  let activePackage: string | null = null;
+  let streamJobId: string | null = null;
+  let labCheck = 0;
   let generation = 0;
   let requests: RequestState = { scan: false, start: false };
   let busyHost: HTMLElement | null = null;
@@ -305,8 +359,16 @@ export function startApp(env: AppEnv): void {
   };
 
   const renderLine = (): void => {
-    if (header === null) return;
-    const items = assemblyLine(lineState, hasJob).flatMap((station, index) => {
+    const active = activePackage !== null;
+    labStatus.setAttribute("data-active", String(active));
+    const text = labStatusText(active ? lineState : null, activePackage ?? "");
+    if (labLabel.textContent !== text) labLabel.textContent = text;
+    stationList.hidden = !active;
+    if (!active) {
+      stationList.replaceChildren();
+      return;
+    }
+    const items = assemblyLine(lineState, true).flatMap((station, index) => {
       const item = el(doc, "li", undefined, `station ${station.id} ${station.state}`);
       if (station.state === "active") item.setAttribute("aria-current", "step");
       if (station.id === "alive") item.setAttribute("data-lamp", station.state);
@@ -322,10 +384,41 @@ export function startApp(env: AppEnv): void {
     stationList.replaceChildren(...items);
   };
 
-  const resetLine = (): void => {
+  const showIdle = (): void => {
     lineState = initialProgress();
-    hasJob = false;
+    activePackage = null;
     renderLine();
+  };
+
+  const showActive = (progress: ProgressState, packageSpec: string): void => {
+    lineState = progress;
+    activePackage = packageSpec;
+    renderLine();
+  };
+
+  const checkLab = async (): Promise<void> => {
+    if (streamJobId !== null) return;
+    labCheck += 1;
+    const check = labCheck;
+    const isCurrent = (): boolean => check === labCheck && streamJobId === null;
+    try {
+      const res = await env.fetch("/api/jobs");
+      if (!res.ok) return;
+      const summaries = (await res.json()) as JobSummary[];
+      const running = Array.isArray(summaries) ? summaries.find((s) => s.status === "running") : undefined;
+      if (running === undefined) {
+        if (isCurrent()) showIdle();
+        return;
+      }
+      const snap = await env.fetch(`/api/jobs/${encodeURIComponent(running.jobId)}`);
+      if (!snap.ok) return;
+      const snapshot = (await snap.json()) as JobSnapshot;
+      if (!isCurrent()) return;
+      if (snapshot.status === "running") showActive(progressFromSnapshot(snapshot), snapshot.package);
+      else showIdle();
+    } catch {
+      return;
+    }
   };
 
   const setReachable = (reachable: boolean): void => {
@@ -350,8 +443,10 @@ export function startApp(env: AppEnv): void {
     }
   };
 
+  const hero = doc.getElementById("hero");
   const showView = (name: keyof typeof views): void => {
     for (const [key, section] of Object.entries(views)) section.hidden = key !== name;
+    if (hero !== null) hero.hidden = name !== "landing";
   };
 
   const submitJob = (jobRequest: JobRequest, status: HTMLElement): Promise<void> =>
@@ -375,7 +470,7 @@ export function startApp(env: AppEnv): void {
 
   const tombstoneCard = (t: TombstoneView, status: HTMLElement): HTMLElement => {
     const card = el(doc, "article", undefined, "tombstone");
-    card.append(el(doc, "h3", t.name), el(doc, "p", `Version ${t.version}`), el(doc, "p", `Last published ${t.lastPublish}`));
+    card.append(frame(doc, false), svgEl(doc, gravestone("analyze", "dormant")), el(doc, "h3", t.name), el(doc, "p", `Version ${t.version}`), el(doc, "p", `Last published ${t.lastPublish}`));
     const reasons = el(doc, "p");
     for (const reason of t.reasons) reasons.append(badge(doc, reason, "neutral"));
     const resurrect = button(doc, { label: "Resurrect", onClick: () => void submitJob({ package: specOf(t) }, status) });
@@ -469,24 +564,30 @@ export function startApp(env: AppEnv): void {
   const historyLinks = (item: HistoryItemView): HTMLElement => {
     const entry = el(doc, "li");
     entry.append(el(doc, "span", `${item.package} ${item.statusText}${item.verdictText === null ? "" : ` ${item.verdictText}`} ${item.startedAt} `));
-    entry.append(button(doc, { label: `Progress of ${item.package}`, href: item.progressHref }));
-    if (item.reportHref !== null) entry.append(button(doc, { label: `Report of ${item.package}`, href: item.reportHref }));
+    entry.append(button(doc, { label: `Progress of ${item.package}`, href: item.progressHref, tone: "quiet" }));
+    if (item.reportHref !== null) entry.append(button(doc, { label: `Report of ${item.package}`, href: item.reportHref, tone: "quiet" }));
     return entry;
   };
 
   const specimenShelf = (summaries: JobSummary[]): HTMLElement => {
     const { jars, hidden } = shelfJars(summaries);
+    const totals = ledgerTotals(summaries);
+    const dials = el(doc, "div", undefined, "shelf-dials");
+    dials.append(
+      countGauge("Passes", totals.passes, "pass"),
+      countGauge("Jobs", totals.jobs, "brass"),
+      countGauge("Failures", totals.failures, totals.failures > 0 ? "fail" : "pass"),
+    );
     const shelf = el(doc, "ul", undefined, "shelf");
     for (const jar of jars) {
       const item = el(doc, "li", undefined, `jar ${jar.state}`);
-      item.append(button(doc, { label: `${jar.label} ${jar.verdictText}`, href: jar.href }));
+      item.append(svgEl(doc, jarGlyph(jar.state)), button(doc, { label: `${jar.label} ${jar.verdictText}`, href: jar.href, tone: "quiet" }));
       shelf.append(item);
     }
-    const nodes: Node[] = [shelf];
+    const nodes: Node[] = [dials, shelf];
     if (hidden > 0) nodes.push(el(doc, "p", `${hidden} more not shown`, "muted"));
     return panel(doc, { title: "Specimen shelf", headingLevel: 3 }, ...nodes);
   };
-
   const renderHistory = (container: HTMLElement, summaries: JobSummary[]): void => {
     if (summaries.length === 0) {
       replaceContent(container, emptyBlock("No jobs have run since the server started."));
@@ -503,7 +604,7 @@ export function startApp(env: AppEnv): void {
     list.append(...items.map(historyLinks));
     replaceContent(
       container,
-      panel(doc, { title: "Ledger", headingLevel: 3 }, ledger),
+      panel(doc, { title: "Ledger", headingLevel: 3 }, svgEl(doc, ledgerBook()), ledger),
       panel(doc, { title: "History", headingLevel: 3 }, list),
       specimenShelf(summaries),
     );
@@ -520,30 +621,88 @@ export function startApp(env: AppEnv): void {
     }
   };
 
-  const renderGraveyard = (focusForm: boolean): void => {
-    const input = el(doc, "input");
-    input.type = "file";
-    input.id = "manifest-input";
-    input.accept = ".json,.lock,.yaml,.yml";
-    const label = el(doc, "label", "Scan a dependency manifest: ");
-    label.append(input);
-    const status = el(doc, "div");
-    const results = el(doc, "div");
-    results.id = "graveyard-results";
+  const howStep = (item: (typeof HOW_IT_WORKS)[number], index: number): HTMLElement => {
+    const step = el(doc, "li", undefined, "how-step");
+    step.append(
+      frame(doc, false),
+      svgEl(doc, gravestone(item.glyph, "dormant")),
+      el(doc, "p", `Step ${index + 1}`, "how-numeral"),
+      el(doc, "h3", item.title),
+      el(doc, "p", item.stages, "how-stages"),
+      el(doc, "p", item.text),
+    );
+    return step;
+  };
+
+  const renderLanding = (): void => {
+    const steps = el(doc, "ol", undefined, "how-steps");
+    steps.append(...HOW_IT_WORKS.map(howStep));
+    const actions = el(doc, "p", undefined, "cta-actions");
+    actions.append(
+      button(doc, { label: "Resurrect a package", href: "#/resurrect" }),
+      button(doc, { label: "Scan a manifest", href: "#/scan", tone: "quiet" }),
+    );
+    replaceContent(
+      views.landing,
+      panel(doc, { title: "How it works", className: "how-it-works" }, steps, el(doc, "p", LANDING_NOTE, "how-note")),
+      panel(doc, { title: "Raise the dead", className: "closing-cta" }, el(doc, "p", CTA_TEXT, "cta-text"), actions),
+    );
+  };
+
+  const renderResurrect = (): void => {
     const { form, packageInput, submit } = resurrectForm();
-    const history = el(doc, "div");
-    history.id = "graveyard-history";
+    const history = el(doc, "div", undefined, "lab-records");
+    history.id = "resurrect-history";
     busyHost = el(doc, "div");
-    busyTargets = [input, submit];
-    replaceContent(views.graveyard, panel(doc, { title: "Graveyard" }, form, label, status, busyHost, results, history));
-    renderTombstones(results, [], status);
+    busyTargets = [submit];
+    tombstoneButtons = [];
+    replaceContent(
+      views.resurrect,
+      panel(doc, { title: "Resurrect a package", className: "flow" }, el(doc, "p", RESURRECT_TEXT, "flow-lede"), form, busyHost),
+      history,
+    );
     syncBusy();
     const generationAtOpen = generation;
     void loadHistory(history, () => generation === generationAtOpen);
-    if (focusForm) packageInput.focus();
+    packageInput.focus();
+  };
+
+  const filePicker = (): { picker: HTMLElement; input: HTMLInputElement; fileName: HTMLElement } => {
+    const input = el(doc, "input", undefined, "file-input");
+    input.type = "file";
+    input.id = "manifest-input";
+    input.accept = ".json,application/json";
+    const fileName = el(doc, "span", "No file chosen", "file-name");
+    fileName.id = "manifest-file-name";
+    input.setAttribute("aria-describedby", fileName.id);
+    const choose = el(doc, "label", "Choose a manifest", "btn file-button");
+    choose.setAttribute("for", input.id);
+    const picker = el(doc, "div", undefined, "file-picker");
+    picker.append(input, choose, fileName);
+    return { picker, input, fileName };
+  };
+
+  const renderScan = (): void => {
+    const { picker, input, fileName } = filePicker();
+    const status = el(doc, "div");
+    const results = el(doc, "div");
+    results.id = "scan-results";
+    busyHost = el(doc, "div");
+    busyTargets = [input];
+    tombstoneButtons = [];
+    replaceContent(
+      views.scan,
+      panel(doc, { title: "Scan a manifest", className: "flow" }, el(doc, "p", SCAN_TEXT, "flow-lede"), picker, status, busyHost),
+      panel(doc, { title: "Dead packages", headingLevel: 3, className: "scan-results" }, results),
+    );
+    replaceContent(results, emptyBlock("No manifest scanned yet. Choose a package.json or package-lock.json to search it for dead packages."));
+    syncBusy();
+    input.focus();
     input.addEventListener("change", () => {
       const file = input.files?.[0];
-      if (file !== undefined) void scanFile(file, results, status);
+      if (file === undefined) return;
+      fileName.textContent = file.name;
+      void scanFile(file, results, status);
     });
   };
 
@@ -555,7 +714,7 @@ export function startApp(env: AppEnv): void {
     const item = el(doc, "li", undefined, `step ${state.status}`);
     const status = el(doc, "p");
     status.append(badge(doc, state.status, STEP_TONE[state.status]));
-    item.append(el(doc, "strong", name), status);
+    item.append(svgEl(doc, gravestone(name, GRAVE_STATE[state.status])), el(doc, "strong", name), status);
     if (state.status === "failed" && state.reason !== undefined) {
       const notice = describeStop({ step: name, reason: state.reason }, packageSpec);
       item.append(el(doc, "p", notice.message, `step-reason stop-notice stop-${notice.kind}`));
@@ -564,7 +723,7 @@ export function startApp(env: AppEnv): void {
   };
 
   const downloadButton = (label: string, href: string, filename: string): HTMLElement => {
-    const anchor = button(doc, { label, href }) as HTMLAnchorElement;
+    const anchor = button(doc, { label, href, tone: "quiet" }) as HTMLAnchorElement;
     anchor.href = href;
     anchor.download = filename;
     return anchor;
@@ -672,8 +831,8 @@ export function startApp(env: AppEnv): void {
   const reportLinks = (): HTMLElement => {
     const links = el(doc, "p", undefined, "report-links");
     links.append(
-      button(doc, { label: "Back to Graveyard", href: "#/graveyard" }),
-      button(doc, { label: "Start a new resurrection", href: "#/graveyard/new" }),
+      button(doc, { label: "Back to the ledger", href: "#/resurrect", tone: "quiet" }),
+      button(doc, { label: "Start a new resurrection", href: "#/resurrect" }),
     );
     return links;
   };
@@ -796,7 +955,7 @@ export function startApp(env: AppEnv): void {
         doc,
         { title: "Unknown job" },
         errorBlock(describeApiError({ kind: "http", status: 404, message: "" }, "load").message),
-        button(doc, { label: "Back to Graveyard", href: "#/graveyard" }),
+        button(doc, { label: "Back to the ledger", href: "#/resurrect", tone: "quiet" }),
       ),
     );
 
@@ -842,7 +1001,6 @@ export function startApp(env: AppEnv): void {
   const progressTitle = (jobId: string): HTMLElement => el(doc, "h2", `Progress for job ${jobId}`);
 
   const openProgress = async (jobId: string): Promise<void> => {
-    resetLine();
     const generationAtOpen = generation;
     const isCurrent = (): boolean => generation === generationAtOpen;
     replaceContent(views.progress, busyBlock("Loading job..."));
@@ -856,11 +1014,16 @@ export function startApp(env: AppEnv): void {
     if (!isCurrent()) return;
     if (result.kind === "unknown") return unknownJob(views.progress);
     if (result.kind === "error") return failedLoad(views.progress, result.message);
-    lineState = progressFromSnapshot(result.snapshot);
-    hasJob = true;
-    renderLine();
-    const model = newModel(jobId, result.snapshot.package, lineState, true);
+    const model = newModel(jobId, result.snapshot.package, progressFromSnapshot(result.snapshot), true);
     model.dropped = result.snapshot.logsDropped;
+    const ownsHeader = (): boolean => streamJobId === jobId;
+    if (result.snapshot.status === "running") {
+      streamJobId = jobId;
+      labCheck += 1;
+      showActive(model.progress, model.packageSpec);
+    } else {
+      void checkLab();
+    }
     const rerender = (): void => replaceContent(views.progress, progressTitle(jobId), ...runRegions(model));
     rerender();
     const source = new env.EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
@@ -873,15 +1036,22 @@ export function startApp(env: AppEnv): void {
       const data = (message as MessageEvent<string>).data;
       if (typeof data !== "string") return;
       const event = JSON.parse(data) as JobEvent;
-      lineState = progressReducer(lineState, event);
-      model.progress = lineState;
+      model.progress = progressReducer(model.progress, event);
       if (event.type === "log") {
         model.logEvents.push(event);
         model.logNode = buildLog(model);
       }
-      renderLine();
+      const ended = event.type !== "log" && event.type !== "step";
+      if (ownsHeader()) {
+        if (ended) {
+          streamJobId = null;
+          showIdle();
+        } else {
+          showActive(model.progress, model.packageSpec);
+        }
+      }
       rerender();
-      if (event.type === "log" || event.type === "step") return;
+      if (!ended) return;
       finish();
       void refreshDropped();
       if (event.type === "done") void loadRunData(model, rerender, isCurrent).catch(() => undefined);
@@ -927,7 +1097,7 @@ export function startApp(env: AppEnv): void {
           doc,
           { title: "Report not ready" },
           el(doc, "p", availability.message),
-          button(doc, { label: "View progress", href: availability.progressHref }),
+          button(doc, { label: "View progress", href: availability.progressHref, tone: "quiet" }),
         ),
       );
     }
@@ -937,9 +1107,6 @@ export function startApp(env: AppEnv): void {
       const report = model.report;
       if (report === null) return;
       const view = reportView(report, jobId);
-      lineState = model.progress;
-      hasJob = true;
-      renderLine();
       replaceContent(
         views.report,
         el(doc, "h2", `Report for ${report.package.name}@${report.package.version}`),
@@ -957,23 +1124,24 @@ export function startApp(env: AppEnv): void {
   };
 
   const noJob = (section: HTMLElement, title: string): void =>
-    replaceContent(section, panel(doc, { title }, emptyBlock("No job selected. Resurrect a package from the Graveyard.")));
+    replaceContent(section, panel(doc, { title }, emptyBlock("No job selected. Resurrect a package or scan a manifest to start one.")));
 
   const render = (): void => {
     closeStream?.();
     closeStream = undefined;
     generation += 1;
+    streamJobId = null;
     const route = parseRoute(env.getHash());
     showView(route.view);
-    if (route.view === "graveyard") {
-      resetLine();
-      return renderGraveyard(route.focusForm);
-    }
-    if (route.view === "progress") {
-      if (route.jobId === null) return noJob(views.progress, "Progress");
+    if (route.view === "progress" && route.jobId !== null) {
       void openProgress(route.jobId);
       return;
     }
+    void checkLab();
+    if (route.view === "landing") return renderLanding();
+    if (route.view === "resurrect") return renderResurrect();
+    if (route.view === "scan") return renderScan();
+    if (route.view === "progress") return noJob(views.progress, "Progress");
     if (route.jobId === null) return noJob(views.report, "Report");
     void loadReport(route.jobId);
   };
@@ -989,10 +1157,14 @@ export function startApp(env: AppEnv): void {
   void loadPlates(env.fetch).then((loaded) => {
     if (loaded.length === 0) return;
     plates = loaded;
-    if (parseRoute(env.getHash()).view !== "graveyard") render();
+    const { view } = parseRoute(env.getHash());
+    if (view === "progress" || view === "report") render();
   });
   void pollHealth();
-  setInterval(() => void pollHealth(), HEALTH_POLL_MS);
+  setInterval(() => {
+    void pollHealth();
+    void checkLab();
+  }, HEALTH_POLL_MS);
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {
@@ -1008,3 +1180,4 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     onHashChange: (listener) => window.addEventListener("hashchange", listener),
   });
 }
+

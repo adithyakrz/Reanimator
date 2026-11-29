@@ -58,6 +58,7 @@ class FakeElement {
   addEventListener(type: string, listener: unknown): void {
     (this.listeners[type] ??= []).push(listener);
   }
+  focus(): void {}
   querySelectorAll(): FakeElement[] {
     return [];
   }
@@ -68,7 +69,7 @@ class FakeElement {
 }
 
 function fakeDocument(): { doc: Document; byId: Record<string, FakeElement> } {
-  const ids = ["server-banner", "view-graveyard", "view-progress", "view-report", "assembly-line"];
+  const ids = ["server-banner", "view-landing", "view-resurrect", "view-scan", "view-progress", "view-report", "assembly-line"];
   const byId = Object.fromEntries(ids.map((id) => [id, new FakeElement("div")]));
   const doc = {
     getElementById: (id: string) => byId[id] ?? null,
@@ -163,14 +164,14 @@ describe("keyboard order and controls", () => {
     for (const source of sources) expect(source).not.toMatch(/tabindex["']?\s*[=,]\s*["']?[1-9]/i);
   });
 
-  it("renders every element with a handler as a native control or with a tabindex", async () => {
+  const renderScreen = async (screen: string): Promise<FakeElement> => {
     const { doc, byId } = fakeDocument();
     const env: AppEnv = {
       document: doc,
       fetch: ((url: string) =>
         Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(url === "/api/jobs" ? summaries : {}) })) as unknown as typeof fetch,
       EventSource: undefined as unknown as typeof EventSource,
-      getHash: () => "#/graveyard",
+      getHash: () => `#/${screen}`,
       setHash: () => undefined,
       onHashChange: () => undefined,
     };
@@ -181,16 +182,24 @@ describe("keyboard order and controls", () => {
     } finally {
       vi.useRealTimers();
     }
-    const view = byId["view-graveyard"]!;
-    const handled = view.find((e) => Object.keys(e.listeners).some((t) => ["click", "keydown", "keyup", "change"].includes(t)));
+    return byId[`view-${screen}`]!;
+  };
+
+  it.each(["resurrect", "scan"])("renders every element with a handler on the %s screen as a native control or with a tabindex", async (screen) => {
+    const view = await renderScreen(screen);
+    const handled = view.find((e) => Object.keys(e.listeners).some((t) => ["click", "keydown", "keyup", "change", "submit"].includes(t)));
     expect(handled.length).toBeGreaterThan(0);
     for (const element of handled) {
       expect(NATIVE_CONTROLS.has(element.tag) || element.attributes.tabindex !== undefined, element.tag).toBe(true);
     }
-    const anchors = view.find((e) => e.tag === "a");
+    for (const anchor of view.find((e) => e.tag === "a")) expect(anchor.attributes.href, anchor.textContent).toBeDefined();
+    expect(view.find((e) => e.attributes.role === "button")).toEqual([]);
+  });
+
+  it("gives the Resurrect screen's ledger links an href", async () => {
+    const anchors = (await renderScreen("resurrect")).find((e) => e.tag === "a");
     expect(anchors.length).toBeGreaterThan(0);
     for (const anchor of anchors) expect(anchor.attributes.href, anchor.textContent).toBeDefined();
-    expect(view.find((e) => e.attributes.role === "button")).toEqual([]);
   });
 
   it("defines :focus-visible with a visible outline and leaves no outline removed without a replacement", () => {

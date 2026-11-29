@@ -11,7 +11,7 @@ import { toJson, toMarkdown } from "../report/report.js";
 import type { Scanner } from "../scanner/scanner.js";
 import { createJobRunner, type Job, type JobRunner, type Resurrect } from "./jobs.js";
 import { openStream, parseLastEventId } from "./sse.js";
-import { PAGE_TYPES, resolveAsset } from "./static.js";
+import { cacheControlFor, PAGE_TYPES, resolveAsset } from "./static.js";
 
 export interface DashboardServer {
   port: number;
@@ -196,7 +196,7 @@ async function serveStatic(res: ServerResponse, webRoot: string, pathname: strin
   res.writeHead(200, {
     "Content-Type": asset.type,
     "Content-Length": body.length,
-    "Cache-Control": "no-cache",
+    "Cache-Control": cacheControlFor(asset.file),
     "X-Content-Type-Options": "nosniff",
   });
   res.end(body);
