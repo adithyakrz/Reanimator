@@ -2,3 +2,7 @@ node_modules
 dist
 
 reanimator-out/
+
+.tmp-*
+out*.txt
+*-out.log

@@ -59,6 +59,11 @@ class FakeElement {
   addEventListener(type: string, listener: (e: unknown) => void): void {
     (this.listeners[type] ??= []).push(listener);
   }
+  classList = {
+    add: (...names: string[]): void => {
+      this.className = [this.className, ...names].filter((n) => n !== "").join(" ");
+    },
+  };
   find(predicate: (e: FakeElement) => boolean): FakeElement[] {
     return [...(predicate(this) ? [this] : []), ...this.children.flatMap((c) => c.find(predicate))];
   }
@@ -380,7 +385,7 @@ describe("Resurrect_Form", () => {
     inputs[0]!.value = "left-pad";
     submit();
     await flush();
-    expect(form.textContent).toContain("Busy.");
+    expect(form.textContent).toContain("A resurrection is already running.");
   });
 
   it("focuses the package field on #/graveyard/new", () => {
@@ -467,7 +472,7 @@ describe("Dashboard history, job views and logs", () => {
   it.each(["view-progress", "view-report"])("shows the unknown-job message and a Back to Graveyard link in %s", async (view) => {
     const hash = view === "view-progress" ? "#/progress/nope" : "#/report/nope";
     const shown = await open(hash, snapshotFetch(null, 404) as () => Promise<unknown>, view);
-    expect(shown.textContent).toContain("This job is unknown. Jobs are kept only until the server restarts.");
+    expect(shown.textContent).toContain("This job is not known to the server. Jobs are kept only until the server restarts.");
     expect(linksIn(shown)).toContainEqual(["Back to Graveyard", "#/graveyard"]);
   });
 
@@ -527,5 +532,239 @@ describe("Dashboard history, job views and logs", () => {
 
   it("builds the DOM without innerHTML, outerHTML or insertAdjacentHTML", () => {
     expect(appSource).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
+  });
+});
+
+// Feature: reanimator, Dashboard states and errors
+// **Validates: Requirements 14.1, 14.26, 14.27, 14.28, 14.29, 14.30, 14.31, 14.36, 14.38, 15.44, 15.45, 15.46**
+describe("Dashboard states and errors", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  type Init = { body?: string };
+  type Handler = (url: string, init?: Init) => Promise<unknown>;
+  const okJson = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+  const failJson = (status: number, error: string) =>
+    Promise.resolve({ ok: false, status, json: () => Promise.resolve({ error }) });
+  const flaggedScan = {
+    dependencies: [{ name: "old-lib", resolvedVersion: "1.0.0", lastPublish: "2015-01-01", status: "stale", reasons: ["stale"] }],
+  };
+  const openGraveyard = async (handler: Handler) => {
+    const { doc, byId } = fakeDocument();
+    const calls: { url: string; body?: string }[] = [];
+    const env = envFor(
+      doc,
+      ((url: string, init?: Init) => {
+        calls.push({ url, body: init?.body });
+        return handler(url, init);
+      }) as () => Promise<unknown>,
+      "#/graveyard",
+    );
+    startApp(env);
+    await flush();
+    const view = byId["view-graveyard"]!;
+    const form = view.find((e) => e.tag === "form")[0]!;
+    const fileInput = view.find((e) => e.attributes.type === "file" || (e as { type?: string }).type === "file")[0];
+    const buttons = view.find((e) => e.tag === "button");
+    const submit = (): void => form.listeners["submit"]![0]!({ preventDefault: () => undefined });
+    const scan = async (): Promise<void> => {
+      Object.assign(fileInput!, { files: [{ name: "package.json", text: () => Promise.resolve("{}") }] });
+      fileInput!.listeners["change"]![0]!({});
+      await flush();
+    };
+    return { view, form, submit, scan, calls, fileInput, buttons, inputs: form.find((e) => e.tag === "input") };
+  };
+  const disabledOf = (e: FakeElement): unknown => (e as unknown as { disabled?: boolean }).disabled;
+  const posts = (calls: { url: string; body?: string }[]) => calls.filter((c) => c.body !== undefined);
+  const hasSpinner = (root: FakeElement): boolean =>
+    root.find((e) => /spinner|rotate|loader/i.test(`${e.className} ${e.attributes.class ?? ""} ${e.tag}`)).length > 0;
+  const idle: Handler = () => okJson([]);
+
+  it.each([
+    ["", "", "", "Enter a package name"],
+    ["github:a/b", "", "", "not an npm package name"],
+    ["left-pad", "4.5", "", "Seed must be a whole number"],
+    ["left-pad", "", "0", "Runs must be a whole number of at least 1"],
+  ])("shows a field message and sends nothing for %j seed %j runs %j", async (spec, seed, runs, message) => {
+    const { form, inputs, submit, calls } = await openGraveyard(idle);
+    inputs[0]!.value = spec;
+    inputs[1]!.value = seed;
+    inputs[2]!.value = runs;
+    submit();
+    await flush();
+    expect(form.textContent).toContain(message);
+    expect(posts(calls)).toEqual([]);
+  });
+
+  it("posts package, seed and runs when all are entered", async () => {
+    const { inputs, submit, calls } = await openGraveyard((_url, init) =>
+      init?.body === undefined ? okJson([]) : okJson({ jobId: "j1" }),
+    );
+    inputs[0]!.value = " left-pad@1.3.0 ";
+    inputs[1]!.value = "7";
+    inputs[2]!.value = "25";
+    submit();
+    await flush();
+    expect(posts(calls).map((c) => JSON.parse(c.body!))).toEqual([{ package: "left-pad@1.3.0", seed: 7, runs: 25 }]);
+  });
+
+  it("disables the controls while a request is in flight, ignores a second request, and re-enables them after a failure", async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { view, inputs, submit, calls, fileInput, scan } = await openGraveyard((url, init) => {
+      if (url === "/api/scan") return okJson(flaggedScan);
+      if (init?.body === undefined) return okJson([]);
+      return pending.then(() => failJson(500, "boom"));
+    });
+    await scan();
+    const resurrect = view.find((e) => e.tag === "button" && e.textContent === "Resurrect" && e.attributes.type === "button");
+    expect(resurrect).toHaveLength(1);
+    inputs[0]!.value = "left-pad";
+    submit();
+    await flush();
+    const submitButton = view.find((e) => e.attributes.type === "submit")[0]!;
+    expect([fileInput, submitButton, ...resurrect].map(disabledOf)).toEqual([true, true, true]);
+    expect(view.textContent).toContain("Starting resurrection...");
+    expect(hasSpinner(view)).toBe(false);
+    submit();
+    resurrect[0]!.listeners["click"]![0]!({});
+    await flush();
+    expect(posts(calls).filter((c) => c.url === "/api/jobs")).toHaveLength(1);
+    release();
+    await flush();
+    expect([fileInput, submitButton, ...resurrect].map(disabledOf)).toEqual([false, false, false]);
+    expect(view.textContent).toContain("The server could not complete the request (status 500).");
+    expect(view.textContent).not.toContain("Starting resurrection...");
+  });
+
+  it("shows the busy message while a scan is in flight and re-enables after a failed scan", async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { view, scan, fileInput } = await openGraveyard((url) =>
+      url === "/api/scan" ? pending.then(() => failJson(413, "big")) : okJson([]),
+    );
+    await scan();
+    expect(view.textContent).toContain("Scanning...");
+    expect(disabledOf(fileInput!)).toBe(true);
+    release();
+    await flush();
+    expect(disabledOf(fileInput!)).toBe(false);
+    expect(view.textContent).toContain("The manifest file is too large to scan.");
+  });
+
+  it("links to the running job after a 409", async () => {
+    const running = [summary("run1", "busy-pkg", "running", null)];
+    const { view, inputs, submit } = await openGraveyard((url, init) => {
+      if (init?.body !== undefined) return failJson(409, "busy");
+      return url === "/api/jobs" ? okJson(running) : okJson({});
+    });
+    inputs[0]!.value = "left-pad";
+    submit();
+    await flush();
+    expect(view.textContent).toContain("A resurrection is already running.");
+    expect(linksIn(view)).toContainEqual(["View running job busy-pkg", "#/progress/run1"]);
+  });
+
+  it("shows the unsupported-source message next to the control", async () => {
+    const { form, inputs, submit } = await openGraveyard((_url, init) =>
+      init?.body === undefined ? okJson([]) : failJson(400, 'Unsupported package source "x": only npm is supported in this version.'),
+    );
+    inputs[0]!.value = "left-pad";
+    submit();
+    await flush();
+    expect(form.textContent).toContain("Only npm packages are supported in this version.");
+  });
+
+  it("shows the unreachable message next to the control and shows the banner", async () => {
+    const { doc, byId } = fakeDocument();
+    let down = false;
+    const env = envFor(
+      doc,
+      (() => (down ? Promise.reject(new Error("down")) : okJson([]))) as () => Promise<unknown>,
+      "#/graveyard",
+    );
+    startApp(env);
+    await flush();
+    const form = byId["view-graveyard"]!.find((e) => e.tag === "form")[0]!;
+    form.find((e) => e.tag === "input")[0]!.value = "left-pad";
+    down = true;
+    form.listeners["submit"]![0]!({ preventDefault: () => undefined });
+    await flush();
+    expect(form.textContent).toContain("The Reanimator server is unreachable.");
+    expect(byId["server-banner"]!.hidden).toBe(false);
+  });
+
+  it("shows the empty table figure for an empty Graveyard with no spinner", async () => {
+    const { view } = await openGraveyard(idle);
+    const block = view.find((e) => e.attributes.role === "status")[0]!;
+    expect(block.textContent).toContain("No dead packages were found.");
+    expect(block.find((e) => e.tag === "svg")).toHaveLength(1);
+    expect(hasSpinner(view)).toBe(false);
+  });
+
+  it("shows the warming figure while a job loads and the failed experiment when the load fails", async () => {
+    const { doc, byId } = fakeDocument();
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    startApp(
+      envFor(
+        doc,
+        (() => pending.then(() => failJson(500, "x"))) as () => Promise<unknown>,
+        "#/progress/job1",
+      ),
+    );
+    const view = byId["view-progress"]!;
+    const loading = view.find((e) => e.attributes["aria-busy"] === "true")[0]!;
+    expect(loading.textContent).toContain("Loading job...");
+    expect(loading.attributes.role).toBe("status");
+    expect(hasSpinner(view)).toBe(false);
+    release();
+    await flush();
+    const failed = view.find((e) => e.attributes.role === "alert")[0]!;
+    expect(failed.textContent).toContain("The server could not complete the request (status 500).");
+    expect(failed.find((e) => e.tag === "svg")).toHaveLength(1);
+    expect(hasSpinner(view)).toBe(false);
+  });
+
+  it("shows the Stop_Notice with the Verdict and the Disclaimer in the Report_View", async () => {
+    const { doc, byId } = fakeDocument();
+    const stopped = {
+      ...report,
+      verdict: "inconclusive",
+      functionsCompared: 0,
+      disclaimer: "Random testing is evidence, not formal proof.",
+      stoppedAt: { step: "analyze", reason: "No testable exports found" },
+    };
+    const finished = { ...runningSnapshot, status: "finished", verdict: "inconclusive", report: stopped };
+    startApp(envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, "#/report/job1"));
+    await flush();
+    const notice = byId["view-report"]!.find((e) => e.className.includes("stop-notice"))[0]!;
+    expect(notice.attributes.role).toBe("alert");
+    expect(notice.textContent).toContain("No testable exports were found");
+    expect(notice.textContent).toContain("Verdict: INCONCLUSIVE");
+    expect(notice.textContent).toContain("Random testing is evidence, not formal proof.");
+  });
+
+  it("shows the Stop_Notice under a failed step on the Progress_View", async () => {
+    const failedSnapshot = {
+      ...runningSnapshot,
+      steps: { ...runningSnapshot.steps, analyze: { status: "failed", reason: "package foo not found" } },
+    };
+    const { doc, byId } = fakeDocument();
+    const env = envFor(doc, snapshotFetch(failedSnapshot) as () => Promise<unknown>, "#/progress/job1");
+    env.EventSource = FakeEventSource as unknown as typeof EventSource;
+    startApp(env);
+    await flush();
+    const notice = byId["view-progress"]!.find((e) => e.className.includes("stop-notice"))[0]!;
+    expect(notice.textContent).toContain("not found in the npm registry");
   });
 });

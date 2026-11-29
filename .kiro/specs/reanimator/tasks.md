@@ -692,49 +692,49 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - _Requirements: 15.19, 15.20, 15.21, 15.22, 15.28, 15.33, 16.13_
 #### Review phase 3: States, motion, responsive layout, accessibility, and plates
 - [x] 37. Clearer states and errors: view models
-  - [ ] 37.1 Implement `describeStop` and `describeApiError` in `src/web/view-models.ts`
+  - [x] 37.1 Implement `describeStop` and `describeApiError` in `src/web/view-models.ts`
     - Add `StopNotice`, `ApiFailure`, and `ApiErrorNotice`, and follow the two mapping tables in the design (phrase matching for package not found, no testable exports, and already dual)
     - Add the `shortcut:` comment for the phrase matching
     - _Requirements: 14.23, 14.29, 14.30, 14.31, 14.32, 14.33, 14.34, 14.35_
-  - [ ] 37.2 Implement `requestReducer`, `controlsDisabled`, and `busyMessage`
+  - [x] 37.2 Implement `requestReducer`, `controlsDisabled`, and `busyMessage`
     - Add `RequestState` and `RequestAction`, with "Starting resurrection..." and "Scanning..." as the busy messages
     - _Requirements: 14.26, 14.27, 14.28_
-  - [ ] 37.3 Extend `reportView` with `stopNotice`
+  - [x] 37.3 Extend `reportView` with `stopNotice`
     - `stopNotice` is `describeStop` of `report.stoppedAt` for the report package, and `null` when the report did not stop
     - _Requirements: 14.35, 14.36, 14.38_
-  - [ ] 37.4 Write property test for stop notices
+  - [x] 37.4 Write property test for stop notices
     - **Property 40: Stop notices explain why a job stopped**
     - **Validates: Requirements 14.32, 14.33, 14.34, 14.35**
-  - [ ] 37.5 Write property test for API failure messages
+  - [x] 37.5 Write property test for API failure messages
     - **Property 41: API failures map to specific messages**
     - **Validates: Requirements 14.23, 14.29, 14.30, 14.31**
-  - [ ] 37.6 Write property test for in-flight controls
+  - [x] 37.6 Write property test for in-flight controls
     - **Property 42: Controls are disabled exactly while a request is in flight**
     - **Validates: Requirements 14.26, 14.27, 14.28**
-  - [ ] 37.7 Write property test that the Report_View never overstates the verdict
+  - [x] 37.7 Write property test that the Report_View never overstates the verdict
     - **Property 43: The Report_View never overstates the verdict**
     - Build reports with `buildReport` and `buildStoppedReport`
     - **Validates: Requirements 14.36, 14.38, 14.39**
-  - [ ] 37.8 Write unit tests for real pipeline reasons
+  - [x] 37.8 Write unit tests for real pipeline reasons
     - Feed the messages of `NpmPackageNotFoundError`, `PackageNotFoundError`, `NoTestableExportsError`, and `patchStopReason` through `describeStop`, so a wording change in the pipeline fails a test
     - _Requirements: 14.32, 14.33, 14.34_
-- [ ] 38. Empty, loading, and error states
-  - [ ] 38.1 Implement the state figures in `src/web/svg/states.ts` and their styles
+- [x] 38. Empty, loading, and error states
+  - [x] 38.1 Implement the state figures in `src/web/svg/states.ts` and their styles
     - The empty laboratory table, the warming machine (tubes at a mid glow, no rotating element), and the failed experiment (a cracked flask), as pure `SvgNode` builders with text alternatives, and the classes for the `role="status"` and `role="alert"` blocks
     - _Requirements: 15.44, 15.45, 15.46, 15.50_
-  - [ ] 38.2 Wire the states, the in-flight guard, and the error messages in `src/web/app.ts`
+  - [x] 38.2 Wire the states, the in-flight guard, and the error messages in `src/web/app.ts`
     - Wire `requestReducer` into one `applyBusy` function (disable the file input, every "Resurrect" button, and the submit button, set `aria-busy`, show `busyMessage` with the warming machine) for the scan request, the job start request, and the report load, including failures
     - Show the `describeApiError` messages (409 with a link to the running job found through `GET /api/jobs`, unsupported source, unreachable server) next to the control that was used, show the Stop_Notice under a failed step and in the Report_View with the Verdict and the Disclaimer, show the empty table for an empty Graveyard, an empty history, and no job, and show the failed experiment for an API error or a job error
     - Use `textContent` through the existing `el` helper only
     - _Requirements: 14.26, 14.27, 14.28, 14.29, 14.30, 14.31, 14.32, 14.33, 14.34, 14.35, 14.36, 14.38, 15.44, 15.45, 15.46_
-  - [ ] 38.3 Extend the Dashboard DOM example tests for states and errors
+  - [x] 38.3 Extend the Dashboard DOM example tests for states and errors
     - The Resurrect_Form messages and request body, the shared in-flight guard and disabled controls (enabled again after a failure), the 409 link, the unsupported-source and unreachable messages next to the control, the Stop_Notice with the Verdict and the Disclaimer, the empty, warming, and failed experiment figures with no spinner element, and the unknown, running, and errored job messages
     - _Requirements: 14.1, 14.26, 14.27, 14.28, 14.29, 14.30, 14.31, 14.36, 14.38, 15.44, 15.45, 15.46_
-- [ ] 39. Motion
-  - [ ] 39.1 Add the motion rules to the single reduced-motion block and set the state attributes
+- [x] 39. Motion
+  - [x] 39.1 Add the motion rules to the single reduced-motion block and set the state attributes
     - Add the needle, arc, tube flicker, connector, Alive lamp, and warming rules of the design table inside `@media (prefers-reduced-motion: no-preference)`, and set `data-arcs`, `data-state`, `data-lit`, `data-lamp`, `data-active`, and the `--angle` property from the pure models in `app.ts`
     - _Requirements: 15.16, 15.41, 15.42, 15.43, 15.45_
-  - [ ] 39.2 Extend the reduced-motion and attribute tests
+  - [x] 39.2 Extend the reduced-motion and attribute tests
     - Assert that every `animation`, `transition`, `@keyframes`, and `scroll-behavior` is inside the one reduced-motion block, that the block contains each rule of the design table, that no `rotate` keyframe exists, that `data-arcs` is `on` exactly for `charging` and `discharging`, and that the existing reduced-motion test still passes
     - _Requirements: 10.4, 15.41, 15.42, 15.43_
 - [ ] 40. Responsive pass

@@ -499,6 +499,147 @@ td {
       opacity: 0.7;
     }
   }
+
+  .gauge svg line,
+  .gauge-needle {
+    transform: rotate(var(--angle, 0deg));
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    transition: transform 600ms ease-out;
+  }
+
+  svg[data-arcs="on"] .arc {
+    stroke-dasharray: 6 4;
+    animation: arc-run 400ms steps(4) infinite;
+  }
+
+  @keyframes arc-run {
+    to {
+      stroke-dashoffset: -40;
+    }
+  }
+
+  [data-state="charging"] .tube,
+  [data-state="discharging"] .tube,
+  [data-state="inconclusive"] .tube {
+    animation: tube-flicker 1.6s infinite linear;
+  }
+
+  @keyframes tube-flicker {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    20% {
+      opacity: 0.8;
+    }
+    45% {
+      opacity: 0.95;
+    }
+    70% {
+      opacity: 0.85;
+    }
+  }
+
+  .station .connector {
+    transition: opacity 400ms;
+  }
+
+  .station[data-lamp] {
+    transition:
+      filter 500ms,
+      opacity 500ms;
+  }
+
+  [aria-busy="true"] .tube {
+    animation: tube-warm 1.6s infinite ease-in-out;
+  }
+
+  @keyframes tube-warm {
+    0%,
+    100% {
+      opacity: 0.4;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}
+
+.arc {
+  stroke: var(--amber);
+  stroke-width: 2;
+}
+
+svg[data-arcs="off"] .arc {
+  display: none;
+}
+
+.station[data-lamp="lit"] {
+  filter: drop-shadow(0 0 6px var(--pass));
+}
+
+.station[data-lamp="unlit"] {
+  opacity: 0.7;
+}
+
+.state-figure {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.state-table,
+.state-machine {
+  fill: var(--raised);
+  stroke: var(--brass-dim);
+  stroke-width: 2;
+}
+
+.state-leg {
+  stroke: var(--brass-dim);
+  stroke-width: 4;
+}
+
+.state-tube-glass,
+.state-flask {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 2;
+}
+
+.state-tube-glow {
+  fill: var(--amber);
+  opacity: 0.55;
+}
+
+.state-crack {
+  stroke: var(--fail);
+  stroke-width: 3;
+}
+
+.state-block {
+  margin: 1rem 0;
+  padding: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--brass-dim);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-align: center;
+}
+
+.state-block[role="alert"] {
+  border-color: var(--fail);
+  color: var(--fail);
+}
+
+.state-block[role="status"][aria-busy="true"] {
+  border-color: var(--amber);
+}
+
+.state-message {
+  margin: 0.5rem 0 0;
 }
 
 .stations {

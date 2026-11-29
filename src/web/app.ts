@@ -9,10 +9,16 @@ import { analyzeInstrument } from "./svg/analyze.js";
 import { apparatusInstrument, apparatusText, chargeFraction } from "./svg/apparatus.js";
 import { patchInstrument } from "./svg/patch.js";
 import { proveInstrument, type HashState } from "./svg/prove.js";
+import { emptyTable, failedExperiment, warmingMachine } from "./svg/states.js";
 import { testInstrument } from "./svg/test.js";
 import {
   anatomyFrom,
   apparatusState,
+  busyMessage,
+  controlsDisabled,
+  describeApiError,
+  describeStop,
+  requestReducer,
   assemblyLine,
   gaugeMax,
   historyView,
@@ -29,17 +35,22 @@ import {
   stripChart,
   tombstonesFrom,
   validateResurrectForm,
+  type ApiContext,
+  type ApiFailure,
   type HistoryItemView,
   type JobRequest,
   type PropertyDetailView,
   type ProgressState,
   type ReportView,
+  type RequestAction,
+  type RequestState,
   type SpecSummary,
   type TombstoneView,
 } from "./view-models.js";
 
 interface RunModel {
   jobId: string;
+  packageSpec: string;
   progress: ProgressState;
   hasJob: boolean;
   report: EquivalenceReport | null;
@@ -134,14 +145,22 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-async function apiError(res: Response): Promise<string> {
+async function httpFailure(res: Response): Promise<ApiFailure> {
+  let message = `Request failed with status ${res.status}.`;
   try {
     const body = (await res.json()) as { error?: string };
-    return body.error ?? `Request failed with status ${res.status}.`;
+    message = body.error ?? message;
   } catch {
-    return `Request failed with status ${res.status}.`;
+    message = `Request failed with status ${res.status}.`;
   }
+  return { kind: "http", status: res.status, message };
 }
+
+async function apiError(res: Response, context: ApiContext): Promise<string> {
+  return describeApiError(await httpFailure(res), context).message;
+}
+
+class NetworkError extends Error {}
 
 export function startApp(env: AppEnv): void {
   const doc = env.document;
@@ -164,6 +183,88 @@ export function startApp(env: AppEnv): void {
   let lineState = initialProgress();
   let hasJob = false;
   let generation = 0;
+  let requests: RequestState = { scan: false, start: false };
+  let busyHost: HTMLElement | null = null;
+  let busyTargets: HTMLElement[] = [];
+  let tombstoneButtons: HTMLElement[] = [];
+  let figureCount = 0;
+
+  const stateBlock = (
+    role: "status" | "alert",
+    figure: (id: string, message: string) => SVGElement,
+    message: string,
+  ): HTMLElement => {
+    const block = el(doc, "div", undefined, "state-block");
+    block.setAttribute("role", role);
+    figureCount += 1;
+    block.append(figure(`state-figure-${figureCount}`, message), el(doc, "p", message, "state-message"));
+    return block;
+  };
+
+  const busyBlock = (message: string): HTMLElement => {
+    const block = stateBlock("status", (id, text) => svgEl(doc, warmingMachine({ id, message: text })), message);
+    block.setAttribute("aria-busy", "true");
+    return block;
+  };
+
+  const errorBlock = (message: string): HTMLElement =>
+    stateBlock("alert", (id, text) => svgEl(doc, failedExperiment({ id, message: text })), message);
+
+  const emptyBlock = (message: string): HTMLElement =>
+    stateBlock("status", (id, text) => svgEl(doc, emptyTable({ id, message: text })), message);
+
+  const syncBusy = (): void => {
+    const disabled = controlsDisabled(requests);
+    for (const control of [...busyTargets, ...tombstoneButtons]) {
+      (control as HTMLInputElement | HTMLButtonElement).disabled = disabled;
+      control.setAttribute("aria-busy", String(disabled));
+    }
+    const message = busyMessage(requests);
+    busyHost?.replaceChildren(...(message === null ? [] : [busyBlock(message)]));
+  };
+
+  const applyBusy = (action: RequestAction): void => {
+    requests = requestReducer(requests, action);
+    syncBusy();
+  };
+
+  const guarded = async (kind: RequestAction["request"], work: () => Promise<void>): Promise<void> => {
+    if (controlsDisabled(requests)) return;
+    applyBusy({ type: "begin", request: kind });
+    try {
+      await work();
+    } finally {
+      applyBusy({ type: "end", request: kind });
+    }
+  };
+
+  const runningJobLink = async (): Promise<HTMLElement | null> => {
+    try {
+      const res = await env.fetch("/api/jobs");
+      if (!res.ok) return null;
+      const summaries = (await res.json()) as JobSummary[];
+      const running = Array.isArray(summaries) ? summaries.find((s) => s.status === "running") : undefined;
+      if (running === undefined) return null;
+      return button(doc, { label: `View running job ${running.package}`, href: `#/progress/${encodeURIComponent(running.jobId)}` });
+    } catch {
+      return null;
+    }
+  };
+
+  const showFailure = async (status: HTMLElement, failure: ApiFailure, context: ApiContext): Promise<void> => {
+    const notice = describeApiError(failure, context);
+    const nodes: Node[] = [errorBlock(notice.message)];
+    if (notice.kind === "job-running") {
+      const link = await runningJobLink();
+      if (link !== null) nodes.push(link);
+    }
+    status.replaceChildren(...nodes);
+  };
+
+  const showCaught = async (status: HTMLElement, e: unknown, context: ApiContext): Promise<void> => {
+    if (e instanceof NetworkError) return showFailure(status, { kind: "network" }, context);
+    status.replaceChildren(errorBlock(errorMessage(e)));
+  };
 
   const renderLine = (): void => {
     if (header === null) return;
@@ -198,7 +299,7 @@ export function startApp(env: AppEnv): void {
       return await env.fetch(input, init);
     } catch (e) {
       setReachable(false);
-      throw e;
+      throw new NetworkError(describeApiError({ kind: "network" }, "load").message, { cause: e });
     }
   };
 
@@ -215,24 +316,22 @@ export function startApp(env: AppEnv): void {
     for (const [key, section] of Object.entries(views)) section.hidden = key !== name;
   };
 
-  const submitJob = async (jobRequest: JobRequest, status: HTMLElement): Promise<void> => {
-    status.textContent = "";
-    try {
-      const res = await request("/api/jobs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(jobRequest),
-      });
-      if (!res.ok) {
-        status.textContent = await apiError(res);
-        return;
+  const submitJob = (jobRequest: JobRequest, status: HTMLElement): Promise<void> =>
+    guarded("start", async () => {
+      status.replaceChildren();
+      try {
+        const res = await request("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(jobRequest),
+        });
+        if (!res.ok) return await showFailure(status, await httpFailure(res), "start");
+        const { jobId } = (await res.json()) as { jobId: string };
+        env.setHash(`#/progress/${encodeURIComponent(jobId)}`);
+      } catch (e) {
+        await showCaught(status, e, "start");
       }
-      const { jobId } = (await res.json()) as { jobId: string };
-      env.setHash(`#/progress/${encodeURIComponent(jobId)}`);
-    } catch (e) {
-      status.textContent = errorMessage(e);
-    }
-  };
+    });
 
   const specOf = (t: TombstoneView): string => (t.version === "unknown" ? t.name : `${t.name}@${t.version}`);
 
@@ -241,13 +340,16 @@ export function startApp(env: AppEnv): void {
     card.append(el(doc, "h3", t.name), el(doc, "p", `Version ${t.version}`), el(doc, "p", `Last published ${t.lastPublish}`));
     const reasons = el(doc, "p");
     for (const reason of t.reasons) reasons.append(badge(doc, reason, "neutral"));
-    card.append(reasons, button(doc, { label: "Resurrect", onClick: () => void submitJob({ package: specOf(t) }, status) }));
+    const resurrect = button(doc, { label: "Resurrect", onClick: () => void submitJob({ package: specOf(t) }, status) });
+    tombstoneButtons.push(resurrect);
+    card.append(reasons, resurrect);
     return card;
   };
 
   const renderTombstones = (container: HTMLElement, tombstones: TombstoneView[], status: HTMLElement): void => {
+    tombstoneButtons = [];
     if (tombstones.length === 0) {
-      replaceContent(container, el(doc, "p", "No dead packages were found.", "muted"));
+      replaceContent(container, emptyBlock("No dead packages were found."));
       return;
     }
     const grid = el(doc, "div", undefined, "graveyard-grid");
@@ -255,23 +357,21 @@ export function startApp(env: AppEnv): void {
     replaceContent(container, grid);
   };
 
-  const scanFile = async (file: File, results: HTMLElement, status: HTMLElement): Promise<void> => {
-    status.textContent = "";
-    try {
-      const res = await request("/api/scan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filename: file.name, content: await file.text() }),
-      });
-      if (!res.ok) {
-        status.textContent = await apiError(res);
-        return;
+  const scanFile = (file: File, results: HTMLElement, status: HTMLElement): Promise<void> =>
+    guarded("scan", async () => {
+      status.replaceChildren();
+      try {
+        const res = await request("/api/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: file.name, content: await file.text() }),
+        });
+        if (!res.ok) return await showFailure(status, await httpFailure(res), "scan");
+        renderTombstones(results, tombstonesFrom((await res.json()) as ScanResult), status);
+      } catch (e) {
+        await showCaught(status, e, "scan");
       }
-      renderTombstones(results, tombstonesFrom((await res.json()) as ScanResult), status);
-    } catch (e) {
-      status.textContent = errorMessage(e);
-    }
-  };
+    });
 
   const formField = (label: string, id: string, hint?: string): { row: HTMLElement; input: HTMLInputElement; error: HTMLElement } => {
     const input = el(doc, "input");
@@ -288,7 +388,7 @@ export function startApp(env: AppEnv): void {
     return { row, input, error };
   };
 
-  const resurrectForm = (): { form: HTMLElement; packageInput: HTMLInputElement } => {
+  const resurrectForm = (): { form: HTMLElement; packageInput: HTMLInputElement; submit: HTMLElement } => {
     const spec = formField("Package", "resurrect-package", "left-pad or left-pad@1.3.0");
     const seed = formField("Seed (optional)", "resurrect-seed");
     const runs = formField("Runs (optional)", "resurrect-runs");
@@ -297,8 +397,7 @@ export function startApp(env: AppEnv): void {
     submit.setAttribute("type", "submit");
     const form = el(doc, "form");
     form.noValidate = true;
-    const status = el(doc, "p", undefined, "step-reason");
-    status.setAttribute("role", "status");
+    const status = el(doc, "div");
     form.append(spec.row, seed.row, runs.row, submit, status);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -316,7 +415,7 @@ export function startApp(env: AppEnv): void {
       runs.input.setAttribute("aria-invalid", String(errors.runs !== undefined));
       if (result.ok) void submitJob(result.request, status);
     });
-    return { form, packageInput: spec.input };
+    return { form, packageInput: spec.input, submit };
   };
 
   const ledgerTotalsRow = (summaries: JobSummary[]): string[] => {
@@ -352,7 +451,7 @@ export function startApp(env: AppEnv): void {
 
   const renderHistory = (container: HTMLElement, summaries: JobSummary[]): void => {
     if (summaries.length === 0) {
-      replaceContent(container, el(doc, "p", "No jobs have run since the server started.", "muted"));
+      replaceContent(container, emptyBlock("No jobs have run since the server started."));
       return;
     }
     const items = historyView(summaries);
@@ -390,15 +489,17 @@ export function startApp(env: AppEnv): void {
     input.accept = ".json,.lock,.yaml,.yml";
     const label = el(doc, "label", "Scan a dependency manifest: ");
     label.append(input);
-    const status = el(doc, "p", undefined, "step-reason");
-    status.setAttribute("role", "status");
+    const status = el(doc, "div");
     const results = el(doc, "div");
     results.id = "graveyard-results";
-    const { form, packageInput } = resurrectForm();
+    const { form, packageInput, submit } = resurrectForm();
     const history = el(doc, "div");
     history.id = "graveyard-history";
-    replaceContent(views.graveyard, panel(doc, { title: "Graveyard" }, form, label, status, results, history));
+    busyHost = el(doc, "div");
+    busyTargets = [input, submit];
+    replaceContent(views.graveyard, panel(doc, { title: "Graveyard" }, form, label, status, busyHost, results, history));
     renderTombstones(results, [], status);
+    syncBusy();
     const generationAtOpen = generation;
     void loadHistory(history, () => generation === generationAtOpen);
     if (focusForm) packageInput.focus();
@@ -408,12 +509,19 @@ export function startApp(env: AppEnv): void {
     });
   };
 
-  const stepItem = (name: string, state: ProgressState["steps"][keyof ProgressState["steps"]]): HTMLElement => {
+  const stepItem = (
+    name: StepName,
+    state: ProgressState["steps"][keyof ProgressState["steps"]],
+    packageSpec: string,
+  ): HTMLElement => {
     const item = el(doc, "li", undefined, `step ${state.status}`);
     const status = el(doc, "p");
     status.append(badge(doc, state.status, STEP_TONE[state.status]));
     item.append(el(doc, "strong", name), status);
-    if (state.status === "failed" && state.reason !== undefined) item.append(el(doc, "p", state.reason, "step-reason"));
+    if (state.status === "failed" && state.reason !== undefined) {
+      const notice = describeStop({ step: name, reason: state.reason }, packageSpec);
+      item.append(el(doc, "p", notice.message, `step-reason stop-notice stop-${notice.kind}`));
+    }
     return item;
   };
 
@@ -529,6 +637,15 @@ export function startApp(env: AppEnv): void {
     return links;
   };
 
+  const stopNoticeBlock = (report: EquivalenceReport, view: ReportView): HTMLElement => {
+    const stop = report.stoppedAt as NonNullable<EquivalenceReport["stoppedAt"]>;
+    const notice = describeStop(stop, report.package.name);
+    const block = errorBlock(notice.message);
+    block.classList.add("stop-notice", `stop-${notice.kind}`);
+    block.append(el(doc, "p", `Verdict: ${view.verdictText}`, "verdict-line"), el(doc, "p", view.disclaimer, "disclaimer"));
+    return block;
+  };
+
   const reportDetails = (jobId: string, report: EquivalenceReport): Node[] => {
     const view = reportView(report, jobId);
     const table = dataTable(doc, {
@@ -540,7 +657,7 @@ export function startApp(env: AppEnv): void {
     });
     const excluded = el(doc, "ul");
     excluded.append(...view.excluded.map((e) => el(doc, "li", `${e.functionName}: ${e.reason}`)));
-    const stopped = report.stoppedAt ? [el(doc, "p", `Stopped at ${report.stoppedAt.step}: ${report.stoppedAt.reason}`, "stop-notice")] : [];
+    const stopped = report.stoppedAt ? [stopNoticeBlock(report, view)] : [];
     return [
       ...stopped,
       panel(doc, { title: "Properties", headingLevel: 3 }, table),
@@ -564,9 +681,9 @@ export function startApp(env: AppEnv): void {
 
   const stepDetails = (m: RunModel): Node[] => {
     const list = el(doc, "ol", undefined, "steps");
-    list.append(...STEP_ORDER.map((step) => stepItem(step, m.progress.steps[step])));
+    list.append(...STEP_ORDER.map((step) => stepItem(step, m.progress.steps[step], m.packageSpec)));
     const nodes: Node[] = [list];
-    if (m.progress.error !== undefined) nodes.push(el(doc, "p", m.progress.error, "step-reason"));
+    if (m.progress.error !== undefined) nodes.push(errorBlock(m.progress.error));
     if (m.progress.verdict !== undefined) {
       nodes.push(button(doc, { label: "View report", href: `#/report/${encodeURIComponent(m.jobId)}` }));
     }
@@ -603,8 +720,9 @@ export function startApp(env: AppEnv): void {
     logRegion(m),
   ];
 
-  const newModel = (jobId: string, progress: ProgressState, hasJob: boolean): RunModel => ({
+  const newModel = (jobId: string, packageSpec: string, progress: ProgressState, hasJob: boolean): RunModel => ({
     jobId,
+    packageSpec,
     progress,
     hasJob,
     report: null,
@@ -616,7 +734,7 @@ export function startApp(env: AppEnv): void {
   const fetchSnapshot = async (jobId: string): Promise<SnapshotResult> => {
     const res = await request(`/api/jobs/${encodeURIComponent(jobId)}`);
     if (res.status === 404) return { kind: "unknown" };
-    if (!res.ok) return { kind: "error", message: await apiError(res) };
+    if (!res.ok) return { kind: "error", message: await apiError(res, "load") };
     return { kind: "ok", snapshot: (await res.json()) as JobSnapshot };
   };
 
@@ -626,13 +744,12 @@ export function startApp(env: AppEnv): void {
       panel(
         doc,
         { title: "Unknown job" },
-        el(doc, "p", "This job is unknown. Jobs are kept only until the server restarts."),
+        errorBlock(describeApiError({ kind: "http", status: 404, message: "" }, "load").message),
         button(doc, { label: "Back to Graveyard", href: "#/graveyard" }),
       ),
     );
 
-  const failedLoad = (section: HTMLElement, message: string): void =>
-    replaceContent(section, el(doc, "p", message, "step-reason"));
+  const failedLoad = (section: HTMLElement, message: string): void => replaceContent(section, errorBlock(message));
 
   const computeHash = async (bytes: ArrayBuffer): Promise<HashState> => {
     if (env.subtle === undefined) return { kind: "unavailable" };
@@ -656,7 +773,7 @@ export function startApp(env: AppEnv): void {
   /** Resolves to an error message when the report cannot be loaded. */
   const loadRunData = async (m: RunModel, rerender: () => void, isCurrent: () => boolean): Promise<string | undefined> => {
     const res = await request(`/api/jobs/${encodeURIComponent(m.jobId)}/report.json`);
-    if (!res.ok) return apiError(res);
+    if (!res.ok) return apiError(res, "load");
     const bytes = await res.arrayBuffer();
     m.report = JSON.parse(new TextDecoder().decode(bytes)) as EquivalenceReport;
     m.progress = progressFromReport(m.report);
@@ -677,7 +794,7 @@ export function startApp(env: AppEnv): void {
     resetLine();
     const generationAtOpen = generation;
     const isCurrent = (): boolean => generation === generationAtOpen;
-    replaceContent(views.progress, el(doc, "p", "Loading job...", "muted"));
+    replaceContent(views.progress, busyBlock("Loading job..."));
     let result: SnapshotResult;
     try {
       result = await fetchSnapshot(jobId);
@@ -691,7 +808,7 @@ export function startApp(env: AppEnv): void {
     lineState = progressFromSnapshot(result.snapshot);
     hasJob = true;
     renderLine();
-    const model = newModel(jobId, lineState, true);
+    const model = newModel(jobId, result.snapshot.package, lineState, true);
     model.dropped = result.snapshot.logsDropped;
     const rerender = (): void => replaceContent(views.progress, progressTitle(jobId), ...runRegions(model));
     rerender();
@@ -737,10 +854,9 @@ export function startApp(env: AppEnv): void {
   };
 
   const loadReport = async (jobId: string): Promise<void> => {
-    replaceContent(views.report, el(doc, "p", "Loading report...", "muted"));
+    replaceContent(views.report, busyBlock("Loading report..."));
     const generationAtOpen = generation;
     const isCurrent = (): boolean => generation === generationAtOpen;
-    const model = newModel(jobId, initialProgress(), true);
     let result: SnapshotResult;
     try {
       result = await fetchSnapshot(jobId);
@@ -751,6 +867,7 @@ export function startApp(env: AppEnv): void {
     if (!isCurrent()) return;
     if (result.kind === "unknown") return unknownJob(views.report);
     if (result.kind === "error") return failedLoad(views.report, result.message);
+    const model = newModel(jobId, result.snapshot.package, initialProgress(), true);
     const availability = reportAvailability(result.snapshot);
     if (availability.kind === "not-ready") {
       return replaceContent(
@@ -779,14 +896,14 @@ export function startApp(env: AppEnv): void {
     };
     try {
       const error = await loadRunData(model, rerender, isCurrent);
-      if (error !== undefined && isCurrent()) replaceContent(views.report, el(doc, "p", error, "step-reason"));
+      if (error !== undefined && isCurrent()) failedLoad(views.report, error);
     } catch (e) {
-      if (isCurrent()) replaceContent(views.report, el(doc, "p", errorMessage(e), "step-reason"));
+      if (isCurrent()) failedLoad(views.report, errorMessage(e));
     }
   };
 
   const noJob = (section: HTMLElement, title: string): void =>
-    replaceContent(section, panel(doc, { title }, el(doc, "p", "No job selected. Resurrect a package from the Graveyard.", "muted")));
+    replaceContent(section, panel(doc, { title }, emptyBlock("No job selected. Resurrect a package from the Graveyard.")));
 
   const render = (): void => {
     closeStream?.();

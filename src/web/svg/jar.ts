@@ -56,7 +56,7 @@ function jarLink(jar: Jar, column: number, row: number): SvgNode {
 
 function needle(angle: number): SvgNode {
   const base = line(0, 0, 0, -22, "gauge-needle");
-  return { ...base, attrs: { ...base.attrs, transform: `rotate(${angle})` } };
+  return { ...base, attrs: { ...base.attrs, transform: `rotate(${angle})`, style: `--angle: ${angle}deg` } };
 }
 
 function dial(label: string, value: number, x: number): SvgNode {

@@ -2,7 +2,7 @@
 /** DOM helpers for the Dashboard. Text goes through textContent and attributes through setAttribute, never through HTML strings. */
 import type { LogLevel } from "../pipeline/events.js";
 import type { StepName } from "../report/report.js";
-import { filterLogs, STEP_ORDER, type LogLineView } from "./view-models.js";
+import { filterLogs, gaugeAngle, STEP_ORDER, type LogLineView } from "./view-models.js";
 
 export interface SvgNode {
   tag: string;
@@ -71,13 +71,7 @@ export function panel(
   return section;
 }
 
-const DIAL_SWEEP_DEGREES = 240;
 const DIAL_RADIUS = 40;
-
-function needleAngle(value: number, max: number): number {
-  const fraction = max > 0 && Number.isFinite(value) ? Math.min(Math.max(value / max, 0), 1) : 0;
-  return -DIAL_SWEEP_DEGREES / 2 + fraction * DIAL_SWEEP_DEGREES;
-}
 
 export function gauge(
   doc: Document,
@@ -89,6 +83,7 @@ export function gauge(
   const valueText = `${opts.value}${opts.unit ? ` ${opts.unit}` : ""} of ${opts.max}`;
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", `${opts.label}: ${valueText}`);
+  const angle = gaugeAngle(opts.value, opts.max);
   const dial: SvgNode = {
     tag: "svg",
     attrs: { viewBox: "0 0 100 60", width: 100, height: 60, "aria-hidden": "true", focusable: "false" },
@@ -103,7 +98,8 @@ export function gauge(
           y2: 50 - DIAL_RADIUS + 6,
           stroke: "currentColor",
           "stroke-width": 3,
-          transform: `rotate(${needleAngle(opts.value, opts.max)} 50 50)`,
+          transform: `rotate(${angle} 50 50)`,
+          style: `--angle: ${angle}deg`,
         },
       },
     ],

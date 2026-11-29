@@ -2292,6 +2292,136 @@
         "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
         "timestamp": 1795922847192
       }
+    ],
+    "37.1 Implement `describeStop` and `describeApiError` in `src/web/view-models.ts`": [
+      {
+        "executionId": "785dd57c-0c14-4ea4-b24a-694ce0ae8cf2",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795923278067
+      }
+    ],
+    "37.2 Implement `requestReducer`, `controlsDisabled`, and `busyMessage`": [
+      {
+        "executionId": "785dd57c-0c14-4ea4-b24a-694ce0ae8cf2",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795923278384
+      }
+    ],
+    "37.3 Extend `reportView` with `stopNotice`": [
+      {
+        "executionId": "785dd57c-0c14-4ea4-b24a-694ce0ae8cf2",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795923278990
+      }
+    ],
+    "37.4 Write property test for stop notices": [
+      {
+        "executionId": "785dd57c-0c14-4ea4-b24a-694ce0ae8cf2",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795923279590
+      }
+    ],
+    "37.5 Write property test for API failure messages": [
+      {
+        "executionId": "785dd57c-0c14-4ea4-b24a-694ce0ae8cf2",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795923280049
+      }
+    ],
+    "37.6 Write property test for in-flight controls": [
+      {
+        "executionId": "785dd57c-0c14-4ea4-b24a-694ce0ae8cf2",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795923280561
+      }
+    ],
+    "37.7 Write property test that the Report_View never overstates the verdict": [
+      {
+        "executionId": "785dd57c-0c14-4ea4-b24a-694ce0ae8cf2",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795923281371
+      }
+    ],
+    "37.8 Write unit tests for real pipeline reasons": [
+      {
+        "executionId": "785dd57c-0c14-4ea4-b24a-694ce0ae8cf2",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795923281690
+      }
+    ],
+    "38.1 Implement the state figures in `src/web/svg/states.ts` and their styles": [
+      {
+        "executionId": "ea72b790-72b7-44db-9ba1-f48fb224bfb7",
+        "chatSessionId": "sess_10d3129f-2d4b-4f4c-bb93-957d1f975a87",
+        "timestamp": 1795923335300
+      },
+      {
+        "executionId": "ea72b790-72b7-44db-9ba1-f48fb224bfb7",
+        "chatSessionId": "sess_10d3129f-2d4b-4f4c-bb93-957d1f975a87",
+        "timestamp": 1795923573974
+      }
+    ],
+    "38.2 Wire the states, the in-flight guard, and the error messages in `src/web/app.ts`": [
+      {
+        "executionId": "ea72b790-72b7-44db-9ba1-f48fb224bfb7",
+        "chatSessionId": "sess_10d3129f-2d4b-4f4c-bb93-957d1f975a87",
+        "timestamp": 1795923574364
+      },
+      {
+        "executionId": "ea72b790-72b7-44db-9ba1-f48fb224bfb7",
+        "chatSessionId": "sess_10d3129f-2d4b-4f4c-bb93-957d1f975a87",
+        "timestamp": 1795923988967
+      }
+    ],
+    "38.3 Extend the Dashboard DOM example tests for states and errors": [
+      {
+        "executionId": "ea72b790-72b7-44db-9ba1-f48fb224bfb7",
+        "chatSessionId": "sess_10d3129f-2d4b-4f4c-bb93-957d1f975a87",
+        "timestamp": 1795923994392
+      },
+      {
+        "executionId": "ea72b790-72b7-44db-9ba1-f48fb224bfb7",
+        "chatSessionId": "sess_10d3129f-2d4b-4f4c-bb93-957d1f975a87",
+        "timestamp": 1795924270480
+      }
+    ],
+    "38. Empty, loading, and error states": [
+      {
+        "executionId": "ea72b790-72b7-44db-9ba1-f48fb224bfb7",
+        "chatSessionId": "sess_10d3129f-2d4b-4f4c-bb93-957d1f975a87",
+        "timestamp": 1795924271793
+      }
+    ],
+    "39.1 Add the motion rules to the single reduced-motion block and set the state attributes": [
+      {
+        "executionId": "ae3f6ee6-d51b-492a-bcfe-4cd4c5cda390",
+        "chatSessionId": "sess_59d72745-6028-4d5a-b65c-d2531dd617d9",
+        "timestamp": 1795924684376
+      },
+      {
+        "executionId": "ae3f6ee6-d51b-492a-bcfe-4cd4c5cda390",
+        "chatSessionId": "sess_59d72745-6028-4d5a-b65c-d2531dd617d9",
+        "timestamp": 1795925328407
+      }
+    ],
+    "39.2 Extend the reduced-motion and attribute tests": [
+      {
+        "executionId": "ae3f6ee6-d51b-492a-bcfe-4cd4c5cda390",
+        "chatSessionId": "sess_59d72745-6028-4d5a-b65c-d2531dd617d9",
+        "timestamp": 1795925328685
+      },
+      {
+        "executionId": "ae3f6ee6-d51b-492a-bcfe-4cd4c5cda390",
+        "chatSessionId": "sess_59d72745-6028-4d5a-b65c-d2531dd617d9",
+        "timestamp": 1795925533528
+      }
+    ],
+    "39. Motion": [
+      {
+        "executionId": "ae3f6ee6-d51b-492a-bcfe-4cd4c5cda390",
+        "chatSessionId": "sess_59d72745-6028-4d5a-b65c-d2531dd617d9",
+        "timestamp": 1795925533709
+      }
     ]
   }
 }
