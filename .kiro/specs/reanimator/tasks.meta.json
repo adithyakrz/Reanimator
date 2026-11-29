@@ -2268,6 +2268,30 @@
         "chatSessionId": "sess_891e53cf-688c-40df-9ace-ac97ad209e13",
         "timestamp": 1795865990893
       }
+    ],
+    "36. Checkpoint 2 - Events, history, and instruments: tests, build, screenshot, and review": [
+      {
+        "executionId": "df5e0af5-d5b9-4469-afbc-e677730dbc20",
+        "chatSessionId": "sess_ff0ce654-209c-439a-a68c-809112dec3bc",
+        "timestamp": 1795866483902
+      },
+      {
+        "executionId": "df5e0af5-d5b9-4469-afbc-e677730dbc20",
+        "chatSessionId": "sess_ff0ce654-209c-439a-a68c-809112dec3bc",
+        "timestamp": 1795868040739
+      }
+    ],
+    "37. Clearer states and errors: view models": [
+      {
+        "executionId": "9ef4fa28-cef8-4133-9168-cb57466bd3a7",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795922166489
+      },
+      {
+        "executionId": "9ef4fa28-cef8-4133-9168-cb57466bd3a7",
+        "chatSessionId": "sess_491d5e13-4c4b-43a2-ae88-b9f0ff15d96f",
+        "timestamp": 1795922847192
+      }
     ]
   }
 }

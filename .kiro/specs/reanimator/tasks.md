@@ -687,11 +687,11 @@ Phase 4 adds Requirements 14, 15, and 16. It is delivered in three review phases
   - [x] 35.4 Extend the Dashboard DOM example tests
     - Cover the History_List and its empty message, the Ledger totals row, the shelf jars and their link names, reload on `#/progress/<id>` and `#/report/<id>` with a fake `fetch`, the unknown, running, and errored job messages, a mismatch input of `<img src=x onerror=alert(1)>` rendered as text, the "not shown" line, the log lines, filters, and the dropped-lines text, the navigation links, and a source scan that finds no `innerHTML`, `outerHTML`, or `insertAdjacentHTML` in `app.ts`
     - _Requirements: 14.9, 14.13, 14.18, 14.19, 14.20, 14.21, 14.22, 14.23, 14.24, 14.37, 14.38, 15.27, 15.28, 15.33, 15.34, 15.36_
-- [ ] 36. Checkpoint 2 - Events, history, and instruments: tests, build, screenshot, and review
+- [x] 36. Checkpoint 2 - Events, history, and instruments: tests, build, screenshot, and review
   - Run `npm test` and `npm run build`, start `reanimator serve`, run a real job with `scripts/screenshot.mjs --resurrect <Package_Spec>`, save `reanimator-out/screenshots/phase2-report.png` (the run view of the finished job), `phase2-graveyard.png` (Ledger and shelf), and `phase2-log.png`, and STOP. Show the screenshots to the user and wait for their review before starting review phase 3.
   - _Requirements: 15.19, 15.20, 15.21, 15.22, 15.28, 15.33, 16.13_
 #### Review phase 3: States, motion, responsive layout, accessibility, and plates
-- [ ] 37. Clearer states and errors: view models
+- [x] 37. Clearer states and errors: view models
   - [ ] 37.1 Implement `describeStop` and `describeApiError` in `src/web/view-models.ts`
     - Add `StopNotice`, `ApiFailure`, and `ApiErrorNotice`, and follow the two mapping tables in the design (phrase matching for package not found, no testable exports, and already dual)
     - Add the `shortcut:` comment for the phrase matching

@@ -51,6 +51,7 @@ export interface ReportView {
   disclaimer: string;
   downloads: { json: string; markdown: string };
   details: PropertyDetailView[];
+  stopNotice: StopNotice | null;
 }
 
 const VERDICT_TEXT = { pass: "PASS", fail: "FAIL", inconclusive: "INCONCLUSIVE" } as const;
@@ -132,6 +133,7 @@ export function reportView(report: EquivalenceReport, jobId = ""): ReportView {
     disclaimer: report.disclaimer,
     downloads: downloadLinks(jobId),
     details: report.properties.flatMap((p) => propertyDetails(p) ?? []),
+    stopNotice: report.stoppedAt ? describeStop(report.stoppedAt, report.package.name) : null,
   };
 }
 
@@ -733,4 +735,100 @@ export function logLines(events: JobEvent[]): LogLineView[] {
 }
 export function filterLogs(lines: LogLineView[], filter: LogFilter): LogLineView[] {
   return lines.filter((line) => filter.levels.has(line.level) && filter.steps.has(line.step));
+}
+
+export type StopKind = "no-testable-exports" | "package-not-found" | "no-patch-applied" | "step-failed";
+
+export interface StopNotice {
+  kind: StopKind;
+  step: StepName;
+  message: string;
+  reason: string;
+}
+
+function packageNameOf(packageSpec: string): string {
+  const at = packageSpec.lastIndexOf("@");
+  return at > 0 ? packageSpec.slice(0, at) : packageSpec;
+}
+
+function stopKind(step: StepName, reason: string): StopKind {
+  if (step === "analyze" && /no testable exports/i.test(reason)) return "no-testable-exports";
+  if (step === "analyze" && /not found/i.test(reason)) return "package-not-found";
+  if (step === "patch" && /already dual/i.test(reason)) return "no-patch-applied";
+  return "step-failed";
+}
+
+// shortcut: matching on phrases ties the Dashboard to the wording of pipeline reasons. If more stop kinds are needed, add a `code` to `stoppedAt` in the report schema instead of adding phrases.
+export function describeStop(stop: { step: StepName; reason: string }, packageSpec: string): StopNotice {
+  const kind = stopKind(stop.step, stop.reason);
+  const messages: Record<StopKind, string> = {
+    "no-testable-exports": "No testable exports were found in this package, so there is nothing to compare.",
+    "package-not-found": `Package "${packageNameOf(packageSpec)}" was not found in the npm registry. Check the spelling and the version.`,
+    "no-patch-applied": "No patch applied: the package already provides both CommonJS and ESM entry points.",
+    "step-failed": `Stopped at the ${stop.step} step: ${stop.reason}`,
+  };
+  return { kind, step: stop.step, message: messages[kind], reason: stop.reason };
+}
+
+export type ApiFailure = { kind: "network" } | { kind: "http"; status: number; message: string };
+
+export type ApiErrorKind =
+  | "unreachable"
+  | "job-running"
+  | "unsupported-source"
+  | "unknown-job"
+  | "too-large"
+  | "invalid-request"
+  | "server-error";
+
+export interface ApiErrorNotice {
+  kind: ApiErrorKind;
+  message: string;
+}
+
+export type ApiContext = "scan" | "start" | "load" | "history";
+
+function httpErrorKind(status: number, message: string, context: ApiContext): ApiErrorKind {
+  if (status === 409 && context === "start") return "job-running";
+  if (status === 400 && context === "start" && message.includes("only npm is supported")) return "unsupported-source";
+  if (status === 404 && context === "load") return "unknown-job";
+  if (status === 413 && context === "scan") return "too-large";
+  if (status === 400) return "invalid-request";
+  return "server-error";
+}
+
+export function describeApiError(failure: ApiFailure, context: ApiContext): ApiErrorNotice {
+  if (failure.kind === "network") return { kind: "unreachable", message: "The Reanimator server is unreachable." };
+  const kind = httpErrorKind(failure.status, failure.message, context);
+  const messages: Record<ApiErrorKind, string> = {
+    unreachable: "The Reanimator server is unreachable.",
+    "job-running": "A resurrection is already running. Wait for it to finish, or open it from the history list.",
+    "unsupported-source": "Only npm packages are supported in this version.",
+    "unknown-job": "This job is not known to the server. Jobs are kept only until the server restarts.",
+    "too-large": "The manifest file is too large to scan.",
+    "invalid-request": failure.message,
+    "server-error": `The server could not complete the request (status ${failure.status}).`,
+  };
+  return { kind, message: messages[kind] };
+}
+
+export interface RequestState {
+  scan: boolean;
+  start: boolean;
+}
+
+export type RequestAction = { type: "begin" | "end"; request: "scan" | "start" };
+
+export function requestReducer(state: RequestState, action: RequestAction): RequestState {
+  return { ...state, [action.request]: action.type === "begin" };
+}
+
+export function controlsDisabled(state: RequestState): boolean {
+  return state.scan || state.start;
+}
+
+export function busyMessage(state: RequestState): string | null {
+  if (state.start) return "Starting resurrection...";
+  if (state.scan) return "Scanning...";
+  return null;
 }

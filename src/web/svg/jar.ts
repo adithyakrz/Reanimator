@@ -35,7 +35,7 @@ function jarDecoration(jar: Jar): SvgNode[] {
 function jarLink(jar: Jar, column: number, row: number): SvgNode {
   const x = column * CELL_WIDTH + CELL_WIDTH / 2;
   const y = GAUGE_ROW_HEIGHT + row * CELL_HEIGHT + 60;
-  const active = jar.state === "warming" ? { "data-active": "true" } : {};
+  const active: Record<string, string> = jar.state === "warming" ? { "data-active": "true" } : {};
   return {
     tag: "a",
     attrs: { href: jar.href, class: "jar-link", "aria-label": `${jar.label}, ${jar.verdictText}` },

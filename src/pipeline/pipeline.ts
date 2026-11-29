@@ -147,7 +147,7 @@ async function acquireOriginal(
   return { original, jobDir };
 }
 
-function patchStopReason(result: Exclude<PatchResult, { status: "patched" }>): string {
+export function patchStopReason(result: Exclude<PatchResult, { status: "patched" }>): string {
   if (result.status === "no-patch") {
     return "The package already ships both import and require entry points; there is nothing to patch (already dual).";
   }
