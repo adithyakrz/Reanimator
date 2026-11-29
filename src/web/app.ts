@@ -4,11 +4,11 @@ import type { JobEvent, LogLevel } from "../pipeline/events.js";
 import type { EquivalenceReport, StepName } from "../report/report.js";
 import type { ScanResult } from "../scanner/scanner.js";
 import type { JobSnapshot, JobSummary } from "../server/api-types.js";
-import { badge, button, clockTime, dataTable, frame, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone } from "./components.js";
+import { badge, button, clockTime, dataTable, frame, gauge, logView, panel, svgEl, type BadgeTone, type GaugeTone, type TableCell } from "./components.js";
 import { analyzeInstrument } from "./svg/analyze.js";
 import { apparatusInstrument, apparatusText } from "./svg/apparatus.js";
 import { jarGlyph } from "./svg/jar.js";
-import { gravestone, ledgerBook, skull, type GraveState } from "./svg/ornaments.js";
+import { gravestone, skull, type GraveState } from "./svg/ornaments.js";
 import { patchInstrument } from "./svg/patch.js";
 import { proveInstrument, type HashState } from "./svg/prove.js";
 import { emptyTable, failedExperiment, warmingMachine } from "./svg/states.js";
@@ -44,8 +44,13 @@ import {
   historyView,
   initialProgress,
   labStatusText,
+  fullTimestamp,
+  ledgerSummary,
   ledgerTotals,
   logLines,
+  NO_VERDICT_TEXT,
+  relativeTime,
+  shelfGauges,
   parsePlates,
   progressFromSnapshot,
   progressReducer,
@@ -114,6 +119,8 @@ function progressFromReport(report: EquivalenceReport): ProgressState {
 
 export const HEALTH_POLL_MS = 5000;
 export const CLOCK_TICK_MS = 1000;
+export const LEDGER_TICK_MS = 60_000;
+export const LEDGER_COLUMNS = ["Package", "Status", "Verdict", "When", "View"] as const;
 const RESURRECT_LABEL = "Resurrect";
 const STARTING_LABEL = "Starting…";
 
@@ -147,6 +154,7 @@ export interface AppEnv {
   getHash(): string;
   setHash(hash: string): void;
   onHashChange(listener: () => void): void;
+  now?: () => number;
 }
 
 export function parseRoute(hash: string): Route {
@@ -274,6 +282,8 @@ export function startApp(env: AppEnv): void {
     report: byId("view-report"),
   };
   let closeStream: (() => void) | undefined;
+  let stopViewClock: (() => void) | undefined;
+  const now = env.now ?? (() => Date.now());
   const header = doc.getElementById("assembly-line");
   const stationList = el(doc, "ol", undefined, "stations");
   stationList.setAttribute("aria-label", "Assembly line");
@@ -576,63 +586,98 @@ export function startApp(env: AppEnv): void {
     return { form, packageInput: spec.input, submit };
   };
 
-  const ledgerTotalsRow = (summaries: JobSummary[]): string[] => {
-    const t = ledgerTotals(summaries);
-    return [
-      "Totals",
-      `${t.jobs} jobs, ${t.running} running, ${t.errors} errors`,
-      `${t.passes} pass, ${t.failures} fail, ${t.inconclusive} inconclusive`,
-      `${t.functionsCompared}/${t.functionsTotal} functions, ${t.cases} cases, ${t.mismatches} mismatches, ${t.timeouts} timeouts`,
-    ];
+  const verdictCell = (item: HistoryItemView): HTMLElement => {
+    if (item.verdictText !== null && item.verdictClass !== null) return badge(doc, item.verdictText, VERDICT_TONE[item.verdictClass]);
+    return el(doc, "span", item.statusText === "Running" ? NO_VERDICT_TEXT.running : NO_VERDICT_TEXT.error, "muted");
   };
 
-  const historyLinks = (item: HistoryItemView): HTMLElement => {
-    const entry = el(doc, "li");
-    entry.append(el(doc, "span", `${item.package} ${item.statusText}${item.verdictText === null ? "" : ` ${item.verdictText}`} ${item.startedAt} `));
-    entry.append(button(doc, { label: `Progress of ${item.package}`, href: item.progressHref, tone: "quiet" }));
-    if (item.reportHref !== null) entry.append(button(doc, { label: `Report of ${item.package}`, href: item.reportHref, tone: "quiet" }));
-    return entry;
+  const whenCell = (item: HistoryItemView, clocks: (() => void)[]): HTMLElement => {
+    const time = el(doc, "time", relativeTime(item.startedAt, now()));
+    time.setAttribute("datetime", item.startedAt);
+    time.setAttribute("title", fullTimestamp(item.startedAt));
+    clocks.push(() => {
+      const next = relativeTime(item.startedAt, now());
+      if (time.textContent !== next) time.textContent = next;
+    });
+    return time;
+  };
+
+  const viewLinks = (item: HistoryItemView): HTMLElement => {
+    const links = el(doc, "span", undefined, "ledger-links");
+    const link = (label: string, href: string): HTMLElement => {
+      const anchor = button(doc, { label, href, tone: "quiet" });
+      anchor.setAttribute("aria-label", `${label} of ${item.package}`);
+      return anchor;
+    };
+    links.append(link("Progress", item.progressHref));
+    if (item.reportHref !== null) links.append(link("Report", item.reportHref));
+    return links;
+  };
+
+  const ledgerRow = (item: HistoryItemView, clocks: (() => void)[]): TableCell[] => [
+    el(doc, "span", item.package, "pkg-name"),
+    item.statusText,
+    verdictCell(item),
+    whenCell(item, clocks),
+    viewLinks(item),
+  ];
+
+  const startLedgerClock = (clocks: (() => void)[], isCurrent: () => boolean): void => {
+    stopViewClock?.();
+    const timer = setInterval(() => {
+      if (!isCurrent()) return stopViewClock?.();
+      for (const update of clocks) update();
+    }, LEDGER_TICK_MS);
+    stopViewClock = () => {
+      clearInterval(timer);
+      stopViewClock = undefined;
+    };
   };
 
   const specimenShelf = (summaries: JobSummary[]): HTMLElement => {
     const { jars, hidden } = shelfJars(summaries);
-    const totals = ledgerTotals(summaries);
     const dials = el(doc, "div", undefined, "shelf-dials");
-    const finished = totals.passes + totals.failures + totals.inconclusive;
-    dials.append(
-      proportionGauge("Passes", totals.passes, finished, "finished jobs", "pass"),
-      proportionGauge("Failures", totals.failures, finished, "finished jobs", totals.failures > 0 ? "fail" : "pass"),
-    );
+    for (const g of shelfGauges(ledgerTotals(summaries))) {
+      dials.append(gauge(doc, { label: g.label, value: g.value, max: g.max, tone: g.tone, valueText: g.valueText }));
+    }
     const shelf = el(doc, "ul", undefined, "shelf");
     for (const jar of jars) {
       const item = el(doc, "li", undefined, `jar ${jar.state}`);
-      item.append(svgEl(doc, jarGlyph(jar.state)), button(doc, { label: `${jar.label} ${jar.verdictText}`, href: jar.href, tone: "quiet" }));
+      const link = button(doc, { label: jar.label, href: jar.href, tone: "quiet" });
+      link.className = "jar-link-label";
+      link.setAttribute("aria-label", `${jar.label} ${jar.verdictText}`);
+      item.append(svgEl(doc, jarGlyph(jar.state)), link, el(doc, "span", jar.verdictText, "jar-state"));
       shelf.append(item);
     }
     const nodes: Node[] = [dials, shelf];
     if (hidden > 0) nodes.push(el(doc, "p", `${hidden} more not shown`, "muted"));
-    return panel(doc, { title: "Specimen shelf", headingLevel: 3 }, ...nodes);
+    return panel(doc, { title: "Specimen shelf", headingLevel: 3, className: "specimen-shelf" }, ...nodes);
   };
-  const renderHistory = (container: HTMLElement, summaries: JobSummary[]): void => {
+  const renderHistory = (container: HTMLElement, summaries: JobSummary[], isCurrent: () => boolean): void => {
     if (summaries.length === 0) {
       replaceContent(container, emptyBlock("No jobs have run since the server started."));
       return;
     }
-    const items = historyView(summaries);
+    const clocks: (() => void)[] = [];
     const ledger = dataTable(doc, {
-      caption: "Ledger",
-      columns: ["Package", "Status", "Verdict", "Started"],
-      rows: items.map((i) => [i.package, i.statusText, i.verdictText ?? "", i.startedAt]),
-      totals: ledgerTotalsRow(summaries),
+      caption: "Jobs since the server started, newest first",
+      hideCaption: true,
+      stacked: true,
+      className: "ledger-table",
+      columns: [...LEDGER_COLUMNS],
+      rows: historyView(summaries).map((item) => ledgerRow(item, clocks)),
     });
-    const list = el(doc, "ul", undefined, "history-list");
-    list.append(...items.map(historyLinks));
     replaceContent(
       container,
-      panel(doc, { title: "Ledger", headingLevel: 3 }, svgEl(doc, ledgerBook()), ledger),
-      panel(doc, { title: "History", headingLevel: 3 }, list),
+      panel(
+        doc,
+        { title: "Ledger", headingLevel: 3, className: "ledger" },
+        el(doc, "p", ledgerSummary(ledgerTotals(summaries)), "ledger-summary"),
+        ledger,
+      ),
       specimenShelf(summaries),
     );
+    startLedgerClock(clocks, isCurrent);
   };
 
   const loadHistory = async (container: HTMLElement, isCurrent: () => boolean): Promise<void> => {
@@ -640,7 +685,7 @@ export function startApp(env: AppEnv): void {
       const res = await request("/api/jobs");
       if (!res.ok) return;
       const summaries = (await res.json()) as JobSummary[];
-      if (isCurrent() && Array.isArray(summaries)) renderHistory(container, summaries);
+      if (isCurrent() && Array.isArray(summaries)) renderHistory(container, summaries, isCurrent);
     } catch {
       return;
     }
@@ -1336,6 +1381,7 @@ export function startApp(env: AppEnv): void {
   const render = (): void => {
     closeStream?.();
     closeStream = undefined;
+    stopViewClock?.();
     generation += 1;
     streamJobId = null;
     const route = parseRoute(env.getHash());

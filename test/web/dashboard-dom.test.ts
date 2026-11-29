@@ -647,38 +647,136 @@ describe("Dashboard history, job views and logs", () => {
     return byId[view]!;
   };
 
-  it("shows the empty History_List message when no jobs have run", async () => {
+  it("shows the empty ledger message when no jobs have run", async () => {
     const view = await open("#/resurrect", historyFetch([]), "view-resurrect");
     expect(view.textContent).toContain("No jobs have run since the server started.");
-    expect(view.find((e) => e.className === "history-list")).toHaveLength(0);
+    expect(view.find((e) => e.tag === "table")).toHaveLength(0);
   });
 
-  it("renders the History_List links, Ledger totals row and shelf jar link names", async () => {
+  const ledgerJobs = () => {
     const totals = { functionsCompared: 2, functionsTotal: 3, cases: 10, mismatches: 1, timeouts: 0 };
-    const view = await open(
-      "#/graveyard",
-      historyFetch([summary("a", "demo", "finished", "pass", totals), summary("bb", "busy", "running", null), summary("ccc", "bad", "error", null)]),
-      "view-resurrect",
-    );
-    const links = linksIn(view);
-    expect(links).toEqual(
-      expect.arrayContaining([
-        ["Progress of demo", "#/progress/a"],
-        ["Report of demo", "#/report/a"],
-        ["Progress of busy", "#/progress/bb"],
-        ["demo PASS", "#/report/a"],
-        ["busy RUNNING", "#/progress/bb"],
-        ["bad ERROR", "#/progress/ccc"],
-      ]),
-    );
-    expect(links.map(([name]) => name)).not.toContain("Report of busy");
-    const foot = view.find((e) => e.tag === "tfoot")[0]!;
-    expect(foot.find((e) => e.tag === "th" || e.tag === "td").map((c) => c.textContent)).toEqual([
-      "Totals",
-      "3 jobs, 1 running, 1 errors",
-      "1 pass, 0 fail, 0 inconclusive",
-      "2/3 functions, 10 cases, 1 mismatches, 0 timeouts",
+    return [
+      summary("ccc", "bad", "error", null),
+      summary("bb", "busy", "running", null),
+      summary("a", "demo", "finished", "pass", totals),
+      summary("dddd", "broken", "finished", "fail"),
+      summary("eeeee", "unsure", "finished", "inconclusive"),
+    ];
+  };
+  const NOW = Date.parse("2024-01-06T00:00:00.000Z");
+  const openLedger = async (jobs: unknown[] = ledgerJobs()) => {
+    vi.setSystemTime(NOW);
+    return open("#/resurrect", historyFetch(jobs), "view-resurrect");
+  };
+  const bodyRows = (view: FakeElement): FakeElement[] => view.find((e) => e.tag === "tbody")[0]!.find((e) => e.tag === "tr");
+  const cells = (row: FakeElement): FakeElement[] => row.children.filter((c) => c.tag === "td" || c.tag === "th");
+  const columnOf = (view: FakeElement, column: number): FakeElement[] => bodyRows(view).map((r) => cells(r)[column]!);
+  const headingTexts = (view: FakeElement): string[] => view.find((e) => /^h[1-6]$/.test(e.tag)).map((h) => h.textContent);
+
+  it("merges the ledger and history under one Ledger heading with no separate totals block", async () => {
+    const view = await openLedger();
+    expect(headingTexts(view).filter((t) => t === "Ledger")).toHaveLength(1);
+    expect(headingTexts(view)).not.toContain("History");
+    expect(view.find((e) => e.tag === "tfoot")).toHaveLength(0);
+    expect(view.find((e) => e.tag === "table")).toHaveLength(1);
+    expect(view.find((e) => e.tag === "caption")[0]!.className).toBe("visually-hidden");
+  });
+
+  it("renders the ledger columns in order, newest job first, with labelled stacked cells", async () => {
+    const view = await openLedger();
+    const headers = view.find((e) => e.tag === "thead")[0]!.find((e) => e.tag === "th");
+    expect(headers.map((h) => h.textContent)).toEqual(["Package", "Status", "Verdict", "When", "View"]);
+    expect(columnOf(view, 0).map((c) => c.textContent)).toEqual(["unsure", "broken", "bad", "busy", "demo"]);
+    expect(columnOf(view, 0).every((c) => c.children[0]!.className === "pkg-name")).toBe(true);
+    expect(columnOf(view, 1).map((c) => c.textContent)).toEqual(["Finished", "Finished", "Error", "Running", "Finished"]);
+    for (const row of bodyRows(view)) {
+      expect(row.attributes.role).toBe("row");
+      expect(cells(row).map((c) => c.attributes["data-label"])).toEqual(["Package", "Status", "Verdict", "When", "View"]);
+      expect(cells(row).every((c) => c.attributes.role === "cell")).toBe(true);
+    }
+    expect(view.find((e) => e.tag === "table")[0]!.attributes.role).toBe("table");
+  });
+
+  it("shows a status-coloured badge per verdict and plain text when there is none", async () => {
+    const verdicts = columnOf(await openLedger(), 2).map((c) => c.children[0]!);
+    expect(verdicts.map((v) => [v.textContent, v.className])).toEqual([
+      ["INCONCLUSIVE", "badge inconclusive"],
+      ["FAIL", "badge fail"],
+      ["None", "muted"],
+      ["Not yet", "muted"],
+      ["PASS", "badge pass"],
     ]);
+  });
+
+  it("shows relative start times with the full timestamp in title and datetime", async () => {
+    const times = columnOf(await openLedger(), 3).map((c) => c.find((e) => e.tag === "time")[0]!);
+    expect(times.map((t) => t.textContent)).toEqual(["1 day ago", "2 days ago", "3 days ago", "4 days ago", "5 days ago"]);
+    expect(times[4]!.attributes.datetime).toBe("2024-01-01T00:00:00.000Z");
+    expect(times[4]!.attributes.title).toBe("2024-01-01 00:00:00 UTC");
+  });
+
+  it("links every job to its progress and only finished jobs to a report", async () => {
+    const links = columnOf(await openLedger(), 4).map((c) =>
+      c.find((e) => e.tag === "a").map((a) => [a.textContent, a.attributes["aria-label"], hrefOf(a)]),
+    );
+    expect(links[4]).toEqual([
+      ["Progress", "Progress of demo", "#/progress/a"],
+      ["Report", "Report of demo", "#/report/a"],
+    ]);
+    expect(links[3]).toEqual([["Progress", "Progress of busy", "#/progress/bb"]]);
+    expect(links[2]).toEqual([["Progress", "Progress of bad", "#/progress/ccc"]]);
+  });
+
+  it("puts one summary line above the table", async () => {
+    const view = await openLedger();
+    const ledger = view.find((e) => e.className === "panel ledger")[0]!;
+    const summaryLine = ledger.find((e) => e.className === "ledger-summary");
+    expect(summaryLine.map((s) => s.textContent)).toEqual([
+      "5 jobs: 1 passed, 1 failed, 1 inconclusive, 1 error, 1 running. 10 cases compared, 1 mismatch.",
+    ]);
+    const order = ledger.children.map((c) => c.className || c.tag);
+    expect(order.indexOf("ledger-summary")).toBeLessThan(order.findIndex((c) => c === "div"));
+  });
+
+  it("names the shelf jars by package and gives its gauges the job count as max", async () => {
+    const view = await openLedger();
+    const shelf = view.find((e) => e.className === "panel specimen-shelf")[0]!;
+    expect(shelf.find((e) => e.tag === "a").map((a) => [a.attributes["aria-label"], hrefOf(a)])).toEqual([
+      ["unsure INCONCLUSIVE", "#/report/eeeee"],
+      ["broken FAIL", "#/report/dddd"],
+      ["bad ERROR", "#/progress/ccc"],
+      ["busy RUNNING", "#/progress/bb"],
+      ["demo PASS", "#/report/a"],
+    ]);
+    expect(shelf.find((e) => e.className === "gauge" || e.attributes.role === "group").map((g) => g.attributes["aria-label"])).toEqual([
+      "Passed: 1 of 5 jobs",
+      "Failed: 1 of 5 jobs",
+    ]);
+  });
+
+  it("refreshes relative times once a minute and clears the interval on navigation", async () => {
+    const { doc, byId } = fakeDocument();
+    vi.setSystemTime(NOW);
+    let hash = "#/resurrect";
+    let onHash = (): void => undefined;
+    const env = envFor(doc, historyFetch([summary("a", "demo", "finished", "pass")]) as () => Promise<unknown>, hash);
+    env.getHash = () => hash;
+    env.onHashChange = (listener) => {
+      onHash = listener;
+    };
+    startApp(env);
+    await flush();
+    const time = () => byId["view-resurrect"]!.find((e) => e.tag === "time")[0]!.textContent;
+    expect(time()).toBe("5 days ago");
+    const withLedgerClock = vi.getTimerCount();
+    vi.advanceTimersByTime(59_000);
+    vi.setSystemTime(NOW + 24 * 60 * 60 * 1000);
+    vi.advanceTimersByTime(1_000);
+    expect(time()).toBe("6 days ago");
+    hash = "#/scan";
+    onHash();
+    await flush();
+    expect(vi.getTimerCount()).toBe(withLedgerClock - 1);
   });
 
   it("reloads #/report/<id> and #/progress/<id> from the snapshot", async () => {

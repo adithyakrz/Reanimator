@@ -838,6 +838,61 @@ export function ledgerTotals(summaries: JobSummary[]): LedgerTotals {
   };
 }
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+const JUST_NOW_MS = 10_000;
+
+export function relativeTime(startedAt: string, now: number): string {
+  const time = Date.parse(startedAt);
+  if (Number.isNaN(time) || !Number.isFinite(now)) return "at an unknown time";
+  const age = now - time;
+  if (age < JUST_NOW_MS) return "just now";
+  if (age < MINUTE_MS) return "less than a minute ago";
+  const [amount, unit] =
+    age < HOUR_MS ? [Math.floor(age / MINUTE_MS), "minute"] : age < DAY_MS ? [Math.floor(age / HOUR_MS), "hour"] : [Math.floor(age / DAY_MS), "day"];
+  return `${amount} ${plural(amount, unit)} ago`;
+}
+
+export function fullTimestamp(startedAt: string): string {
+  const time = new Date(startedAt);
+  if (Number.isNaN(time.getTime())) return startedAt;
+  return `${time.toISOString().slice(0, 10)} ${time.toISOString().slice(11, 19)} UTC`;
+}
+
+export const NO_VERDICT_TEXT = { running: "Not yet", error: "None" } as const;
+
+export function ledgerSummary(t: LedgerTotals): string {
+  const parts: [number, string][] = [
+    [t.passes, "passed"],
+    [t.failures, "failed"],
+    [t.inconclusive, "inconclusive"],
+    [t.errors, t.errors === 1 ? "error" : "errors"],
+    [t.running, "running"],
+  ];
+  const counts = parts.filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`);
+  const jobs = `${t.jobs} ${plural(t.jobs, "job")}${counts.length > 0 ? `: ${counts.join(", ")}` : ""}.`;
+  if (t.cases === 0) return jobs;
+  return `${jobs} ${t.cases} ${plural(t.cases, "case")} compared, ${t.mismatches} ${t.mismatches === 1 ? "mismatch" : "mismatches"}.`;
+}
+
+export interface ShelfGaugeView {
+  label: string;
+  value: number;
+  max: number;
+  valueText: string;
+  tone: "pass" | "fail";
+}
+
+export function shelfGauges(t: LedgerTotals): ShelfGaugeView[] {
+  if (t.jobs === 0) return [];
+  const of = (value: number): string => `${value} of ${t.jobs} ${plural(t.jobs, "job")}`;
+  return [
+    { label: "Passed", value: t.passes, max: t.jobs, valueText: of(t.passes), tone: "pass" },
+    { label: "Failed", value: t.failures, max: t.jobs, valueText: of(t.failures), tone: t.failures > 0 ? "fail" : "pass" },
+  ];
+}
+
 export interface Jar {
   jobId: string;
   label: string;

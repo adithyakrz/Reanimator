@@ -168,33 +168,52 @@ function cell(doc: Document, tag: "td" | "th", content: TableCell, scope?: strin
   return element;
 }
 
-function bodyRow(doc: Document, values: TableCell[], rowHeader: boolean): HTMLElement {
+function bodyRow(doc: Document, values: TableCell[], rowHeader: boolean, labels?: string[]): HTMLElement {
   const row = make(doc, "tr");
   values.forEach((value, index) => {
-    row.appendChild(rowHeader && index === 0 ? cell(doc, "th", value, "row") : cell(doc, "td", value));
+    const element = rowHeader && index === 0 ? cell(doc, "th", value, "row") : cell(doc, "td", value);
+    const label = labels?.[index];
+    if (label !== undefined) element.setAttribute("data-label", label);
+    row.appendChild(element);
   });
   return row;
 }
 
+// Browsers drop table semantics once CSS changes the display of table parts, so stacked tables restate them as ARIA roles.
+function restateTableRoles(table: HTMLElement, head: HTMLElement, headRow: HTMLElement, headers: HTMLElement[], body: HTMLElement, rows: HTMLElement[]): void {
+  table.setAttribute("role", "table");
+  for (const group of [head, body]) group.setAttribute("role", "rowgroup");
+  for (const row of [headRow, ...rows]) row.setAttribute("role", "row");
+  for (const header of headers) header.setAttribute("role", "columnheader");
+  for (const row of rows) {
+    for (const part of row.children as unknown as Iterable<HTMLElement>) part.setAttribute("role", "cell");
+  }
+}
+
 export function dataTable(
   doc: Document,
-  opts: { caption: string; columns: string[]; rows: TableCell[][]; totals?: string[]; className?: string },
+  opts: { caption: string; columns: string[]; rows: TableCell[][]; totals?: string[]; className?: string; stacked?: boolean; hideCaption?: boolean },
 ): HTMLElement {
   const wrapper = make(doc, "div");
   wrapper.style.overflowX = "auto";
   wrapper.setAttribute("tabindex", "0");
   wrapper.setAttribute("role", "region");
-  const table = make(doc, "table", opts.className ? `table ${opts.className}` : "table");
-  const caption = make(doc, "caption", undefined, opts.caption);
+  const classes = ["table", opts.className, opts.stacked ? "stacked" : undefined].filter((c) => c !== undefined).join(" ");
+  const table = make(doc, "table", classes);
+  const caption = make(doc, "caption", opts.hideCaption ? "visually-hidden" : undefined, opts.caption);
   caption.id = nextId("table-caption");
   wrapper.setAttribute("aria-labelledby", caption.id);
   const head = make(doc, "thead");
   const headRow = make(doc, "tr");
-  for (const column of opts.columns) headRow.appendChild(cell(doc, "th", column, "col"));
+  const headers = opts.columns.map((column) => cell(doc, "th", column, "col"));
+  for (const header of headers) headRow.appendChild(header);
   head.appendChild(headRow);
   const body = make(doc, "tbody");
-  for (const values of opts.rows) body.appendChild(bodyRow(doc, values, false));
+  const labels = opts.stacked ? opts.columns : undefined;
+  const rows = opts.rows.map((values) => bodyRow(doc, values, false, labels));
+  for (const row of rows) body.appendChild(row);
   table.append(caption, head, body);
+  if (opts.stacked) restateTableRoles(table, head, headRow, headers, body, rows);
   if (opts.totals) {
     const foot = make(doc, "tfoot");
     foot.appendChild(bodyRow(doc, opts.totals, true));
