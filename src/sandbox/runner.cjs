@@ -1,6 +1,7 @@
 'use strict';
 /**
  * Sandbox child-process runner. Forked by sandbox.ts; talks to the host over IPC.
+ * Calls use module.exports as `this` for CJS, and for ESM the namespace's object or function `default`, else the namespace.
  * Not a security boundary: this process has the same filesystem, network and environment access as the host.
  *
  * Request:  { mode: 'calls' | 'list', target: {kind, entryPath}, fn, inputs, startIndex }
@@ -38,6 +39,14 @@ async function loadModule(target) {
   return require(target.entryPath);
 }
 
+// The generated ESM wrapper exports module.exports as `default`, so namespace.default is the object the CJS side uses
+// as `this`. The namespace itself is frozen, so constructors that assign to `this` would throw through ESM only.
+function selectReceiver(mod, kind) {
+  if (kind !== 'esm') return mod;
+  const value = Object.prototype.hasOwnProperty.call(mod, 'default') ? mod.default : undefined;
+  const usable = value !== null && (typeof value === 'object' || typeof value === 'function');
+  return usable ? value : mod;
+}
 function resolveFunction(mod, fnName) {
   if (fnName === 'default' && typeof mod === 'function' && !('default' in mod)) return mod;
   return mod[fnName];
@@ -58,10 +67,10 @@ function describeLoadError(error) {
   return { message, ...(code === undefined ? {} : { code }), ...(stack === undefined ? {} : { stack }) };
 }
 
-async function invoke(mod, fnName, args) {
+async function invoke(mod, receiver, fnName, args) {
   try {
     const fn = resolveFunction(mod, fnName);
-    const result = await fn.apply(mod, args);
+    const result = await Reflect.apply(fn, receiver, args);
     return { kind: 'return', value: codec.encode(result) };
   } catch (thrown) {
     return { kind: 'throw', ...describeThrown(thrown) };
@@ -84,10 +93,11 @@ function listExports(mod, kind) {
 }
 
 async function runCalls(mod, request) {
+  const receiver = selectReceiver(mod, request.target.kind);
   for (let i = request.startIndex; i < request.inputs.length; i++) {
     send({ type: 'start', i });
     const args = request.inputs[i].map(codec.decode);
-    send({ type: 'done', i, outcome: await invoke(mod, request.fn, args) });
+    send({ type: 'done', i, outcome: await invoke(mod, receiver, request.fn, args) });
   }
   return new Promise((resolve) => send({ type: 'finished' }, resolve));
 }
@@ -109,12 +119,16 @@ async function handle(request) {
 
 // A permanent listener keeps the IPC channel referenced, so a never-resolving call hangs (and is timed out by the host)
 // instead of letting Node exit silently.
-let started = false;
-process.on('message', (request) => {
-  if (started) return;
-  started = true;
-  handle(request).then(
-    () => process.exit(0),
-    () => process.exit(1),
-  );
-});
+function listen() {
+  let started = false;
+  process.on('message', (request) => {
+    if (started) return;
+    started = true;
+    handle(request).then(
+      () => process.exit(0),
+      () => process.exit(1),
+    );
+  });
+}
+if (require.main === module) listen();
+module.exports = { selectReceiver };
