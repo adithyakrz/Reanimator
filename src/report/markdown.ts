@@ -66,6 +66,12 @@ function technicalDetailsSection(report: EquivalenceReport): string[] {
   return ["## Technical details", "", `${fence}text`, detail.replace(/\r\n/g, "\n"), fence, ""];
 }
 
+function calledWithNewLines(report: EquivalenceReport): string[] {
+  const names = report.callStyles?.construct ?? [];
+  if (names.length === 0) return [];
+  return [`Constructors were called with new: ${names.join(", ")}`, ""];
+}
+
 export function toMarkdown(report: EquivalenceReport): string {
   const lines = [
     `# Equivalence report: ${report.package.name}@${report.package.version}`,
@@ -74,6 +80,7 @@ export function toMarkdown(report: EquivalenceReport): string {
     "",
     `Functions compared: ${report.functionsCompared} of ${report.functionsTotal}`,
     "",
+    ...calledWithNewLines(report),
     ...stoppedLines(report),
     `Seed: ${report.seed} (${report.seedSource})`,
     `Cases per property: ${report.casesPerProperty}`,

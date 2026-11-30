@@ -51,11 +51,18 @@ export function deliverableLines(report: EquivalenceReport, deliverable: Deliver
   return [`Patched package: ${tarball.path}${status}`, `Install it with: npm install ${quoteIfSpaced(tarball.path)}`];
 }
 
+export function calledWithNewLine(report: EquivalenceReport): string[] {
+  const count = report.callStyles?.construct.length ?? 0;
+  if (count === 0) return [];
+  return [`Called with new: ${count} constructor${count === 1 ? "" : "s"}`];
+}
+
 export function humanSummary(report: EquivalenceReport, jobDir: string, deliverable?: Deliverable | null): string {
   const lines = [
     `Package: ${report.package.name}@${report.package.version}`,
     `Verdict: ${report.verdict}`,
     `Functions compared: ${report.functionsCompared} of ${report.functionsTotal}`,
+    ...calledWithNewLine(report),
     `Seed: ${report.seed} (${report.seedSource})`,
     `Cases per property: ${report.casesPerProperty}`,
   ];

@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
 import type { AcquiredPackage } from "../package/package-source.js";
-import { SandboxLoadError, type ExportListing, type ModuleTarget, type Sandbox } from "../sandbox/sandbox.js";
+import { SandboxLoadError, type CallStyle, type ExportListing, type ModuleTarget, type Sandbox } from "../sandbox/sandbox.js";
 import {
   ANALYZE_FAILURE_REASON,
   classifyAnalyzeFailure,
@@ -359,6 +359,15 @@ export function runtimeFunctionNames(listing: ExportListing): string[] {
   return [...names];
 }
 
+export function listedCallStyle(listing: ExportListing, name: string): CallStyle {
+  const styles = listing.callStyles;
+  return styles !== undefined && Object.hasOwn(styles, name) && styles[name] === "construct" ? "construct" : "call";
+}
+
+export function withCallStyles(functions: ExportedFunctionSpec[], listing: ExportListing): ExportedFunctionSpec[] {
+  return functions.map((fn) => ({ ...fn, callStyle: listedCallStyle(listing, fn.name) }));
+}
+
 export function analyzeSource(input: AnalyzeSourceInput): ExportedFunctionSpec[] {
   const format = input.moduleFormat ?? "commonjs";
   const declared = buildTable(input.declarations);
@@ -507,12 +516,13 @@ export function createAnalyzer(): Analyzer {
       const entry = (await resolveFile(entryBase)) ?? entryBase;
       const target: ModuleTarget = { kind: "cjs", entryPath: entry };
       const runtimeExports = await listRuntimeExports(sandbox, target, pkg.packageDir);
-      const functions = analyzeSource({
+      const analyzed = analyzeSource({
         files: await collectReachable(entryBase, pkg.packageDir),
         declarations: await readDeclarations(json, pkg.packageDir),
         runtimeExports,
         moduleFormat: format,
       });
+      const functions = withCallStyles(analyzed, runtimeExports);
       if (functions.length === 0) throw new NoTestableExportsError(pkg.name);
       const spec: BehaviorSpec = {
         schemaVersion: 1,

@@ -23,7 +23,7 @@ import {
 import { buildDeliverable, type Deliverable } from "../patcher/deliverable.js";
 import { createPatcher, type Patcher, type PatchResult } from "../patcher/patcher.js";
 import { selectSeed } from "../prover/compare.js";
-import { DEFAULT_RUNS, createProver, type Prover } from "../prover/prover.js";
+import { DEFAULT_RUNS, constructorsCalledWithNew, createProver, type Prover } from "../prover/prover.js";
 import {
   buildReport,
   buildStoppedReport,
@@ -365,6 +365,7 @@ async function proveStep(
     functionsCompared: Math.max(0, functionsTotal - result.excludedFunctions.length),
     properties: result.properties,
     excludedFunctions: result.excludedFunctions,
+    calledWithNew: constructorsCalledWithNew(spec),
   });
   const verdict = verdictMessage(report.verdict, report.functionsCompared, report.functionsTotal);
   logEvent(run, "prove", verdict.level, verdict.message);

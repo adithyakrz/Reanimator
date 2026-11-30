@@ -83,6 +83,47 @@ export function encode(value: unknown): Wire {
   return bytes > MAX_WIRE_BYTES ? tagged("oversize", { bytes }) : wire;
 }
 
+function constructorName(instance: object): string {
+  try {
+    const name = (Object.getPrototypeOf(instance) as { constructor?: { name?: unknown } } | null)?.constructor?.name;
+    return typeof name === "string" ? name : "";
+  } catch {
+    return "";
+  }
+}
+
+function readOwnEnumerable(instance: object, ancestors: Set<object>): Record<string, Wire> {
+  const out: Record<string, Wire> = {};
+  for (const key of Object.keys(instance)) {
+    let value: unknown;
+    try {
+      value = (instance as Record<string, unknown>)[key];
+    } catch {
+      setKey(out, key, tagged("unserializable", { type: "getter-error" }));
+      continue;
+    }
+    setKey(out, key, encodeInner(value, ancestors));
+  }
+  return out;
+}
+
+/**
+ * Encodes an object made by `new` as its constructor name plus its own enumerable string-keyed properties,
+ * so constructed results compare by shape instead of identity.
+ */
+export function encodeInstance(instance: object): Wire {
+  let wire: Wire;
+  try {
+    const props = readOwnEnumerable(instance, new Set([instance]));
+    const v = Object.prototype.hasOwnProperty.call(props, TAG) ? tagged("obj", { v: props }) : props;
+    wire = tagged("instance", { ctor: constructorName(instance), v });
+  } catch {
+    return tagged("unserializable", { type: "error" });
+  }
+  const bytes = Buffer.byteLength(JSON.stringify(wire), "utf8");
+  return bytes > MAX_WIRE_BYTES ? tagged("oversize", { bytes }) : wire;
+}
+
 function decodeTagged(obj: { [key: string]: Wire }): unknown {
   switch (obj[TAG]) {
     case "undefined":
@@ -98,7 +139,7 @@ function decodeTagged(obj: { [key: string]: Wire }): unknown {
     case "obj":
       return decodeProps(obj.v as { [key: string]: Wire });
     default:
-      // unserializable / oversize markers stay as their wire form so equal markers compare equal.
+      // instance, unserializable and oversize markers stay as their wire form so equal markers compare equal.
       return obj;
   }
 }

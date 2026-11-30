@@ -1,5 +1,6 @@
 import type {
   CallOutcome,
+  CallStyle,
   ExportListing,
   ModuleTarget,
   NpmResult,
@@ -31,6 +32,8 @@ const EMPTY_LISTING: ExportListing = { names: [], functionNames: [], hasDefault:
 
 export class FakeSandbox implements Sandbox {
   readonly calls: RecordedCall[] = [];
+  /** Requested call style per entry in `calls`, same index. */
+  readonly callStyles: (CallStyle | undefined)[] = [];
   readonly npmCalls: { args: string[]; cwd: string }[] = [];
   readonly listExportsCalls: ModuleTarget[] = [];
   private readonly queue: ScriptEntry[];
@@ -49,6 +52,7 @@ export class FakeSandbox implements Sandbox {
     fnName: string,
     inputs: Wire[][],
     _limits?: Partial<SandboxLimits>,
+    callStyle?: CallStyle,
   ): Promise<SandboxRunResult> {
     const call: RecordedCall = {
       targetKind: target.kind,
@@ -57,6 +61,7 @@ export class FakeSandbox implements Sandbox {
       inputs: inputs.map((args) => [...args]),
     };
     this.calls.push(call);
+    this.callStyles.push(callStyle);
     const scripts = this.options.scripts ?? {};
     const entry =
       scripts[`${target.kind}:${fnName}`] ?? scripts[fnName] ?? this.queue.shift() ?? this.options.fallback;

@@ -4,7 +4,7 @@
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { BehaviorSpec, ExportedFunctionSpec } from "../analyzer/behavior-spec.js";
+import { callStyleOf, type BehaviorSpec, type ExportedFunctionSpec } from "../analyzer/behavior-spec.js";
 import { resolveCjsEntryPath } from "../analyzer/analyzer.js";
 import type { AcquiredPackage } from "../package/package-source.js";
 import {
@@ -188,16 +188,21 @@ async function proveFunction(
 ): Promise<{ excluded: FlakyExclusion } | { property: PropertyResult }> {
   const { seed, runs = DEFAULT_RUNS, limits } = input.options;
   const inputs = sampleInputs(fn, seed, runs).map((args) => args.map((a) => encode(a)));
-  const a = (await sandbox.runCalls(targets.original, fn.name, inputs, limits)).outcomes;
-  const b = (await sandbox.runCalls(targets.original, fn.name, inputs, limits)).outcomes;
+  const style = callStyleOf(fn);
+  const a = (await sandbox.runCalls(targets.original, fn.name, inputs, limits, style)).outcomes;
+  const b = (await sandbox.runCalls(targets.original, fn.name, inputs, limits, style)).outcomes;
   const diff = firstDifferingCase(a, b);
   if (diff >= 0) return { excluded: { functionName: fn.name, reason: flakyReason(diff) } };
-  const cjsRun = await sandbox.runCalls(targets.patchedCjs, fn.name, inputs, limits);
-  const esmRun = await sandbox.runCalls(targets.patchedEsm, fn.name, inputs, limits);
+  const cjsRun = await sandbox.runCalls(targets.patchedCjs, fn.name, inputs, limits, style);
+  const esmRun = await sandbox.runCalls(targets.patchedEsm, fn.name, inputs, limits, style);
   const base = { functionName: fn.name, inputs, original: a };
   const cjs = scoreEntryPoint({ ...base, entryPoint: "cjs", patched: cjsRun.outcomes });
   const esm = scoreEntryPoint({ ...base, entryPoint: "esm", patched: esmRun.outcomes });
   return { property: propertyResult(fn.name, cjs, esm) };
+}
+
+export function constructorsCalledWithNew(spec: BehaviorSpec): string[] {
+  return spec.functions.filter((fn) => callStyleOf(fn) === "construct").map((fn) => fn.name);
 }
 
 export function createProver(): Prover {

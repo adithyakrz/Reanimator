@@ -1,5 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { CallStyle } from "../sandbox/sandbox.js";
+
+export type { CallStyle };
 
 export type TypeDescriptor =
   | { kind: "string" }
@@ -26,6 +29,12 @@ export interface ExportedFunctionSpec {
   parameters: Array<{ name: string; slot: TypedSlot }>;
   returnType: TypedSlot;
   observedBehavior?: string;
+  /** Decided from the original during Analyze. Specs written before it existed mean `call`. */
+  callStyle?: CallStyle;
+}
+
+export function callStyleOf(fn: ExportedFunctionSpec): CallStyle {
+  return fn.callStyle ?? "call";
 }
 
 export interface BehaviorSpec {
@@ -139,6 +148,7 @@ function validateSlot(v: unknown, where: string): TypedSlot {
 }
 
 const FORMATS = ["commonjs", "esm"] as const;
+const CALL_STYLES = ["call", "construct"] as const;
 
 function validateFunction(v: unknown, where: string): ExportedFunctionSpec {
   const o = asObject(v, where);
@@ -155,6 +165,7 @@ function validateFunction(v: unknown, where: string): ExportedFunctionSpec {
     returnType: validateSlot(o.returnType, `${where}.returnType`),
   };
   if (o.observedBehavior !== undefined) fn.observedBehavior = asString(o.observedBehavior, `${where}.observedBehavior`);
+  if (o.callStyle !== undefined) fn.callStyle = asOneOf(o.callStyle, CALL_STYLES, `${where}.callStyle`);
   return fn;
 }
 

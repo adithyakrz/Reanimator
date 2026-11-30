@@ -2,9 +2,10 @@
 /**
  * Sandbox child-process runner. Forked by sandbox.ts; talks to the host over IPC.
  * Calls use module.exports as `this` for CJS, and for ESM the namespace's object or function `default`, else the namespace.
+ * callStyle 'construct' calls the export with `new` instead; the host decides it once from the original's listing.
  * Not a security boundary: this process has the same filesystem, network and environment access as the host.
  *
- * Request:  { mode: 'calls' | 'list', target: {kind, entryPath}, fn, inputs, startIndex }
+ * Request:  { mode: 'calls' | 'list', target: {kind, entryPath}, fn, inputs, startIndex, callStyle? }
  * Messages: { type: 'load-error', message, code?, stack? } | { type: 'exports', listing }
  *           | { type: 'start', i } | { type: 'done', i, outcome } | { type: 'finished' }
  */
@@ -67,14 +68,102 @@ function describeLoadError(error) {
   return { message, ...(code === undefined ? {} : { code }), ...(stack === undefined ? {} : { stack }) };
 }
 
-async function invoke(mod, receiver, fnName, args) {
+function isConstructible(fn) {
+  try {
+    Reflect.construct(String, [], fn);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sourceOf(fn) {
+  try {
+    return Function.prototype.toString.call(fn);
+  } catch {
+    return '';
+  }
+}
+
+function ownPrototype(fn) {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(fn, 'prototype');
+    const value = descriptor && descriptor.value;
+    return value !== null && typeof value === 'object' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function nameOf(fn) {
+  try {
+    return typeof fn.name === 'string' ? fn.name : '';
+  } catch {
+    return '';
+  }
+}
+
+// The uppercase-name rule can misclassify a capitalised factory; it is decided once from the original and
+// applied to every run, so the comparison stays fair.
+function classifyCallStyle(fn) {
+  if (typeof fn !== 'function' || !isConstructible(fn)) return 'call';
+  if (/^class\b/.test(sourceOf(fn))) return 'construct';
+  const proto = ownPrototype(fn);
+  if (proto === undefined) return 'call';
+  let keys;
+  try {
+    keys = Reflect.ownKeys(proto);
+  } catch {
+    keys = [];
+  }
+  if (keys.some((k) => k !== 'constructor')) return 'construct';
+  return /^[A-Z]/.test(nameOf(fn)) ? 'construct' : 'call';
+}
+
+function encodeConstructed(result) {
+  return result !== null && typeof result === 'object' ? codec.encodeInstance(result) : codec.encode(result);
+}
+
+async function invoke(mod, receiver, fnName, args, callStyle) {
   try {
     const fn = resolveFunction(mod, fnName);
+    if (callStyle === 'construct') return { kind: 'return', value: encodeConstructed(Reflect.construct(fn, args)) };
     const result = await Reflect.apply(fn, receiver, args);
     return { kind: 'return', value: codec.encode(result) };
   } catch (thrown) {
     return { kind: 'throw', ...describeThrown(thrown) };
   }
+}
+
+// Errors thrown from timers or rejections nobody handles would otherwise kill the child. They are attributed to the
+// call in flight (including one extra event-loop turn after it); errors arriving between calls are dropped.
+function createLateErrorTrap() {
+  let current;
+  const capture = (error) => {
+    if (current !== undefined && current.error === undefined) current.error = { thrown: error };
+  };
+  process.on('uncaughtException', capture);
+  process.on('unhandledRejection', capture);
+  return {
+    begin() {
+      current = {};
+    },
+    end() {
+      const caught = current.error;
+      current = undefined;
+      return caught;
+    },
+  };
+}
+
+const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+
+async function invokeWithLateErrors(trap, mod, receiver, fnName, args, callStyle) {
+  trap.begin();
+  const outcome = await invoke(mod, receiver, fnName, args, callStyle);
+  await nextTurn();
+  const late = trap.end();
+  return late === undefined ? outcome : { kind: 'throw', ...describeThrown(late.thrown) };
 }
 
 function safeIsFunction(mod, key) {
@@ -85,19 +174,39 @@ function safeIsFunction(mod, key) {
   }
 }
 
+function safeCallStyle(mod, name) {
+  try {
+    return classifyCallStyle(resolveFunction(mod, name));
+  } catch {
+    return 'call';
+  }
+}
+
 function listExports(mod, kind) {
   const names = Object.keys(mod);
   const hasDefault = kind === 'cjs' && typeof mod === 'function' ? true : 'default' in mod;
   const defaultIsFunction = kind === 'cjs' && typeof mod === 'function' ? true : safeIsFunction(mod, 'default');
-  return { names, functionNames: names.filter((k) => safeIsFunction(mod, k)), hasDefault, defaultIsFunction };
+  const functionNames = names.filter((k) => safeIsFunction(mod, k));
+  const callStyles = {};
+  for (const name of defaultIsFunction ? [...functionNames, 'default'] : functionNames) {
+    Object.defineProperty(callStyles, name, {
+      value: safeCallStyle(mod, name),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return { names, functionNames, hasDefault, defaultIsFunction, callStyles };
 }
 
 async function runCalls(mod, request) {
   const receiver = selectReceiver(mod, request.target.kind);
+  const trap = createLateErrorTrap();
+  const callStyle = request.callStyle === 'construct' ? 'construct' : 'call';
   for (let i = request.startIndex; i < request.inputs.length; i++) {
     send({ type: 'start', i });
     const args = request.inputs[i].map(codec.decode);
-    send({ type: 'done', i, outcome: await invoke(mod, receiver, request.fn, args) });
+    send({ type: 'done', i, outcome: await invokeWithLateErrors(trap, mod, receiver, request.fn, args, callStyle) });
   }
   return new Promise((resolve) => send({ type: 'finished' }, resolve));
 }
@@ -118,7 +227,8 @@ async function handle(request) {
 }
 
 // A permanent listener keeps the IPC channel referenced, so a never-resolving call hangs (and is timed out by the host)
-// instead of letting Node exit silently.
+// instead of letting Node exit silently. The explicit exit once the last message has been sent ends the child even when
+// the package left sockets, timers or intervals open.
 function listen() {
   let started = false;
   process.on('message', (request) => {
@@ -131,4 +241,4 @@ function listen() {
   });
 }
 if (require.main === module) listen();
-module.exports = { selectReceiver };
+module.exports = { selectReceiver, classifyCallStyle };

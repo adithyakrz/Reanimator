@@ -152,6 +152,12 @@ export interface EquivalenceReport {
   excludedNote: string;
   warnings: string[];
   disclaimer: typeof DISCLAIMER;
+  /** Present only when at least one function was called with `new`. Older reports omit it. */
+  callStyles?: CallStyles;
+}
+
+export interface CallStyles {
+  construct: string[];
 }
 
 export const NO_COMPARABLE_WARNING = "No comparable functions: every function was excluded.";
@@ -172,6 +178,7 @@ export interface ReportInput extends BaseInput {
   functionsCompared: number;
   properties: PropertyResult[];
   excludedFunctions: FlakyExclusion[];
+  calledWithNew?: string[];
 }
 
 export interface StoppedInput extends BaseInput {
@@ -179,6 +186,10 @@ export interface StoppedInput extends BaseInput {
   reason: string;
   code?: StopCode;
   detail?: string;
+}
+
+function callStylesField(construct: string[] | undefined): { callStyles?: CallStyles } {
+  return construct === undefined || construct.length === 0 ? {} : { callStyles: { construct: [...construct] } };
 }
 
 export function buildReport(input: ReportInput): EquivalenceReport {
@@ -201,6 +212,7 @@ export function buildReport(input: ReportInput): EquivalenceReport {
     excludedNote: input.excludedFunctions.length > 0 ? EXCLUDED_NOTE : "",
     warnings,
     disclaimer: DISCLAIMER,
+    ...callStylesField(input.calledWithNew),
   };
   return { ...base, verdict: computeVerdict(base) };
 }

@@ -163,12 +163,12 @@ The Prover loads the Original_Version with `require` against `original/node_modu
 sequenceDiagram
     participant H as Host (Sandbox.run)
     participant C as Child (runner.cjs)
-    H->>C: fork(runner.cjs), send {target, fn, inputs, startIndex}
+    H->>C: fork(runner.cjs), send {target, fn, inputs, startIndex, callStyle}
     H->>H: start Overall_Timeout timer (30 s)
     loop each case i
         C-->>H: IPC {type: "start", i}
         H->>H: start Per_Call_Timeout timer (5 s)
-        C->>C: call fn(...decode(inputs[i]))
+        C->>C: call fn(...decode(inputs[i])) or new fn(...), then wait one event-loop turn
         C-->>H: IPC {type: "done", i, outcome}
         H->>H: clear per-call timer
     end
@@ -183,6 +183,7 @@ sequenceDiagram
         H->>C: SIGKILL
         H->>H: record remaining cases as timeout (reason: overall)
     end
+    C-->>H: IPC {type: "finished"}, then process.exit(0) once the message is sent
     H-->>H: return SandboxRunResult
 ```
 
@@ -264,7 +265,8 @@ export function decode(wire: Wire): unknown;
 
 /** Tagged forms: {"$t":"undefined"}, {"$t":"nan"}, {"$t":"inf","s":1|-1},
  *  {"$t":"negzero"}, {"$t":"bigint","v":"123"}, {"$t":"obj","v":{...}} (escape for user keys named "$t"),
- *  {"$t":"unserializable","type":"function"}, {"$t":"oversize","bytes":N}. */
+ *  {"$t":"unserializable","type":"function"}, {"$t":"oversize","bytes":N},
+ *  {"$t":"instance","ctor":"Name","v":{...}} from encodeInstance(object) for objects made by `new`; decode keeps it as is. */
 ```
 
 Functions, symbols, and values larger than 64 KiB after encoding become `unserializable` or `oversize` markers. These markers are deterministic, so two runs that return the same unserializable thing still compare equal.
@@ -302,14 +304,18 @@ export interface SandboxRunResult {
 
 export interface Sandbox {
   /** Calls `target[fnName](...input)` for each input, each in order, inside child processes. */
-  runCalls(target: ModuleTarget, fnName: string, inputs: Wire[][], limits?: Partial<SandboxLimits>): Promise<SandboxRunResult>;
-  /** Lists own enumerable export names and which are functions. Used by Analyzer and Patcher. */
+  runCalls(target: ModuleTarget, fnName: string, inputs: Wire[][], limits?: Partial<SandboxLimits>, callStyle?: CallStyle): Promise<SandboxRunResult>;
+  /** Lists own enumerable export names, which are functions, and each function's call style. Used by Analyzer and Patcher. */
   listExports(target: ModuleTarget, limits?: Partial<SandboxLimits>): Promise<ExportListing>;
   /** Runs `npm` with fixed arguments. Always includes --ignore-scripts for install commands. */
   runNpm(args: string[], cwd: string, limits?: Partial<SandboxLimits>): Promise<NpmResult>;
 }
 
-export interface ExportListing { names: string[]; functionNames: string[]; hasDefault: boolean; defaultIsFunction: boolean }
+export type CallStyle = 'call' | 'construct';          // default 'call'
+export interface ExportListing {
+  names: string[]; functionNames: string[]; hasDefault: boolean; defaultIsFunction: boolean;
+  callStyles?: Record<string, CallStyle>;               // per function name, plus 'default' when it is a function
+}
 export interface NpmResult { exitCode: number | null; stdout: string; stderr: string; terminatedBy: 'completed' | 'overall-timeout' }
 
 /** Collects at most `cap` bytes and discards the rest. */
@@ -330,6 +336,10 @@ Design details:
 - **One execution = one `runCalls` batch** (one function, one target, a list of inputs). The Overall_Timeout of 30 seconds applies to the batch. If it fires, the host kills the child and records every case without an outcome as `{ kind: 'timeout', reason: 'overall' }`. Because these count as Timeout_Cases, they cause a `fail` verdict.
 - **Per-call timeout.** The child sends `{type: 'start', i}` before each call. The host starts a timer on that message. If the timer fires, the host sends `SIGKILL`, records `timeout/per-call` for case `i`, and respawns the child with `startIndex = i + 1`. This also covers calls that return a never-resolving promise. The child awaits returned promises.
 - **Crash handling.** If the child exits during case `i` (for example, package code calls `process.exit`), the host records `crash` for case `i` and respawns. Two versions that both crash on a case compare as equal. Requirement 7.6 holds because the host process never throws on child failure.
+- **Receiver and call style.** A `call` uses `Reflect.apply(fn, receiver, args)`, where the receiver is `module.exports` for CJS and the namespace's object or function `default` for ESM (else the namespace). A `construct` uses `Reflect.construct(fn, args)`. `listExports` classifies each constructible function in the child: `construct` when its source starts with `class`, when its own `prototype` object has keys other than `constructor`, or when it has an own `prototype` and its name starts with A-Z; otherwise `call`. Arrow, bound, async and generator functions stay `call`. The uppercase rule can misclassify a capitalised factory; it is applied identically to every run.
+- **Instances.** An object returned by a `construct` call is encoded as `{ $t: 'instance', ctor, v }`: the prototype's constructor name (or `''`) and the own enumerable string-keyed properties in Wire form. A throwing getter becomes `{ $t: 'unserializable', type: 'getter-error' }`, a reference back to the instance a `cycle` marker, and the 64 KiB limit applies. `decode` leaves the tag as is, so instances compare by constructor name and properties, not identity. A factory returning a plain object yields `ctor: 'Object'`.
+- **Late errors.** After each call the child waits one `setImmediate` turn. An `uncaughtException` or `unhandledRejection` raised during the call or that turn replaces the outcome with `throw` (name, message) for that call. Errors arriving between calls are dropped; an error from a long timer is attributed to whichever call is running when it fires.
+- **Open handles.** The child sends `finished` and then calls `process.exit(0)` from the send callback, so sockets, timers and intervals left by package code do not keep it alive. The host keeps its per-call and overall timers and kills the child if it does not exit. Network access is not isolated.
 - **Load error.** If the module fails to load, the child sends `load-error` and every case gets that outcome without respawns.
 - **Output cap.** Child stdout and stderr go through `CappedCollector`. Extra bytes are discarded and `outputTruncated` is set. Return values travel over IPC and are separately limited to 64 KiB each by the codec (`oversize` marker).
 - **Install scripts.** `runNpm` is only called by `PackageSource`, which builds arguments with `buildInstallArgs`. The `--ignore-scripts` flag is always present.
@@ -367,6 +377,7 @@ export function analyzeSource(input: { files: SourceFile[]; declarations: Source
 
 - Uses the TypeScript compiler API to parse the files named by the package `types` or `typings` field, and the source files reachable from `main`.
 - Uses `Sandbox.listExports` to get the runtime export names and which of them are functions. A function listed at runtime but with no declaration gets inferred types.
+- Stores each function's `callStyle` from the original's listing (`withCallStyles`), so the Prover never derives it from patched code.
 - Declared parameter types map to `TypeDescriptor` through a fixed table (`string`, `number`, `boolean`, `null`, arrays, object literals, unions, literal types). Anything else (generics, intersections, conditional types) becomes `unknown`.
 - Without declarations, types are inferred from default values and JSDoc `@param` tags where present, marked `provenance: 'inferred'`. Otherwise `unknown`.
 - Throws `PackageNotFoundError` (Requirement 3.6) or `NoTestableExportsError` (Requirement 3.7). The pipeline converts these into a stopped report.
@@ -479,7 +490,7 @@ How the Prover loads targets:
 
 Algorithm per function `f`:
 
-1. `inputs = sampleInputs(f, seed, runs)` encoded with `encode`.
+1. `inputs = sampleInputs(f, seed, runs)` encoded with `encode`. `style = f.callStyle ?? 'call'`, read from the BehaviorSpec; all four executions below get the same `style`, so patched code never influences it.
 2. Run the Original_Version twice (runs A and B) with `inputs`. If `outcomesA` and `outcomesB` differ at any case (using `compareOutcomes`, where two timeouts or two crashes of the same kind compare equal), add `{ functionName, reason }` to `excludedFunctions` and skip steps 3 and 4. The reason names the first differing case index.
 3. Run `inputs` through patched CJS and patched ESM.
 4. For each entry point and each case `i`, count one of: equal, mismatch (record details), or timeout case (record index and reason). If either the original or the patched outcome is a timeout at case `i`, the case counts as a Timeout_Case for that entry point and is not also counted as a mismatch.
@@ -517,7 +528,7 @@ export const DISCLAIMER = 'Random testing is evidence of equivalence, not formal
 2. Otherwise `'inconclusive'` if `functionsCompared === 0`.
 3. Otherwise `'pass'`.
 
-The verdict is always derived, never set independently. `toMarkdown` shows the line "Functions compared: N of M" near the verdict. For stopped reports, `functionsCompared` is 0, and `functionsTotal` is the function count from the BehaviorSpec if the Analyze step produced one, else 0.
+The verdict is always derived, never set independently. `toMarkdown` shows the line "Functions compared: N of M" near the verdict, followed by "Constructors were called with new: A, B" when `callStyles.construct` is non-empty. The CLI human summary adds "Called with new: N constructors" in the same case. For stopped reports, `functionsCompared` is 0, and `functionsTotal` is the function count from the BehaviorSpec if the Analyze step produced one, else 0.
 
 ### Scanner
 
@@ -1151,6 +1162,7 @@ export interface ExportedFunctionSpec {
   parameters: Array<{ name: string; slot: TypedSlot }>;
   returnType: TypedSlot;
   observedBehavior?: string;                  // short text, e.g. "returns the sum of two numbers"
+  callStyle?: 'call' | 'construct';           // from the original's listExports during Analyze; absent in older specs means 'call'
 }
 
 export interface BehaviorSpec {
@@ -1247,6 +1259,7 @@ export interface EquivalenceReport {
   excludedNote: string;                // "Listed functions were excluded from the equivalence comparison." when non-empty list, else ""
   warnings: string[];                  // e.g. "No comparable functions: every function was excluded."
   disclaimer: string;                  // always DISCLAIMER
+  callStyles?: { construct: string[] }; // functions called with `new`; present only when non-empty, older reports omit it
 }
 ```
 

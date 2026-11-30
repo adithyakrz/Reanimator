@@ -42,11 +42,16 @@ export interface SandboxRunResult {
   terminatedBy: "completed" | "overall-timeout";
 }
 
+/** `construct` calls the export with `new`; `call` calls it with the exports object as `this`. */
+export type CallStyle = "call" | "construct";
+
 export interface ExportListing {
   names: string[];
   functionNames: string[];
   hasDefault: boolean;
   defaultIsFunction: boolean;
+  /** Per function name (and `default` when it is a function). Listings without it mean every function is `call`. */
+  callStyles?: Record<string, CallStyle>;
 }
 
 export interface NpmResult {
@@ -62,6 +67,7 @@ export interface Sandbox {
     fnName: string,
     inputs: Wire[][],
     limits?: Partial<SandboxLimits>,
+    callStyle?: CallStyle,
   ): Promise<SandboxRunResult>;
   listExports(target: ModuleTarget, limits?: Partial<SandboxLimits>): Promise<ExportListing>;
   runNpm(args: string[], cwd: string, limits?: Partial<SandboxLimits>): Promise<NpmResult>;
@@ -84,6 +90,7 @@ type RunnerRequest = {
   fn: string;
   inputs: Wire[][];
   startIndex: number;
+  callStyle?: CallStyle;
 };
 type RunnerMessage = {
   type: string;
@@ -240,6 +247,7 @@ async function runBatch(
   inputs: Wire[][],
   limits: SandboxLimits,
   collectors: Collectors,
+  callStyle: CallStyle,
 ): Promise<{ outcomes: CallOutcome[]; terminatedBy: "completed" | "overall-timeout" }> {
   const state: BatchState = { outcomes: [], total: inputs.length, overall: false };
   const overallTimer = setTimeout(() => {
@@ -247,7 +255,7 @@ async function runBatch(
     if (state.active) kill(state.active);
   }, limits.overallTimeoutMs);
   try {
-    const base = { mode: "calls" as const, target, fn, inputs };
+    const base = { mode: "calls" as const, target, fn, inputs, callStyle };
     while (state.outcomes.length < state.total && !state.overall) {
       await runSegment(cwd, state, base, limits, collectors);
     }
@@ -264,10 +272,11 @@ async function runCalls(
   fnName: string,
   inputs: Wire[][],
   limits?: Partial<SandboxLimits>,
+  callStyle: CallStyle = "call",
 ): Promise<SandboxRunResult> {
   const lim = { ...DEFAULT_LIMITS, ...limits };
   const collectors = newCollectors(lim);
-  const { outcomes, terminatedBy } = await withTempCwd((cwd) => runBatch(cwd, target, fnName, inputs, lim, collectors));
+  const { outcomes, terminatedBy } = await withTempCwd((cwd) => runBatch(cwd, target, fnName, inputs, lim, collectors, callStyle));
   return {
     outcomes,
     stdout: collectors.out.toString(),
