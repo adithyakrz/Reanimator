@@ -35,7 +35,7 @@ The Dashboard, captured from real runs.
 
 | | |
 |---|---|
-| <img src="docs/images/run-active.webp" alt="Progress view for left-pad 1.3.0 with Analyze, Test and Patch done and Prove running" width="440"><br>A live run: three stages done, Prove running. | <img src="docs/images/report-pass.webp" alt="Report for is-odd 3.0.1 with a PASS stamp, the revived package download buttons and the install command" width="440"><br>Report with verdict PASS (is-odd 3.0.1). |
+| <img src="docs/images/run-active.webp" alt="Progress view for request 2.88.2 with Analyze, Test and Patch done and Prove running" width="440"><br>A live run: three stages done, Prove running. | <img src="docs/images/report-pass.webp" alt="Report for is-odd 3.0.1 with a PASS stamp, the revived package download buttons and the install command" width="440"><br>Report with verdict PASS (is-odd 3.0.1). |
 | <img src="docs/images/report-fail.webp" alt="Report for request 2.88.2 with a FAIL stamp and the label Patched, not verified equivalent" width="440"><br>Report with verdict FAIL (request 2.88.2). | <img src="docs/images/report-fail-diff.webp" alt="Original vs Patched table listing inputs with the thrown TypeError from the original and from the patched ESM build" width="440"><br>The Original vs Patched table of that report. |
 | <img src="docs/images/report-stopped.webp" alt="Report for uuid 9.0.1 stopped because the package already supports both require and import" width="440"><br>A stopped job (uuid 9.0.1 is already dual). | <img src="docs/images/ledger.webp" alt="The ledger page listing earlier runs" width="440"><br>The ledger of earlier runs. |
 
