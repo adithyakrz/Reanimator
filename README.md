@@ -172,7 +172,7 @@ The server also exposes `GET /api/health`, `GET` and `POST /api/jobs`, and `POST
 - Constructors are called with `new`. Analyze decides this once per function from the original: a `class`, a function whose `prototype` has its own methods, or a function with a `prototype` whose name starts with an uppercase letter. The decision is stored in `behavior-spec.json` and used for the original and both patched entries.
 - An object made by `new` is compared by its constructor name and its own enumerable properties, not by identity.
 - Return values are compared with deep strict equality. Thrown errors are compared by name and message.
-- After each call the runner waits one event-loop turn. An uncaught error or unhandled rejection raised during the call or that turn is recorded as that call's thrown error.
+- A call's thrown error is one raised while it runs or in its microtasks: a synchronous throw, a rejected promise the call returns, or a throw from a `queueMicrotask` callback. After each call the runner drains microtasks but does not wait for the event loop. Errors from timers, I/O callbacks, `setImmediate` and `process.nextTick`, and unhandled rejections, are ignored and do not end the batch.
 - Each call has a 5 s timeout. A batch of calls has a 30 s overall limit. A timeout on either side counts as a timeout case, not a mismatch.
 - The original is run twice per function on the same inputs. If the two runs differ, the function is excluded as flaky and listed in the report.
 
@@ -188,8 +188,8 @@ Limits:
 - Only CommonJS-only packages are patched. Packages that already provide `import` and `require`, and ESM-only packages, stop the job.
 - The uppercase-name rule can treat a capitalised factory function as a constructor. The same choice is applied to the original and the patched runs, so the comparison stays fair; the report lists the functions called with `new`.
 - Constructors can open sockets or start timers. The Sandbox does not contain them; the child process is ended after its batch of calls.
-- The ESM wrapper reads each export once from the object returned by `require`. A package whose export object is mutated after load, or is not extensible, can behave differently through `import`.
-- `request@2.88.2` shows this. In its stored report (seed 17576117), 14 of 15 functions pass. For `Request`, the CJS entry matches and the ESM entry differs in 97 of 100 cases: the original throws `TypeError: self.init is not a function`, the patched ESM entry throws `TypeError: Cannot add property _events, object is not extensible`. The verdict is `fail`. The report does not establish the root cause.
+- The ESM wrapper copies each named export from the object returned by `require` once, at load time. An export reassigned on `module.exports` after load is not seen through the named import. The `default` import is the exports object itself, so it does see the change.
+- Packages that need a compiled native addon cannot be tested. `opencv@7.0.0` shows this: its stored report stops at Analyze with stop code `native-addon`, the reason "The package contains native code (a compiled Node.js addon) and can't be analyzed." and the detail `Cannot find module '../build/Release/opencv.node'`.
 
 Two write-ups are in `docs/`: [benchmark.md](docs/benchmark.md) records resurrection runs of three real packages inside Docker, and [mutation-check.md](docs/mutation-check.md) checks that the Prover reports a `fail` when a patched copy is deliberately altered.
 

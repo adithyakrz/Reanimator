@@ -199,6 +199,8 @@ function fullTagged(wire: { [key: string]: Wire }): string {
       return `${String(wire.v)}n`;
     case "obj":
       return isWireRecord(wire.v) ? fullPlainObject(wire.v) : UNKNOWN_VALUE;
+    case "instance":
+      return fullInstance(wire);
     case "unserializable":
       return `[unserializable ${String(wire.type)}]`;
     case "oversize":
@@ -206,6 +208,25 @@ function fullTagged(wire: { [key: string]: Wire }): string {
     default:
       return UNKNOWN_VALUE;
   }
+}
+
+const PROPERTY_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+// The codec wraps instance properties in an "obj" tag when one of them is named "$t".
+function instanceProperties(v: Wire | undefined): { [key: string]: Wire } | undefined {
+  if (!isWireRecord(v)) return undefined;
+  if (typeof v[WIRE_TAG] !== "string") return v;
+  return v[WIRE_TAG] === "obj" && isWireRecord(v.v) ? v.v : undefined;
+}
+
+// An instance with no constructor name gets no prefix, so it cannot be mistaken for one whose constructor is Object.
+function fullInstance(wire: { [key: string]: Wire }): string {
+  const props = instanceProperties(wire.v);
+  if (props === undefined) return UNKNOWN_VALUE;
+  const entries = Object.keys(props).map((key) => `${PROPERTY_NAME.test(key) ? key : JSON.stringify(key)}: ${fullWire(props[key]!)}`);
+  const body = entries.length === 0 ? "{}" : `{ ${entries.join(", ")} }`;
+  const ctor = typeof wire.ctor === "string" ? wire.ctor : "";
+  return ctor === "" ? body : `${ctor} ${body}`;
 }
 
 function fullPlainObject(wire: { [key: string]: Wire }): string {

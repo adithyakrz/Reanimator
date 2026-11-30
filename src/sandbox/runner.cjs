@@ -124,46 +124,77 @@ function encodeConstructed(result) {
   return result !== null && typeof result === 'object' ? codec.encodeInstance(result) : codec.encode(result);
 }
 
-async function invoke(mod, receiver, fnName, args, callStyle) {
+// Only microtasks run between these hops, never timers or I/O callbacks, so the drain cannot pick up an error whose
+// timing depends on I/O. Microtask chains deeper than this are not waited for.
+const DRAIN_HOPS = 10;
+
+async function drainMicrotasks() {
+  for (let i = 0; i < DRAIN_HOPS; i++) await new Promise((resolve) => queueMicrotask(resolve));
+}
+
+// While a returned promise is pending, timers and I/O callbacks left by earlier calls can run, so the window is shut.
+async function awaitOutsideWindow(errorWindow, value) {
+  errorWindow.pause();
+  try {
+    return await value;
+  } finally {
+    errorWindow.resume();
+  }
+}
+
+const isObjectLike = (value) => value !== null && (typeof value === 'object' || typeof value === 'function');
+
+async function invoke(errorWindow, mod, receiver, fnName, args, callStyle) {
   try {
     const fn = resolveFunction(mod, fnName);
     if (callStyle === 'construct') return { kind: 'return', value: encodeConstructed(Reflect.construct(fn, args)) };
-    const result = await Reflect.apply(fn, receiver, args);
-    return { kind: 'return', value: codec.encode(result) };
+    const result = Reflect.apply(fn, receiver, args);
+    if (!isObjectLike(result)) return { kind: 'return', value: codec.encode(result) };
+    await drainMicrotasks();
+    return { kind: 'return', value: codec.encode(await awaitOutsideWindow(errorWindow, result)) };
   } catch (thrown) {
     return { kind: 'throw', ...describeThrown(thrown) };
   }
 }
 
-// Errors thrown from timers or rejections nobody handles would otherwise kill the child. They are attributed to the
-// call in flight (including one extra event-loop turn after it); errors arriving between calls are dropped.
-function createLateErrorTrap() {
-  let current;
-  const capture = (error) => {
-    if (current !== undefined && current.error === undefined) current.error = { thrown: error };
-  };
-  process.on('uncaughtException', capture);
-  process.on('unhandledRejection', capture);
+// Node emits uncaughtException synchronously when a queueMicrotask callback throws, so that error is attributed to the
+// call whose window is open. Timers, I/O callbacks, setImmediate and process.nextTick only run once the microtask queue
+// is empty, which is outside every window; their errors are swallowed, so a late error cannot kill the child mid-batch
+// or be attributed to a later call. Node reports unhandled rejections at that same point, so they are never attributed
+// either. A rejected promise that the call returns is still that call's outcome.
+function createErrorWindow() {
+  let open = false;
+  let caught;
+  process.on('uncaughtException', (error) => {
+    if (open && caught === undefined) caught = { thrown: error };
+  });
+  process.on('unhandledRejection', () => {});
   return {
-    begin() {
-      current = {};
+    open() {
+      open = true;
+      caught = undefined;
     },
-    end() {
-      const caught = current.error;
-      current = undefined;
-      return caught;
+    pause() {
+      open = false;
+    },
+    resume() {
+      open = true;
+    },
+    close() {
+      open = false;
+      const result = caught;
+      caught = undefined;
+      return result;
     },
   };
 }
 
-const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
-
-async function invokeWithLateErrors(trap, mod, receiver, fnName, args, callStyle) {
-  trap.begin();
-  const outcome = await invoke(mod, receiver, fnName, args, callStyle);
-  await nextTurn();
-  const late = trap.end();
-  return late === undefined ? outcome : { kind: 'throw', ...describeThrown(late.thrown) };
+async function invokeInWindow(errorWindow, mod, receiver, fnName, args, callStyle) {
+  errorWindow.open();
+  const outcome = await invoke(errorWindow, mod, receiver, fnName, args, callStyle);
+  await drainMicrotasks();
+  const caught = errorWindow.close();
+  return caught === undefined ? outcome : { kind: 'throw', ...describeThrown(caught.thrown) };
 }
 
 function safeIsFunction(mod, key) {
@@ -201,12 +232,12 @@ function listExports(mod, kind) {
 
 async function runCalls(mod, request) {
   const receiver = selectReceiver(mod, request.target.kind);
-  const trap = createLateErrorTrap();
+  const errorWindow = createErrorWindow();
   const callStyle = request.callStyle === 'construct' ? 'construct' : 'call';
   for (let i = request.startIndex; i < request.inputs.length; i++) {
     send({ type: 'start', i });
     const args = request.inputs[i].map(codec.decode);
-    send({ type: 'done', i, outcome: await invokeWithLateErrors(trap, mod, receiver, request.fn, args, callStyle) });
+    send({ type: 'done', i, outcome: await invokeInWindow(errorWindow, mod, receiver, request.fn, args, callStyle) });
   }
   return new Promise((resolve) => send({ type: 'finished' }, resolve));
 }

@@ -51,6 +51,7 @@ describe("classifyCallStyle", () => {
 });
 
 const CJS_SOURCE = `"use strict";
+const fs = require("node:fs");
 function Ctor(a) { this.a = a; }
 class Klass { constructor(x) { this.x = x; } }
 function Make(x) { return { x }; }
@@ -62,9 +63,24 @@ function Timed(x) {
   setImmediate(() => { throw new Error("late " + x); });
 }
 function Rejects(x) { this.x = x; Promise.reject(new RangeError("rejected " + x)); }
-module.exports = { Ctor, Klass, Make, plain, Timed, Rejects };
+function lateRead(x) {
+  fs.readFile(__filename, () => {
+    process.stdout.write("late fired\\n");
+    throw new Error("late " + x);
+  });
+  return typeof x === "number" && x % 2 === 1 ? new Promise((resolve) => setTimeout(() => resolve(x), 5)) : x;
+}
+function syncThrow(x) { throw new TypeError("sync " + x); }
+function returnsRejection(x) { return Promise.reject(new RangeError("returned " + x)); }
+function microtaskThrow(x) { Promise.resolve().then(() => { throw new Error("micro " + x); }); return x; }
+function tickThrow(x) { process.nextTick(() => { throw new Error("tick " + x); }); return x; }
+function queuedThrow(x) { queueMicrotask(() => { throw new SyntaxError("queued " + x); }); return { x }; }
+module.exports = { Ctor, Klass, Make, plain, Timed, Rejects, lateRead, syncThrow, returnsRejection, microtaskThrow, tickThrow, queuedThrow };
 `;
-const NAMES = ["Ctor", "Klass", "Make", "plain", "Timed", "Rejects"];
+const NAMES = [
+  "Ctor", "Klass", "Make", "plain", "Timed", "Rejects",
+  "lateRead", "syncThrow", "returnsRejection", "microtaskThrow", "tickThrow", "queuedThrow",
+];
 
 const tempDirs: string[] = [];
 afterAll(() => tempDirs.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
@@ -99,6 +115,12 @@ describe("Calling constructors with new (real runner)", () => {
       plain: "call",
       Timed: "construct",
       Rejects: "construct",
+      lateRead: "call",
+      syncThrow: "call",
+      returnsRejection: "call",
+      microtaskThrow: "call",
+      tickThrow: "call",
+      queuedThrow: "call",
     });
   });
 
@@ -134,18 +156,65 @@ describe("Calling constructors with new (real runner)", () => {
     expect(r.esm).toEqual(r.cjs);
   });
 
-  it("attributes a late uncaught error and an unhandled rejection to the call that caused them", async () => {
+  it("ignores an error thrown later from setImmediate and an unhandled rejection the call did not return", async () => {
     const timed = await runBoth("Timed", "construct");
     expect(timed.cjs).toEqual([
-      { kind: "throw", name: "Error", message: "late 1" },
-      { kind: "throw", name: "Error", message: "late two" },
+      { kind: "return", value: { $t: "instance", ctor: "Timed", v: { x: 1 } } },
+      { kind: "return", value: { $t: "instance", ctor: "Timed", v: { x: "two" } } },
     ]);
     expect(timed.esm).toEqual(timed.cjs);
     const rejects = await runBoth("Rejects", "construct");
     expect(rejects.cjs).toEqual([
-      { kind: "throw", name: "RangeError", message: "rejected 1" },
-      { kind: "throw", name: "RangeError", message: "rejected two" },
+      { kind: "return", value: { $t: "instance", ctor: "Rejects", v: { x: 1 } } },
+      { kind: "return", value: { $t: "instance", ctor: "Rejects", v: { x: "two" } } },
     ]);
+    expect(rejects.esm).toEqual(rejects.cjs);
+  });
+
+  it("never attributes an I/O callback error to any call and finishes the batch, identically on two runs", async () => {
+    const many = Array.from({ length: 20 }, (_, i) => [encode(i)]);
+    const first = await sandbox.runCalls(cjs, "lateRead", many, limits, "call");
+    const second = await sandbox.runCalls(cjs, "lateRead", many, limits, "call");
+    const expected = many.map((_, i) => ({ kind: "return", value: i }));
+    expect(first.outcomes).toEqual(expected);
+    expect(second.outcomes).toEqual(expected);
+    expect(first.terminatedBy).toBe("completed");
+    expect(first.stdout).toContain("late fired");
+  });
+
+  it("still records a synchronous throw and a rejected promise the call returns", async () => {
+    const sync = await runBoth("syncThrow", "call");
+    expect(sync.cjs).toEqual([
+      { kind: "throw", name: "TypeError", message: "sync 1" },
+      { kind: "throw", name: "TypeError", message: "sync two" },
+    ]);
+    expect(sync.esm).toEqual(sync.cjs);
+    const returned = await runBoth("returnsRejection", "call");
+    expect(returned.cjs).toEqual([
+      { kind: "throw", name: "RangeError", message: "returned 1" },
+      { kind: "throw", name: "RangeError", message: "returned two" },
+    ]);
+    expect(returned.esm).toEqual(returned.cjs);
+  });
+
+  it("ignores a rejection from a promise chain the call did not return and a process.nextTick throw", async () => {
+    for (const fn of ["microtaskThrow", "tickThrow"]) {
+      const r = await runBoth(fn, "call");
+      expect(r.cjs).toEqual([
+        { kind: "return", value: 1 },
+        { kind: "return", value: "two" },
+      ]);
+      expect(r.esm).toEqual(r.cjs);
+    }
+  });
+
+  it("attributes a throw from a queueMicrotask callback to the call that queued it", async () => {
+    const r = await runBoth("queuedThrow", "call");
+    expect(r.cjs).toEqual([
+      { kind: "throw", name: "SyntaxError", message: "queued 1" },
+      { kind: "throw", name: "SyntaxError", message: "queued two" },
+    ]);
+    expect(r.esm).toEqual(r.cjs);
   });
 
   it("exits on its own after the batch even though the constructor left timers open", async () => {
