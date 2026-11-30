@@ -26,7 +26,17 @@ import { apparatusInstrument, apparatusText } from "./svg/apparatus.js";
 import { jarGlyph } from "./svg/jar.js";
 import { gravestone, type GraveState } from "./svg/ornaments.js";
 import { patchInstrument } from "./svg/patch.js";
-import { proveInstrument, type HashState } from "./svg/prove.js";
+import {
+  CERT_TITLE,
+  certificateCorner,
+  certificateRule,
+  certificateSeal,
+  certificateView,
+  HASH_LABEL,
+  HASH_NOT_SIGNATURE,
+  type CertField,
+  type HashState,
+} from "./svg/prove.js";
 import { emptyTable, failedExperiment, warmingMachine } from "./svg/states.js";
 import { testInstrument } from "./svg/test.js";
 import {
@@ -1498,6 +1508,71 @@ export function startApp(env: AppEnv): void {
     return [list];
   };
 
+  const certValue = (field: CertField, hash: HashState | null): HTMLElement => {
+    const value = el(doc, "dd", undefined, "cert-value");
+    if (field.pending) value.classList.add("cert-pending");
+    if (field.mono === true) value.classList.add("cert-mono");
+    if (field.tone !== undefined) value.classList.add(`cert-tone-${field.tone}`);
+    if (field.datetime !== undefined) {
+      const time = el(doc, "time", field.value);
+      time.setAttribute("datetime", field.datetime);
+      time.setAttribute("title", field.datetime);
+      value.append(time);
+    } else if (field.key === "hash" && hash?.kind === "ready") {
+      const code = el(doc, "code", hash.hex, "cert-hash");
+      code.setAttribute("tabindex", "0");
+      const row = el(doc, "span", undefined, "cert-hash-row");
+      row.append(code, ...copyControl(hash.hex, code, "Copy the report hash"));
+      value.append(row);
+    } else {
+      value.textContent = field.value;
+    }
+    if (field.key === "hash" && hash !== null) value.append(el(doc, "span", HASH_NOT_SIGNATURE, "cert-hash-note"));
+    return value;
+  };
+  const certField = (field: CertField, hash: HashState | null): HTMLElement => {
+    const row = el(doc, "div", undefined, `cert-field cert-field-${field.key}`);
+    row.setAttribute("data-field", field.key);
+    const label = el(doc, "dt", field.label, "cert-label");
+    if (field.key === "hash" && hash !== null) {
+      label.append(el(doc, "span", HASH_LABEL, "cert-hash-label"));
+      row.setAttribute("data-hash-state", hash.kind);
+    }
+    row.append(label, certValue(field, hash));
+    return row;
+  };
+  const certificate = (m: RunModel, page: Page): HTMLElement => {
+    const view = certificateView({
+      report: m.report,
+      hash: m.hash,
+      packageSpec: m.packageSpec,
+      proveStatus: m.progress.steps.prove.status,
+      runFailed: m.progress.error !== undefined,
+      showDisclaimer: page === "progress",
+    });
+    const cert = el(doc, "article", undefined, `cert ${view.sealed ? "cert-sealed" : "cert-draft"}`);
+    cert.setAttribute("data-sealed", String(view.sealed));
+    cert.setAttribute("data-verdict", view.verdict ?? "");
+    const heading = el(doc, "h4", CERT_TITLE, "cert-title");
+    figureCount += 1;
+    heading.id = `cert-title-${figureCount}`;
+    cert.setAttribute("aria-labelledby", heading.id);
+    const ornaments = el(doc, "span", undefined, "cert-frame");
+    ornaments.setAttribute("aria-hidden", "true");
+    ornaments.append(
+      svgEl(doc, certificateRule(false)),
+      svgEl(doc, certificateRule(true)),
+      ...(["tl", "tr", "bl", "br"] as const).map((corner) => svgEl(doc, certificateCorner(corner))),
+    );
+    const titleBlock = el(doc, "div", undefined, "cert-title-block");
+    titleBlock.append(heading, ...(view.status === null ? [] : [el(doc, "p", view.status, "cert-status")]));
+    const head = el(doc, "header", undefined, "cert-head");
+    head.append(titleBlock, svgEl(doc, certificateSeal(view.seal)));
+    const fields = el(doc, "dl", undefined, "cert-fields");
+    fields.append(...view.fields.map((field) => certField(field, view.hash)));
+    cert.append(ornaments, head, fields, ...(view.disclaimer === null ? [] : [el(doc, "p", view.disclaimer, "cert-disclaimer")]));
+    return cert;
+  };
   const runRegions = (m: RunModel, page: Page): Node[] => [
     apparatusRegion(m, apparatusState(m.progress, m.hasJob)),
     analyzeRegion(m),
@@ -1509,13 +1584,7 @@ export function startApp(env: AppEnv): void {
       ...patchChipList(m),
       ...plateNodes("patch"),
     ),
-    region(
-      "Prove",
-      "instrument prove",
-      svgEl(doc, proveInstrument({ id: "run-prove", report: m.report, hash: m.hash, showDisclaimer: page === "progress" })),
-      ...(m.report === null ? [noData(m)] : []),
-      ...plateNodes("prove"),
-    ),
+    region("Prove", "instrument prove", certificate(m, page), ...plateNodes("prove")),
     region("Details", "details", ...(m.report === null ? stepDetails(m) : reportDetails(m, m.report, page))),
     ...logRegions(m, page),
   ];

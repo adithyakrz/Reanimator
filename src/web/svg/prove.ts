@@ -1,125 +1,204 @@
-/** Prove Instrument: a certificate with the verdict, coverage, seed, Disclaimer, and Report_Hash. */
+/** Prove: the certificate of equivalence. Its fields are plain HTML text; the seal and the engraved frame are SVG. */
 import type { SvgNode } from "../components.js";
+import type { StepStatus } from "../../pipeline/events.js";
 import type { EquivalenceReport } from "../../report/report.js";
-import { plainTerms, reportView, STEP_LABEL } from "../view-models.js";
+import { apparatusCause, fullTimestamp, NO_VERDICT_TEXT, reportView } from "../view-models.js";
 import { path, skull } from "./ornaments.js";
-import { decorative, instrumentSvg, rect, textNode } from "./shared.js";
+import { decorative } from "./shared.js";
 
 export type HashState =
   | { kind: "computing" }
   | { kind: "ready"; hex: string }
   | { kind: "unavailable" };
 
+export const CERT_TITLE = "Certificate of equivalence";
 export const HASH_LABEL = "SHA-256 of report.json (the downloaded file)";
 export const HASH_NOT_SIGNATURE = "A hash of the report. It is not a digital signature.";
 export const HASH_COMPUTING = "Computing hash...";
 export const HASH_UNAVAILABLE = "Hash unavailable in this browser.";
 export const NOT_SEALED = "Not sealed yet";
-const HASH_LINE_LENGTH = 32;
+export const PENDING = "Pending";
+export const AWAITING_PROVE = "Awaiting Prove";
 
-export interface ProveOptions {
-  id: string;
+export type SealTone = "pass" | "fail" | "inconclusive" | "draft";
+
+export interface CertField {
+  key: "package" | "verdict" | "coverage" | "seed" | "cases" | "generated" | "stopped" | "hash";
+  label: string;
+  value: string;
+  pending: boolean;
+  mono?: boolean;
+  /** Machine-readable time for a <time> element. */
+  datetime?: string;
+  tone?: SealTone;
+}
+
+export interface CertificateView {
+  sealed: boolean;
+  verdict: "PASS" | "FAIL" | "INCONCLUSIVE" | null;
+  status: string | null;
+  fields: CertField[];
+  seal: { tone: SealTone; lines: string[] };
+  disclaimer: string | null;
+  /** Null on a draft, which has no report to hash. */
+  hash: HashState | null;
+}
+
+export interface CertificateInput {
   report: EquivalenceReport | null;
   hash: HashState;
+  /** The package spec from the job snapshot, shown on the draft. */
+  packageSpec: string;
+  proveStatus: StepStatus;
+  runFailed: boolean;
   /** The report page states the Disclaimer once, in its verdict banner, so it leaves it off the certificate. */
   showDisclaimer?: boolean;
 }
 
-function hashLines(hash: HashState): string[] {
-  if (hash.kind === "computing") return [HASH_COMPUTING];
-  if (hash.kind === "unavailable") return [HASH_UNAVAILABLE];
-  return [hash.hex.slice(0, HASH_LINE_LENGTH), hash.hex.slice(HASH_LINE_LENGTH)].filter((l) => l !== "");
+const TONE: Record<EquivalenceReport["verdict"], SealTone> = { pass: "pass", fail: "fail", inconclusive: "inconclusive" };
+
+export function hashText(hash: HashState): string {
+  if (hash.kind === "computing") return HASH_COMPUTING;
+  if (hash.kind === "unavailable") return HASH_UNAVAILABLE;
+  return hash.hex;
 }
 
-function hashDescription(hash: HashState): string {
-  return hash.kind === "ready" ? `SHA-256 ${hash.hex}` : hashLines(hash).join(" ");
+function draftStatus(input: CertificateInput): string {
+  if (input.runFailed) return "Not sealed: the run failed before a report was written.";
+  if (input.proveStatus === "running") return `${NOT_SEALED}. Prove is running.`;
+  return `${NOT_SEALED}. Fills in when Prove finishes.`;
 }
 
-function certCorners(): string {
-  const spots: [number, number, number, number][] = [[16, 16, 1, 1], [344, 16, -1, 1], [16, 304, 1, -1], [344, 304, -1, -1]];
-  return spots
-    .map(([x, y, dx, dy]) => `M${x} ${y + dy * 30} V${y + dy * 8} Q${x} ${y} ${x + dx * 8} ${y} H${x + dx * 30} M${x + dx * 8} ${y + dy * 14} L${x + dx * 14} ${y + dy * 8} L${x + dx * 20} ${y + dy * 14} L${x + dx * 14} ${y + dy * 20} Z`)
-    .join(" ");
-}
-function paper(): SvgNode[] {
-  return [
-    rect(4, 4, 352, 312, "cert-paper", { rx: 4 }),
-    decorative(
-      rect(12, 12, 336, 296, "cert-border"),
-      rect(16, 16, 328, 288, "cert-border-inner"),
-      path(certCorners(), "cert-ornament"),
-      path("M120 112 H240 M150 118 H210 M176 108 L180 104 L184 108 L180 112 Z", "cert-ornament"),
-      path("M24 40 H34 M326 40 H336 M24 280 H34 M326 280 H336", "cert-ornament"),
-    ),
-  ];
-}
-function seal(failed: boolean): SvgNode[] {
-  const rays = Array.from({ length: 24 }, (_, i) => {
-    const a = (i * 15 * Math.PI) / 180;
-    return `M${(180 + 44 * Math.sin(a)).toFixed(1)} ${(70 - 44 * Math.cos(a)).toFixed(1)} L${(180 + 50 * Math.sin(a)).toFixed(1)} ${(70 - 50 * Math.cos(a)).toFixed(1)}`;
-  }).join(" ");
-  return [
-    decorative(path(rays, "seal-rays"), path("M138 70 a42 42 0 1 0 84 0 a42 42 0 1 0 -84 0", "seal-ring")),
-    ...(failed ? [decorative(skull(84, 58, 0.9, "seal-skull"), skull(252, 58, 0.9, "seal-skull"))] : []),
-  ];
-}
-function unsealed(opts: ProveOptions): SvgNode {
-  return instrumentSvg({
-    id: opts.id,
-    viewBox: "0 0 360 320",
-    title: `Prove: ${NOT_SEALED}`,
-    desc: `${NOT_SEALED}. No report exists yet.`,
-    className: "instrument instrument-prove",
-    children: [
-      ...paper(),
-      textNode(NOT_SEALED, 180, 140, "cert-unsealed", { "text-anchor": "middle" }),
+function draft(input: CertificateInput): CertificateView {
+  const empty = input.runFailed ? NO_VERDICT_TEXT.error : PENDING;
+  const blank = (key: CertField["key"], label: string): CertField => ({ key, label, value: empty, pending: true });
+  return {
+    sealed: false,
+    verdict: null,
+    status: draftStatus(input),
+    fields: [
+      { key: "package", label: "Package", value: input.packageSpec, pending: false, mono: true },
+      blank("verdict", "Verdict"),
+      blank("coverage", "Functions compared"),
+      blank("seed", "Seed"),
+      blank("cases", "Cases per property"),
+      blank("generated", "Generated"),
+      blank("hash", "Report hash"),
     ],
-  });
+    seal: { tone: "draft", lines: input.runFailed ? ["Not", "sealed"] : AWAITING_PROVE.split(" ") },
+    disclaimer: null,
+    hash: null,
+  };
 }
 
-function sealed(opts: ProveOptions, report: EquivalenceReport): SvgNode {
+function sealed(input: CertificateInput, report: EquivalenceReport): CertificateView {
   const view = reportView(report);
-  const seed = `Seed ${report.seed} (${report.seedSource})`;
-  const cases = `Cases per property: ${report.casesPerProperty}`;
-  const hashText = hashLines(opts.hash);
-  const stopped = report.stoppedAt ? ` Stopped at ${STEP_LABEL[report.stoppedAt.step]}: ${plainTerms(report.stoppedAt.reason)}.` : "";
-  const disclaimer = opts.showDisclaimer === false ? [] : [report.disclaimer];
-  const lift = disclaimer.length === 0 ? 14 : 0;
-  const desc =
-    `Verdict ${view.verdictText}. ${view.coverage}. ${seed}. ${cases}.${stopped} ` +
-    `${[...disclaimer, ""].join(" ")}${HASH_LABEL}: ${hashDescription(opts.hash)}. ${HASH_NOT_SIGNATURE}`;
-  return instrumentSvg({
-    id: opts.id,
-    viewBox: "0 0 360 320",
-    title: `Prove: certificate ${view.verdictText}`,
-    desc,
-    className: "instrument instrument-prove",
-    children: [
-      ...paper(),
-      {
-        tag: "g",
-        attrs: { class: `cert-seal ${view.verdictClass}`, "data-verdict": view.verdictText },
-        children: [
-          ...seal(view.verdictClass === "verdict-fail"),
-          { tag: "circle", attrs: { cx: 180, cy: 70, r: 40, class: "seal-disc" } },
-          textNode(view.verdictText, 180, 76, "cert-verdict", { "text-anchor": "middle" }),
-        ],
-      },
-      textNode(view.coverage, 180, 134, "cert-coverage", { "text-anchor": "middle" }),
-      textNode(seed, 180, 154, "cert-seed", { "text-anchor": "middle" }),
-      textNode(cases, 180, 174, "cert-cases", { "text-anchor": "middle" }),
-      ...disclaimer.map((text) => textNode(text, 180, 200, "cert-disclaimer", { "text-anchor": "middle" })),
-      textNode(HASH_LABEL, 180, 226 - lift, "cert-hash-label", { "text-anchor": "middle" }),
-      ...hashText.map((text, i) =>
-        textNode(text, 180, 244 - lift + i * 14, "cert-hash", { "text-anchor": "middle", "data-hash-state": opts.hash.kind }),
-      ),
-      textNode(HASH_NOT_SIGNATURE, 180, 244 - lift + hashText.length * 14 + 6, "cert-hash-note", { "text-anchor": "middle" }),
+  const tone = TONE[report.verdict];
+  const stopped: CertField[] =
+    report.stoppedAt === null || report.stoppedAt === undefined
+      ? []
+      : [{ key: "stopped", label: "Stopped", value: apparatusCause(report), pending: false }];
+  return {
+    sealed: true,
+    verdict: view.verdictText,
+    status: null,
+    fields: [
+      { key: "package", label: "Package", value: `${report.package.name}@${report.package.version}`, pending: false, mono: true },
+      { key: "verdict", label: "Verdict", value: view.verdictText, pending: false, tone },
+      { key: "coverage", label: "Functions compared", value: `${report.functionsCompared} of ${report.functionsTotal}`, pending: false },
+      { key: "seed", label: "Seed", value: `${report.seed} (${report.seedSource})`, pending: false, mono: true },
+      { key: "cases", label: "Cases per property", value: String(report.casesPerProperty), pending: false },
+      { key: "generated", label: "Generated", value: fullTimestamp(report.generatedAt), pending: false, datetime: report.generatedAt },
+      ...stopped,
+      { key: "hash", label: "Report hash", value: hashText(input.hash), pending: input.hash.kind !== "ready", mono: input.hash.kind === "ready" },
     ],
-  });
+    seal: { tone, lines: [view.verdictText] },
+    disclaimer: input.showDisclaimer === false ? null : report.disclaimer,
+    hash: input.hash,
+  };
 }
 
-export function proveInstrument(opts: ProveOptions): SvgNode {
-  return opts.report === null ? unsealed(opts) : sealed(opts, opts.report);
+export function certificateView(input: CertificateInput): CertificateView {
+  return input.report === null ? draft(input) : sealed(input, input.report);
 }
 
+const SEAL_C = 60;
 
+function polar(radius: number, deg: number): string {
+  const rad = (deg * Math.PI) / 180;
+  return `${(SEAL_C + radius * Math.sin(rad)).toFixed(2)} ${(SEAL_C - radius * Math.cos(rad)).toFixed(2)}`;
+}
+
+function waxEdge(lobes: number): string {
+  const step = 360 / lobes;
+  const parts = Array.from({ length: lobes }, (_, i) => `Q${polar(60, i * step + step / 2)} ${polar(53, (i + 1) * step)}`);
+  return `M${polar(53, 0)} ${parts.join(" ")} Z`;
+}
+
+function sealTicks(): string {
+  return Array.from({ length: 36 }, (_, i) => `M${polar(41, i * 10)} L${polar(45, i * 10)}`).join(" ");
+}
+
+function circle(radius: number): string {
+  return `M${SEAL_C - radius} ${SEAL_C} a${radius} ${radius} 0 1 0 ${radius * 2} 0 a${radius} ${radius} 0 1 0 ${-radius * 2} 0`;
+}
+
+function sealMark(tone: SealTone): SvgNode[] {
+  if (tone === "pass") return [path("M50 38 l7 7 l14 -15", "seal-mark")];
+  if (tone === "fail") return [skull(49, 22, 0.92, "seal-skull")];
+  if (tone === "inconclusive") return [path("M46 36 H74 M52 42 H68", "seal-mark")];
+  return [];
+}
+
+function sealWords(tone: SealTone, lines: string[]): SvgNode[] {
+  const long = lines.some((line) => line.length > 8);
+  const top = tone === "draft" ? 57 : 77;
+  return lines.map((text, i): SvgNode => ({
+    tag: "text",
+    attrs: { x: SEAL_C, y: top + i * 15, class: `seal-word${long ? " seal-word-long" : ""}`, "text-anchor": "middle" },
+    text,
+  }));
+}
+
+/** The wax seal. It is decorative: the Verdict field carries the same word as text. */
+export function certificateSeal(seal: CertificateView["seal"]): SvgNode {
+  const art: SvgNode[] =
+    seal.tone === "draft"
+      ? [path(circle(53), "seal-outline"), path(circle(43), "seal-outline seal-outline-inner")]
+      : [path(waxEdge(20), "seal-wax"), path(circle(47), "seal-ring"), path(circle(37.5), "seal-ring seal-ring-inner"), path(sealTicks(), "seal-ring")];
+  return {
+    tag: "svg",
+    attrs: {
+      viewBox: "0 0 120 120",
+      width: 120,
+      height: 120,
+      class: `cert-seal seal-${seal.tone}`,
+      "data-tone": seal.tone,
+      "aria-hidden": "true",
+      focusable: "false",
+    },
+    children: [...art, ...sealMark(seal.tone), ...sealWords(seal.tone, seal.lines)],
+  };
+}
+
+const CORNER_PATH = "M2 30 V10 Q2 2 10 2 H30 M10 16 L16 10 L22 16 L16 22 Z M2 36 V40 M36 2 H40";
+
+export type CertCorner = "tl" | "tr" | "bl" | "br";
+
+/** One engraved corner of the certificate's double border; CSS mirrors it into the four corners. */
+export function certificateCorner(position: CertCorner): SvgNode {
+  return {
+    tag: "svg",
+    attrs: { viewBox: "0 0 42 42", width: 42, height: 42, class: `cert-corner cert-corner-${position}`, "aria-hidden": "true", focusable: "false" },
+    children: [path(CORNER_PATH, "cert-ornament")],
+  };
+}
+
+/** One rule of the double border, stretched to the certificate by CSS. */
+export function certificateRule(inner: boolean): SvgNode {
+  return {
+    tag: "svg",
+    attrs: { class: `cert-rule${inner ? " cert-rule-inner" : ""}`, "aria-hidden": "true", focusable: "false" },
+    children: [decorative({ tag: "rect", attrs: { x: 0, y: 0, width: "100%", height: "100%", class: "cert-border" } })],
+  };
+}

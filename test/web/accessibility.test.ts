@@ -11,7 +11,7 @@ import { analyzeInstrument } from "../../src/web/svg/analyze.js";
 import { apparatusInstrument } from "../../src/web/svg/apparatus.js";
 import { specimenShelf } from "../../src/web/svg/jar.js";
 import { patchInstrument } from "../../src/web/svg/patch.js";
-import { proveInstrument } from "../../src/web/svg/prove.js";
+import { certificateSeal, certificateView } from "../../src/web/svg/prove.js";
 import { emptyTable, failedExperiment, warmingMachine } from "../../src/web/svg/states.js";
 import { testInstrument } from "../../src/web/svg/test.js";
 import { anatomyFrom, initialProgress, ledgerTotals, shelfJars, stripChart } from "../../src/web/view-models.js";
@@ -135,8 +135,8 @@ const instruments: [string, SvgNode][] = [
   ["analyze empty", analyzeInstrument({ id: "i-analyze-e", anatomy: anatomyFrom(null), status: "pending" })],
   ["apparatus", apparatusInstrument({ id: "i-app", state: "charging", progress })],
   ["patch", patchInstrument({ id: "i-patch", step: { status: "running" } })],
-  ["prove", proveInstrument({ id: "i-prove", report, hash: { kind: "computing" } })],
-  ["prove empty", proveInstrument({ id: "i-prove-e", report: null, hash: { kind: "computing" } })],
+  ["prove seal", certificateSeal({ tone: "pass", lines: ["PASS"] })],
+  ["prove draft seal", certificateSeal({ tone: "draft", lines: ["Awaiting", "Prove"] })],
   ["test", testInstrument({ id: "i-test", chart: stripChart(report.properties), status: "succeeded" })],
   ["test empty", testInstrument({ id: "i-test-e", chart: stripChart([]), status: "pending" })],
   [
@@ -286,11 +286,10 @@ describe("SVG text alternatives", () => {
   });
 
   it("states the real values of the data in the title and desc", () => {
-    const prove = proveInstrument({ id: "p", report, hash: { kind: "ready", hex: "ab".repeat(32) } });
-    expect(childText(prove, "title")).toContain("PASS");
-    const proveDesc = childText(prove, "desc");
-    for (const value of ["PASS", "2 of 5", "Seed 4242 (user)", "Cases per property: 10", DISCLAIMER, "ab".repeat(32)]) {
-      expect(proveDesc).toContain(value);
+    const certificate = certificateView({ report, hash: { kind: "ready", hex: "ab".repeat(32) }, packageSpec: "demo-pkg", proveStatus: "succeeded", runFailed: false });
+    const certText = [...certificate.fields.map((f) => `${f.label} ${f.value}`), certificate.disclaimer].join(" ");
+    for (const value of ["Verdict PASS", "Functions compared 2 of 5", "Seed 4242 (user)", "Cases per property 10", DISCLAIMER, "ab".repeat(32)]) {
+      expect(certText).toContain(value);
     }
 
     const analyze = instruments[0]![1];

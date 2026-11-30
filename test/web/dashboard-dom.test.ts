@@ -1397,7 +1397,7 @@ describe("Live run section on the Progress_View", () => {
   it("capitalizes the running stage in the apparatus sentence", async () => {
     const { view, emit } = await openRun();
     await emit(step("analyze", "succeeded", 1), step("test", "running", 1));
-    expect(textOf(view, "apparatus-state")).toBe("Charging. Test is running.");
+    expect(textOf(view, "apparatus-state")).toBe("Test is running.");
   });
 
   it("names the stage and the reason of a StopJob failure, with links to the report and a new resurrection", async () => {
@@ -1461,8 +1461,66 @@ describe("Live run section on the Progress_View", () => {
     const { view, emit } = await openRun();
     await emit(step("analyze", "running", 1));
     const notes = view.find((e) => e.className === "muted pending-note").map((e) => e.textContent);
-    expect(notes).toEqual(["Fills in when Prove finishes.", "Fills in when Prove finishes.", "Fills in when Prove finishes."]);
+    expect(notes).toEqual(["Fills in when Prove finishes.", "Fills in when Prove finishes."]);
+    expect(textOf(view, "cert-status")).toBe("Not sealed yet. Fills in when Prove finishes.");
     expect(view.textContent).not.toContain("No data yet.");
+  });
+  const cert = (view: FakeElement): FakeElement => view.find((e) => e.tag === "article" && e.className.split(" ").includes("cert"))[0]!;
+  const certFields = (root: FakeElement): Record<string, { label: string; value: FakeElement }> =>
+    Object.fromEntries(
+      root.find((e) => e.className.split(" ").includes("cert-field")).map((row) => {
+        const [label, value] = row.children;
+        return [row.attributes["data-field"]!, { label: label!.textContent, value: value! }];
+      }),
+    );
+  it("shows the certificate as an unsealed draft during the run: Package from the snapshot, every other field Pending", async () => {
+    const { view, emit } = await openRun();
+    await emit(step("analyze", "running", 1));
+    const draft = cert(view);
+    expect(draft.className).toBe("cert cert-draft");
+    expect(draft.attributes["data-sealed"]).toBe("false");
+    const heading = draft.find((e) => e.tag === "h4")[0]!;
+    expect(heading.textContent).toBe("Certificate of equivalence");
+    expect(draft.attributes["aria-labelledby"]).toBe(heading.id);
+    expect(draft.find((e) => e.tag === "dl")).toHaveLength(1);
+    const fields = certFields(draft);
+    expect(Object.keys(fields)).toEqual(["package", "verdict", "coverage", "seed", "cases", "generated", "hash"]);
+    expect(fields.package!.value.textContent).toBe("left-pad@1.3.0");
+    expect(fields.package!.value.className).toBe("cert-value cert-mono");
+    for (const key of ["verdict", "coverage", "seed", "cases", "generated", "hash"]) {
+      expect(fields[key]!.value.textContent, key).toBe("Pending");
+      expect(fields[key]!.value.className, key).toContain("cert-pending");
+    }
+    const seal = draft.find((e) => e.tag === "svg" && String(e.attributes.class).startsWith("cert-seal"))[0]!;
+    expect(seal.attributes["data-tone"]).toBe("draft");
+    expect(seal.find((e) => e.tag === "text").map((t) => t.textContent).join(" ")).toBe("Awaiting Prove");
+    expect(draft.find((e) => e.tag === "button")).toHaveLength(0);
+  });
+  it("says Prove is running on the draft from the real Prove step status", async () => {
+    const { view, emit } = await openRun();
+    await emit(step("prove", "running", 10));
+    expect(textOf(cert(view), "cert-status")).toBe("Not sealed yet. Prove is running.");
+  });
+  it("marks the draft fields None when the run failed before a report was written", async () => {
+    const { view, emit } = await openRun();
+    await emit({ type: "error", message: "Registry unreachable" });
+    const fields = certFields(cert(view));
+    expect(fields.verdict!.value.textContent).toBe("None");
+    expect(textOf(cert(view), "cert-status")).toBe("Not sealed: the run failed before a report was written.");
+  });
+  it("draws one tube per stage that follows the real step status, with a mark that is not colour alone", async () => {
+    const { view, emit } = await openRun();
+    await emit(step("analyze", "running", 1), step("analyze", "succeeded", 2), step("test", "running", 2));
+    const apparatus = view.find((e) => e.className === "panel apparatus")[0]!;
+    const tubes = apparatus.find((e) => e.attributes["data-step"] !== undefined && e.tag === "g");
+    expect(tubes.map((t) => [t.attributes["data-step"], t.attributes["data-status"], t.attributes["data-mark"]])).toEqual([
+      ["analyze", "succeeded", "check"],
+      ["test", "running", "spark"],
+      ["patch", "pending", "none"],
+      ["prove", "pending", "none"],
+    ]);
+    const desc = apparatus.find((e) => e.tag === "desc")[0]!.textContent;
+    expect(desc).toContain("Stages: Analyze done, Test active, Patch waiting, Prove waiting.");
   });
 
   it("restores the failed stage of an errored job from the snapshot", async () => {
@@ -1877,5 +1935,114 @@ describe("Revived package section", () => {
     const revived = section(await openReport({ ...report, stoppedAt: null }, partial));
     expect(revived.textContent).toContain("Packing the patched package failed: E404");
     expect(revived.find((e) => e.tag === "code")).toHaveLength(0);
+  });
+});
+describe("Prove certificate", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "Date"] }));
+  afterEach(() => vi.useRealTimers());
+  const fullReport = {
+    schemaVersion: 1,
+    package: { name: "mkdirp", version: "0.5.6" },
+    generatedAt: "2024-03-05T07:08:09.000Z",
+    seed: 4242,
+    seedSource: "generated",
+    casesPerProperty: 100,
+    verdict: "pass",
+    stoppedAt: null,
+    functionsTotal: 4,
+    functionsCompared: 3,
+    properties: [],
+    excludedFunctions: [],
+    excludedNote: "",
+    warnings: [],
+    disclaimer: "Random testing is evidence, not formal proof.",
+  };
+  const open = async (body: Record<string, unknown>, page: "report" | "progress", clipboard?: AppEnv["clipboard"]) => {
+    const { doc, byId } = fakeDocument();
+    const finished = { ...runningSnapshot, status: "finished", verdict: body.verdict, report: body, deliverable: null };
+    const env = envFor(doc, snapshotFetch(finished) as () => Promise<unknown>, `#/${page}/job1`);
+    env.subtle = globalThis.crypto.subtle;
+    const sources: FakeEventSource[] = [];
+    env.EventSource = class extends FakeEventSource {
+      constructor(url: string) {
+        super(url);
+        sources.push(this);
+      }
+    } as unknown as typeof EventSource;
+    if (clipboard !== undefined) env.clipboard = clipboard;
+    startApp(env);
+    await flush();
+    sources[0]?.emit("done", { type: "done", verdict: body.verdict, at: "2024-01-01T00:00:10.000Z" });
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    await flush();
+    const view = byId[`view-${page}`]!;
+    return view.find((e) => e.tag === "article" && e.className.split(" ").includes("cert"))[0]!;
+  };
+  const fields = (cert: FakeElement): Record<string, FakeElement> =>
+    Object.fromEntries(cert.find((e) => e.className.split(" ").includes("cert-field")).map((row) => [row.attributes["data-field"]!, row]));
+  const valueOf = (row: FakeElement): FakeElement => row.children[1]!;
+  const sealOf = (cert: FakeElement): FakeElement => cert.find((e) => e.tag === "svg" && String(e.attributes.class).startsWith("cert-seal"))[0]!;
+  const sha256 = async (body: unknown): Promise<string> => {
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(body)));
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  };
+
+  it("renders every field from the report as HTML text, with the full hash and a Copy button", async () => {
+    const writes: string[] = [];
+    const cert = await open(fullReport, "report", { writeText: (t: string) => (writes.push(t), Promise.resolve()) });
+    expect(cert.className).toBe("cert cert-sealed");
+    expect(cert.attributes["data-verdict"]).toBe("PASS");
+    const rows = fields(cert);
+    expect(Object.keys(rows)).toEqual(["package", "verdict", "coverage", "seed", "cases", "generated", "hash"]);
+    expect(rows.package!.children.map((c) => c.tag)).toEqual(["dt", "dd"]);
+    expect(valueOf(rows.package!).textContent).toBe("mkdirp@0.5.6");
+    expect(valueOf(rows.verdict!).textContent).toBe("PASS");
+    expect(valueOf(rows.verdict!).className).toContain("cert-tone-pass");
+    expect(valueOf(rows.coverage!).textContent).toBe("3 of 4");
+    expect(valueOf(rows.seed!).textContent).toBe("4242 (generated)");
+    expect(valueOf(rows.cases!).textContent).toBe("100");
+    const time = valueOf(rows.generated!).find((e) => e.tag === "time")[0]!;
+    expect(time.textContent).toBe("2024-03-05 07:08:09 UTC");
+    expect(time.attributes.datetime).toBe("2024-03-05T07:08:09.000Z");
+    const hex = await sha256(fullReport);
+    expect(rows.hash!.attributes["data-hash-state"]).toBe("ready");
+    expect(rows.hash!.textContent).toContain("SHA-256 of report.json (the downloaded file)");
+    const code = rows.hash!.find((e) => e.tag === "code")[0]!;
+    expect(code.textContent).toBe(hex);
+    expect(code.attributes.tabindex).toBe("0");
+    expect(rows.hash!.textContent).toContain("A hash of the report. It is not a digital signature.");
+    const copy = rows.hash!.find((e) => e.tag === "button")[0]!;
+    expect(copy.textContent).toBe("Copy");
+    copy.listeners.click![0]!({});
+    await flush();
+    expect(writes).toEqual([hex]);
+  });
+
+  it("stamps the seal with the verdict in its tone and never in orange", async () => {
+    for (const [verdict, tone] of [["pass", "pass"], ["fail", "fail"], ["inconclusive", "inconclusive"]] as const) {
+      const seal = sealOf(await open({ ...fullReport, verdict }, "report"));
+      expect(seal.attributes["data-tone"]).toBe(tone);
+      expect(seal.attributes["aria-hidden"]).toBe("true");
+      expect(seal.find((e) => e.tag === "text").map((t) => t.textContent)).toEqual([verdict.toUpperCase()]);
+      expect(seal.find((e) => String(e.attributes.class ?? "").includes("skull")).length > 0).toBe(verdict === "fail");
+    }
+    expect(css).not.toMatch(/\.seal-[\w-]+[^{]*\{[^}]*var\(--accent\)/);
+  });
+
+  it("shows the stop as a field and a FAIL seal on a stopped report", async () => {
+    const stopped = { ...fullReport, verdict: "fail", functionsCompared: 0, stoppedAt: { step: "patch", reason: "Package uuid is already dual" } };
+    const cert = await open(stopped, "report");
+    const rows = fields(cert);
+    expect(valueOf(rows.stopped!).textContent).toBe("Stopped at Patch: Package uuid is already dual.");
+    expect(sealOf(cert).attributes["data-tone"]).toBe("fail");
+    expect(valueOf(rows.verdict!).textContent).toBe("FAIL");
+  });
+
+  it("leaves the Disclaimer off the report page certificate and keeps it on the progress page", async () => {
+    const onReport = await open(fullReport, "report");
+    expect(onReport.textContent).not.toMatch(/not formal proof/);
+    expect(onReport.find((e) => e.className === "cert-disclaimer")).toHaveLength(0);
+    const onProgress = await open(fullReport, "progress");
+    expect(onProgress.find((e) => e.className === "cert-disclaimer")[0]!.textContent).toBe("Random testing is evidence, not formal proof.");
   });
 });

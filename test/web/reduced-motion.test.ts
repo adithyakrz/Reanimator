@@ -40,7 +40,7 @@ describe("reduced-motion block in styles.css", () => {
   it.each([
     ["needle", /\.gauge-needle\s*\{[^}]*transition:\s*transform/],
     ["arc", /svg\[data-arcs="on"\] \.arc\s*\{[^}]*animation:\s*arc-run/],
-    ["tube flicker", /\.tube\s*\{[^}]*animation:\s*tube-flicker/],
+    ["running stage tube pulse", /\.stage-tube-running \.tube-fill\s*\{[^}]*animation:\s*tube-pulse/],
     ["connector", /\.connector\s*\{[^}]*transition:\s*opacity/],
     ["Alive lamp", /\.station\[data-lamp\]\s*\{[^}]*transition:/],
     ["warming", /\[aria-busy="true"\] \.tube\s*\{[^}]*animation:\s*tube-warm/],
