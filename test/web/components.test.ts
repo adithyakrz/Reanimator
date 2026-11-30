@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { badge, button, dataTable, gauge, panel, svgEl } from "../../src/web/components.js";
+import { badge, button, dataTable, gauge, panel, stateChip, svgEl } from "../../src/web/components.js";
 
 class FakeNode {
   children: FakeNode[] = [];
@@ -57,7 +57,7 @@ describe("component helpers", () => {
     expect(p.find("h2")[0]!.textContent).toBe(MARKUP);
     expect(p.find("img")).toHaveLength(0);
 
-    const g = asFake(gauge(doc, { label: MARKUP, value: 3, max: 10 }));
+    const g = asFake(gauge(doc, { label: MARKUP, value: 3, max: 10, counts: "good" }));
     expect(g.textContent).toContain(MARKUP);
     expect(g.find("img")).toHaveLength(0);
 
@@ -66,6 +66,23 @@ describe("component helpers", () => {
     expect(t.find("img")).toHaveLength(0);
   });
 
+  it("gauge takes its state from gaugeColour", () => {
+    const state = (value: number, max: number, counts: "good" | "bad") => asFake(gauge(doc, { label: "g", value, max, counts })).attributes["data-state"];
+    expect(state(3, 3, "good")).toBe("pass");
+    expect(state(2, 3, "good")).toBe("inconclusive");
+    expect(state(1, 3, "good")).toBe("fail");
+    expect(state(1, 4, "bad")).toBe("inconclusive");
+    expect(state(3, 4, "bad")).toBe("fail");
+    expect(state(0, 4, "bad")).toBe("pass");
+    expect(state(0, 0, "good")).toBe("neutral");
+  });
+  it("stateChip shows the name and state word and carries the full path", () => {
+    const chip = asFake(stateChip(doc, { name: "index.mjs", state: "added", title: "esm/index.mjs" }));
+    expect(chip.tag).toBe("li");
+    expect(chip.attributes.title).toBe("esm/index.mjs");
+    expect(chip.attributes["data-state"]).toBe("added");
+    expect(chip.find("span").map((s) => s.textContent)).toEqual(["index.mjs", "esm/index.mjs, ", "added"]);
+  });
   it("svgEl creates namespaced elements with attributes and text", () => {
     const el = asFake(svgEl(doc, { tag: "svg", attrs: { width: 5 }, children: [{ tag: "title", text: MARKUP }] }));
     expect(el.ns).toBe("http://www.w3.org/2000/svg");

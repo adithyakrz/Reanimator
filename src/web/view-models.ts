@@ -801,6 +801,33 @@ export function gaugeAngle(value: number, max: number, sweepDegrees = 240): numb
   return fraction * sweepDegrees + minAngle;
 }
 
+export type GaugeCounts = "good" | "bad";
+export type GaugeColour = "pass" | "warn" | "fail" | "neutral";
+
+/** A "bad" gauge (mismatches, timeouts, failures) is coloured by its complementary good share, 1 - value/total. */
+export function gaugeColour(value: number, total: number, counts: GaugeCounts): GaugeColour {
+  if (!Number.isFinite(value) || !Number.isFinite(total) || total <= 0) return "neutral";
+  const share = Math.min(1, Math.max(0, value / total));
+  const good = counts === "good" ? share : 1 - share;
+  if (good >= 1) return "pass";
+  return good >= 0.5 ? "warn" : "fail";
+}
+
+export type PatchChipState = "added" | "modified" | "removed";
+export interface PatchChipView {
+  name: string;
+  path: string;
+  state: PatchChipState;
+}
+const PATCH_CHIP_ORDER: readonly PatchChipState[] = ["added", "modified", "removed"];
+
+export function patchChips(summary: { added: string[]; modified: string[]; removed: string[] } | null | undefined): PatchChipView[] {
+  if (summary === null || summary === undefined) return [];
+  return PATCH_CHIP_ORDER.flatMap((state) =>
+    (summary[state] ?? []).map((path) => ({ name: path.split("/").filter((p) => p !== "").pop() ?? path, path, state })),
+  );
+}
+
 const PATCH_PROGRESS = {
   pending: { fraction: 0, stopped: false, label: "Waiting" },
   running: { fraction: 0.5, stopped: false, label: "Stitching" },
@@ -1086,15 +1113,15 @@ export interface ShelfGaugeView {
   value: number;
   max: number;
   valueText: string;
-  tone: "pass" | "fail";
+  counts: GaugeCounts;
 }
 
 export function shelfGauges(t: LedgerTotals): ShelfGaugeView[] {
   if (t.jobs === 0) return [];
   const of = (value: number): string => `${value} of ${t.jobs} ${plural(t.jobs, "job")}`;
   return [
-    { label: "Passed", value: t.passes, max: t.jobs, valueText: of(t.passes), tone: "pass" },
-    { label: "Failed", value: t.failures, max: t.jobs, valueText: of(t.failures), tone: t.failures > 0 ? "fail" : "pass" },
+    { label: "Passed", value: t.passes, max: t.jobs, valueText: of(t.passes), counts: "good" },
+    { label: "Failed", value: t.failures, max: t.jobs, valueText: of(t.failures), counts: "bad" },
   ];
 }
 

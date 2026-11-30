@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { JobSummary } from "../../src/server/api-types.js";
-import { fullTimestamp, ledgerSummary, ledgerTotals, relativeTime, shelfGauges } from "../../src/web/view-models.js";
+import { fullTimestamp, gaugeColour, ledgerSummary, ledgerTotals, relativeTime, shelfGauges } from "../../src/web/view-models.js";
 
 const START = "2024-03-10T12:00:00.000Z";
 const at = (ms: number): number => Date.parse(START) + ms;
@@ -71,9 +71,10 @@ describe("shelfGauges", () => {
   it("uses the real job count as the max of every gauge", () => {
     const t = ledgerTotals([job("finished", "pass"), job("finished", "pass"), job("finished", "fail"), job("running", null)]);
     expect(shelfGauges(t)).toEqual([
-      { label: "Passed", value: 2, max: 4, valueText: "2 of 4 jobs", tone: "pass" },
-      { label: "Failed", value: 1, max: 4, valueText: "1 of 4 jobs", tone: "fail" },
+      { label: "Passed", value: 2, max: 4, valueText: "2 of 4 jobs", counts: "good" },
+      { label: "Failed", value: 1, max: 4, valueText: "1 of 4 jobs", counts: "bad" },
     ]);
+    expect(shelfGauges(t).map((g) => gaugeColour(g.value, g.max, g.counts))).toEqual(["warn", "warn"]);
   });
 
   it("says job in the singular and shows no gauge without jobs", () => {

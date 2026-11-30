@@ -279,7 +279,7 @@ describe("SVG text alternatives", () => {
 
   it("marks the gauge dial svg as hidden because its value is in adjacent text", () => {
     const { doc } = fakeDocument();
-    const element = gauge(doc, { label: "Cases", value: 7, max: 10 }) as unknown as FakeElement;
+    const element = gauge(doc, { label: "Cases", value: 7, max: 10, counts: "good" }) as unknown as FakeElement;
     const [dial] = element.find((e) => e.tag === "svg");
     expect(dial!.attributes["aria-hidden"]).toBe("true");
     expect(element.attributes["aria-label"]).toBe("Cases: 7 of 10");

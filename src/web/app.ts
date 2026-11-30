@@ -14,11 +14,11 @@ import {
   gauge,
   logView,
   panel,
+  stateChip,
   svgEl,
   termLabel,
   withTerms,
   type BadgeTone,
-  type GaugeTone,
   type TableCell,
 } from "./components.js";
 import { analyzeInstrument } from "./svg/analyze.js";
@@ -78,6 +78,7 @@ import {
   relativeTime,
   shelfGauges,
   parsePlates,
+  patchChips,
   progressFromSnapshot,
   progressReducer,
   reportAvailability,
@@ -90,6 +91,7 @@ import {
   validateResurrectForm,
   type ApiContext,
   type ApiFailure,
+  type GaugeCounts,
   type HistoryItemView,
   type JobRequest,
   type MismatchGroupView,
@@ -705,7 +707,7 @@ export function startApp(env: AppEnv): void {
     const { jars, hidden } = shelfJars(summaries);
     const dials = el(doc, "div", undefined, "shelf-dials");
     for (const g of shelfGauges(ledgerTotals(summaries))) {
-      dials.append(gauge(doc, { label: g.label, value: g.value, max: g.max, tone: g.tone, valueText: g.valueText }));
+      dials.append(gauge(doc, { label: g.label, value: g.value, max: g.max, counts: g.counts, valueText: g.valueText }));
     }
     const shelf = el(doc, "ul", undefined, "shelf");
     for (const jar of jars) {
@@ -877,8 +879,8 @@ export function startApp(env: AppEnv): void {
       "muted pending-note",
     );
 
-  const proportionGauge = (label: string, value: number, max: number, noun: string, tone: GaugeTone): HTMLElement =>
-    gauge(doc, { label, value, max, tone, valueText: `${value} of ${max} ${noun}` });
+  const proportionGauge = (label: string, value: number, max: number, noun: string, counts: GaugeCounts): HTMLElement =>
+    gauge(doc, { label, value, max, counts, valueText: `${value} of ${max} ${noun}` });
 
   const gaugeRow = (nodes: HTMLElement[]): HTMLElement => {
     const row = el(doc, "div", undefined, "gauge-row");
@@ -892,9 +894,9 @@ export function startApp(env: AppEnv): void {
     const passed = c.functions - c.failingFunctions;
     const comparisons = c.comparisons === 1 ? "comparison" : "comparisons";
     return [
-      proportionGauge("Properties passed", passed, c.functions, c.functions === 1 ? "property" : "properties", passed === c.functions ? "pass" : "fail"),
-      proportionGauge("Mismatches", c.mismatches, c.comparisons, comparisons, c.mismatches > 0 ? "fail" : "pass"),
-      proportionGauge("Timeout cases", c.timeouts, c.comparisons, comparisons, c.timeouts > 0 ? "warn" : "pass"),
+      proportionGauge("Properties passed", passed, c.functions, c.functions === 1 ? "property" : "properties", "good"),
+      proportionGauge("Mismatches", c.mismatches, c.comparisons, comparisons, "bad"),
+      proportionGauge("Timeout cases", c.timeouts, c.comparisons, comparisons, "bad"),
     ];
   };
 
@@ -1033,7 +1035,7 @@ export function startApp(env: AppEnv): void {
         m.report.functionsCompared,
         m.report.functionsTotal,
         m.report.functionsTotal === 1 ? "function" : "functions",
-        m.report.functionsCompared === 0 ? "warn" : "pass",
+        "good",
       ),
     ];
     return region(
@@ -1487,6 +1489,15 @@ export function startApp(env: AppEnv): void {
   const logRegions = (m: RunModel, page: Page): HTMLElement[] =>
     page === "report" && logLines(m.logEvents).length === 0 ? [] : [logRegion(m)];
 
+  const patchChipList = (m: RunModel): HTMLElement[] => {
+    const chips = patchChips(m.deliverable?.summary);
+    if (chips.length === 0) return [];
+    const list = el(doc, "ul", undefined, "chip-list patch-chips");
+    list.setAttribute("aria-label", "Files the patch changed");
+    list.append(...chips.map((c) => stateChip(doc, { name: c.name, state: c.state, title: c.path })));
+    return [list];
+  };
+
   const runRegions = (m: RunModel, page: Page): Node[] => [
     apparatusRegion(m, apparatusState(m.progress, m.hasJob)),
     analyzeRegion(m),
@@ -1495,6 +1506,7 @@ export function startApp(env: AppEnv): void {
       "Patch",
       "instrument patch",
       svgEl(doc, patchInstrument({ id: "run-patch", step: m.progress.steps.patch })),
+      ...patchChipList(m),
       ...plateNodes("patch"),
     ),
     region(

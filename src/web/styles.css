@@ -456,7 +456,10 @@ svg.instrument {
 .gauge[data-state="inconclusive"] {
   color: var(--inconclusive);
 }
-.gauge[data-state] .dial {
+.gauge[data-state="neutral"] {
+  color: var(--muted);
+}
+.gauge[data-state]:not([data-state="neutral"]) .dial {
   filter: drop-shadow(0 0 3px currentColor);
 }
 .dial-line {
@@ -1180,15 +1183,7 @@ td {
   gap: 0.5rem;
 }
 .shelf-dials {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1rem;
   margin-bottom: 1.5rem;
-}
-.shelf-dials .gauge {
-  flex: 1 1 8.5rem;
-  max-width: 13rem;
 }
 .shelf {
   display: grid;
@@ -1540,15 +1535,92 @@ input[type="radio"] {
   padding-top: 1rem;
   border-top: 1px solid var(--green-dim);
 }
-.gauge-row {
-  display: flex;
-  flex-wrap: wrap;
+.gauge-row,
+.shelf-dials {
+  --gauge-track: 9.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--gauge-track)), var(--gauge-track)));
   justify-content: center;
   gap: 0.75rem;
 }
-.gauge-row .gauge {
-  min-width: 7.5rem;
-  padding: 0.6rem 0.75rem;
+.gauge-row .gauge,
+.shelf-dials .gauge {
+  min-width: 0;
+  padding: 0.6rem 0.5rem;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.gauge-row .gauge > span:last-child,
+.shelf-dials .gauge > span:last-child {
+  white-space: nowrap;
+}
+.gauge-row .gauge .dial,
+.shelf-dials .gauge .dial {
+  width: 100%;
+  max-width: 120px;
+  height: auto;
+}
+.gauge-row .pending-note {
+  grid-column: 1 / -1;
+}
+.instrument > svg.instrument,
+.apparatus > svg.instrument {
+  width: 100%;
+  height: auto;
+  max-height: 22rem;
+}
+.prove > svg.instrument {
+  max-height: 20rem;
+}
+.patch > svg.instrument:has(+ .patch-chips) {
+  margin-block: auto 0;
+}
+.patch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 1rem 0 auto;
+  padding: 0;
+  list-style: none;
+}
+.state-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0;
+  border-left-width: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+.chip-state {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.state-chip[data-state="added"] {
+  border-color: var(--green-dim);
+  border-left-color: var(--pass);
+}
+.state-chip[data-state="added"] .chip-state {
+  color: var(--pass);
+}
+.state-chip[data-state="modified"] {
+  border-color: var(--ink-inconclusive);
+  border-left-color: var(--amber);
+}
+.state-chip[data-state="modified"] .chip-state {
+  color: var(--inconclusive);
+}
+.state-chip[data-state="removed"] {
+  border-color: var(--crimson);
+  border-left-color: var(--crimson);
+}
+.state-chip[data-state="removed"] .chip-state {
+  color: var(--fail);
 }
 .gauge-row .pending-note {
   margin: 0;
@@ -1927,6 +1999,10 @@ input[type="radio"] {
   }
   #view-progress > .apparatus,
   #view-report > .apparatus,
+  #view-progress > .analyze,
+  #view-report > .analyze,
+  #view-progress > .test,
+  #view-report > .test,
   #view-progress > .details,
   #view-report > .details,
   #view-progress > .log,
@@ -2320,25 +2396,25 @@ svg text {
 }
 .cert-unsealed {
   font-family: var(--font-black);
-  font-size: 26px;
+  font-size: 30px;
 }
 .cert-coverage {
-  font-size: 12px;
+  font-size: 14px;
 }
 .cert-seed,
 .cert-cases {
-  font-size: 10px;
+  font-size: 11.5px;
 }
 .cert-disclaimer,
 .cert-hash-note {
   font-family: var(--font-body);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 .cert-hash-label {
-  font-size: 8.5px;
+  font-size: 10px;
 }
 .cert-hash {
-  font-size: 9px;
+  font-size: 10.5px;
 }
 .seal-disc {
   fill: var(--ink-pass);
@@ -2354,7 +2430,7 @@ svg text {
 .cert-verdict {
   fill: var(--parchment);
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 17.5px;
   font-weight: 700;
 }
 .jar-lid {

@@ -255,6 +255,57 @@ describe("report page order", () => {
   });
 });
 
+describe("Patch panel file chips", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const chipsOf = (view: FakeElement) => view.find(hasClass("patch"))[0]!.find(hasClass("state-chip"));
+
+  it("renders one chip per file from the patch summary: added, modified, removed in that order", async () => {
+    const summary = { added: ["esm/index.mjs"], modified: ["package.json", "lib/util.js"], removed: ["legacy/old.js"] };
+    const { view } = await openReport(passReport, { ...deliverable, summary });
+    const chips = chipsOf(view);
+    expect(chips.map((c) => c.find(hasClass("chip-name"))[0]!.textContent)).toEqual(["index.mjs", "package.json", "util.js", "old.js"]);
+    expect(chips.map((c) => c.find(hasClass("chip-state"))[0]!.textContent)).toEqual(["added", "modified", "modified", "removed"]);
+    expect(chips.map((c) => c.attributes.title)).toEqual(["esm/index.mjs", "package.json", "lib/util.js", "legacy/old.js"]);
+    expect(chips.map((c) => c.find(hasClass("visually-hidden"))[0]!.textContent)).toEqual([
+      "esm/index.mjs, ",
+      "package.json, ",
+      "lib/util.js, ",
+      "legacy/old.js, ",
+    ]);
+  });
+
+  it("renders no chips without a deliverable summary", async () => {
+    const { view } = await openReport(stoppedReport, null);
+    expect(chipsOf(view)).toHaveLength(0);
+    expect(view.find(hasClass("patch-chips"))).toHaveLength(0);
+  });
+});
+
+describe("stage gauges", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const gaugeStates = (view: FakeElement) =>
+    Object.fromEntries(view.find(hasClass("gauge")).map((g) => [g.attributes["aria-label"]!.split(":")[0], g.attributes["data-state"]]));
+
+  it("colours every gauge green on a full pass", async () => {
+    expect(gaugeStates((await openReport(passReport)).view)).toEqual({
+      "Functions compared": "pass",
+      "Properties passed": "pass",
+      Mismatches: "pass",
+      "Timeout cases": "pass",
+    });
+  });
+
+  it("colours gauges by proportion on a failing report", async () => {
+    const states = gaugeStates((await openReport(failReport)).view);
+    expect(states["Functions compared"]).toBe("pass");
+    expect(states["Properties passed"]).toBe("fail");
+    expect(states.Mismatches).toBe("inconclusive");
+    expect(states["Timeout cases"]).toBe("inconclusive");
+  });
+});
+
 describe("What the patch changed", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());

@@ -17,14 +17,14 @@ Reanimator also has a scanner that reads a `package.json` or `package-lock.json`
 
 ```mermaid
 flowchart TD
-  A["Analyze"] -->|"package not found / no testable exports"| S["Stopped report"]
-  A --> T["Test"]
-  T -->|"generated tests do not compile"| S
-  T --> P["Patch"]
-  P -->|"already dual / ESM-only / missing exports"| S
-  P --> V["Prove"]
-  V --> R["Equivalence report: pass, fail or inconclusive"]
-  S --> R2["Report with verdict fail and the stop reason"]
+    A[Analyze] -->|"package not found / no testable exports"| S[Stopped report]
+    A --> T[Test]
+    T -->|generated tests do not compile| S
+    T --> P[Patch]
+    P -->|"already dual / ESM-only / missing exports"| S
+    P --> V[Prove]
+    V --> R[Equivalence report: pass, fail or inconclusive]
+    S --> R2[Report with verdict fail and the stop reason]
 ```
 
 A stopped job still writes `equivalence-report.json` and `.md`. Its verdict is `fail`.
@@ -218,8 +218,3 @@ Layout of `src/`:
 | `sandbox/` | Runs package code and npm in child processes. |
 | `scanner/` | Manifest parsing and registry lookups for `scan`. |
 | `wire/` | Encodes values for transfer between processes. |
-
-Requirements, design and tasks are in `.kiro/specs/reanimator`.
-
-`scripts/screenshot.mjs` captures Dashboard pages through headless Chrome or Edge. It needs Node 22 or newer. Set `CHROME_PATH` if the browser is not found.
-

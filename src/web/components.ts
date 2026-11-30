@@ -3,7 +3,16 @@
 import type { LogLevel } from "../pipeline/events.js";
 import type { StepName } from "../report/report.js";
 import { cornerOrnament, fleuron, arcPath, path, tickPath } from "./svg/ornaments.js";
-import { filterLogs, gaugeAngle, STEP_LABEL, STEP_ORDER, type LogLineView } from "./view-models.js";
+import {
+  filterLogs,
+  gaugeAngle,
+  gaugeColour,
+  STEP_LABEL,
+  STEP_ORDER,
+  type GaugeColour,
+  type GaugeCounts,
+  type LogLineView,
+} from "./view-models.js";
 
 export interface SvgNode {
   tag: string;
@@ -15,7 +24,7 @@ export interface SvgNode {
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export type BadgeTone = "pass" | "fail" | "warn" | "neutral";
-export type GaugeTone = "brass" | "pass" | "warn" | "fail";
+export type GaugeTone = GaugeColour;
 export type ButtonTone = "primary" | "quiet" | "danger" | "strong";
 
 const BADGE_CLASS: Record<BadgeTone, string | null> = {
@@ -25,8 +34,8 @@ const BADGE_CLASS: Record<BadgeTone, string | null> = {
   neutral: null,
 };
 
-const GAUGE_STATE: Record<GaugeTone, string | null> = {
-  brass: null,
+const GAUGE_STATE: Record<GaugeTone, string> = {
+  neutral: "neutral",
   pass: "pass",
   fail: "fail",
   warn: "inconclusive",
@@ -118,11 +127,10 @@ function dialArt(angle: number): SvgNode[] {
 
 export function gauge(
   doc: Document,
-  opts: { label: string; value: number; max: number; unit?: string; tone?: GaugeTone; valueText?: string },
+  opts: { label: string; value: number; max: number; counts: GaugeCounts; unit?: string; valueText?: string },
 ): HTMLElement {
   const root = make(doc, "div", "gauge");
-  const state = GAUGE_STATE[opts.tone ?? "brass"];
-  if (state) root.setAttribute("data-state", state);
+  root.setAttribute("data-state", GAUGE_STATE[gaugeColour(opts.value, opts.max, opts.counts)]);
   const valueText = opts.valueText ?? `${opts.value}${opts.unit ? ` ${opts.unit}` : ""} of ${opts.max}`;
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", `${opts.label}: ${valueText}`);
@@ -137,6 +145,20 @@ export function gauge(
     make(doc, "span", undefined, opts.label),
   );
   return root;
+}
+/** A file chip: the short name and its state word are both visible, so the state never rests on colour alone. */
+export function stateChip(doc: Document, opts: { name: string; state: string; title: string }): HTMLElement {
+  const chip = make(doc, "li", "chip state-chip");
+  chip.setAttribute("data-state", opts.state);
+  chip.setAttribute("title", opts.title);
+  const name = make(doc, "span", "chip-name", opts.name);
+  name.setAttribute("aria-hidden", "true");
+  chip.append(
+    name,
+    make(doc, "span", "visually-hidden", `${opts.title}, `),
+    make(doc, "span", "chip-state", opts.state),
+  );
+  return chip;
 }
 export function badge(doc: Document, text: string, tone: BadgeTone): HTMLElement {
   const toneClass = BADGE_CLASS[tone];
