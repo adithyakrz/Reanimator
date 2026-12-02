@@ -84,16 +84,24 @@ async function ensureStagingManifest(dir: string): Promise<void> {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   }
 }
-export function createPackageSource(sandbox: Sandbox): PackageSource {
+/** Installing a package with many dependencies can take far longer than one Sandbox call batch. */
+export const INSTALL_TIMEOUT_MS = 120_000;
+
+export interface PackageSourceOptions {
+  installTimeoutMs?: number;
+}
+
+export function createPackageSource(sandbox: Sandbox, options: PackageSourceOptions = {}): PackageSource {
+  const installTimeoutMs = options.installTimeoutMs ?? INSTALL_TIMEOUT_MS;
   return {
     async acquire(spec, dir) {
       await mkdir(dir, { recursive: true });
       await ensureStagingManifest(dir);
       // Relative prefix: on Windows runNpm rejects backslashes in arguments.
       const args = [...buildInstallArgs(spec.name, spec.version ?? "latest"), "--prefix", "."];
-      const result = await sandbox.runNpm(args, dir);
+      const result = await sandbox.runNpm(args, dir, { overallTimeoutMs: installTimeoutMs });
       if (result.terminatedBy === "overall-timeout") {
-        throw new Error(`npm install timed out for ${formatPackageSpec(spec)}`);
+        throw new Error(`npm install timed out after ${installTimeoutMs / 1000} s for ${formatPackageSpec(spec)}`);
       }
       if (result.exitCode !== 0) {
         if (isNotFoundOutput(result.stderr)) throw new NpmPackageNotFoundError(spec);

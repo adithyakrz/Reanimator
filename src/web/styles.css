@@ -505,6 +505,11 @@ svg.instrument {
   background: var(--crimson);
   color: var(--parchment);
 }
+.badge.plain {
+  border-color: var(--parchment-muted);
+  background: var(--raised);
+  color: var(--parchment);
+}
 .chip {
   display: inline-block;
   margin: 0.15rem;
@@ -1094,6 +1099,9 @@ legend {
 .verdict-inconclusive {
   color: var(--inconclusive);
 }
+.verdict-no-patch {
+  color: var(--parchment);
+}
 .paper {
   background: var(--parchment);
   color: var(--ink);
@@ -1649,6 +1657,21 @@ input[type="radio"] {
 .verdict-banner[data-verdict="inconclusive"] {
   border-left-color: var(--inconclusive);
 }
+.verdict-banner[data-verdict="no-patch"] {
+  border-left-color: var(--parchment-muted);
+}
+.verdict-word.verdict-no-patch {
+  font-size: 2rem;
+  transform: rotate(-2deg);
+}
+.stop-verdict-no-patch {
+  color: var(--parchment);
+  font-weight: 700;
+}
+.stop-verdict-note {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
 .verdict-banner {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1984,6 +2007,9 @@ input[type="radio"] {
   }
   .verdict-word {
     font-size: 2.1rem;
+  }
+  .verdict-word.verdict-no-patch {
+    font-size: 1.5rem;
   }
   .meaning {
     padding: 1rem;
@@ -2636,8 +2662,12 @@ svg text {
 }
 .cert-tone-pass,
 .cert-tone-fail,
-.cert-tone-inconclusive {
+.cert-tone-inconclusive,
+.cert-tone-neutral {
   letter-spacing: 0.08em;
+}
+.cert-value.cert-tone-neutral {
+  color: var(--parchment);
 }
 .cert-value.cert-tone-pass {
   color: var(--pass);
@@ -2707,6 +2737,13 @@ svg text {
   fill: var(--ink-inconclusive);
   stroke: var(--amber);
 }
+.seal-neutral .seal-wax {
+  fill: var(--parchment-panel);
+  stroke: var(--parchment-muted);
+}
+.seal-neutral .seal-ring {
+  stroke: var(--parchment-muted);
+}
 .seal-ring,
 .seal-mark {
   fill: none;
@@ -2757,7 +2794,8 @@ svg text {
   fill: var(--pass);
 }
 .seal-fail .seal-word,
-.seal-inconclusive .seal-word {
+.seal-inconclusive .seal-word,
+.seal-neutral .seal-word {
   fill: var(--parchment);
 }
 .seal-draft .seal-word {

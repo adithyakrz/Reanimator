@@ -4,13 +4,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createPackageSource,
+  INSTALL_TIMEOUT_MS,
   NpmPackageNotFoundError,
   packageDirFor,
 } from "../src/package/package-source.js";
-import { buildInstallArgs, type NpmResult, type Sandbox } from "../src/sandbox/sandbox.js";
+import { buildInstallArgs, type NpmResult, type Sandbox, type SandboxLimits } from "../src/sandbox/sandbox.js";
 
 function fakeSandbox(result: NpmResult, onRun?: (args: string[], cwd: string) => Promise<void>) {
-  const calls: { args: string[]; cwd: string }[] = [];
+  const calls: { args: string[]; cwd: string; limits?: Partial<SandboxLimits> }[] = [];
   const sandbox: Sandbox = {
     async runCalls() {
       throw new Error("not used");
@@ -18,8 +19,8 @@ function fakeSandbox(result: NpmResult, onRun?: (args: string[], cwd: string) =>
     async listExports() {
       throw new Error("not used");
     },
-    async runNpm(args, cwd) {
-      calls.push({ args, cwd });
+    async runNpm(args, cwd, limits) {
+      calls.push({ args, cwd, limits });
       await onRun?.(args, cwd);
       return result;
     },
@@ -99,5 +100,21 @@ describe("PackageSource", () => {
     const err = await createPackageSource(sandbox).acquire({ name: "x" }, dir).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(Error);
     expect(err).not.toBeInstanceOf(NpmPackageNotFoundError);
+  });
+
+  it("gives npm install 120 s by default instead of the 30 s Sandbox batch limit", async () => {
+    const { sandbox, calls } = fakeSandbox({ exitCode: 1, stdout: "", stderr: "x", terminatedBy: "completed" });
+    await createPackageSource(sandbox).acquire({ name: "x" }, dir).catch(() => undefined);
+    expect(INSTALL_TIMEOUT_MS).toBe(120_000);
+    expect(calls[0].limits).toEqual({ overallTimeoutMs: 120_000 });
+  });
+
+  it("uses a configured install timeout and names it when npm runs out of time", async () => {
+    const { sandbox, calls } = fakeSandbox({ exitCode: null, stdout: "", stderr: "", terminatedBy: "overall-timeout" });
+    const err = await createPackageSource(sandbox, { installTimeoutMs: 45_000 })
+      .acquire({ name: "slow", version: "1.0.0" }, dir)
+      .catch((e: unknown) => e);
+    expect(calls[0].limits).toEqual({ overallTimeoutMs: 45_000 });
+    expect((err as Error).message).toBe("npm install timed out after 45 s for slow@1.0.0");
   });
 });

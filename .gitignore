@@ -7,3 +7,7 @@ reanimator-out/
 out*.txt
 *-out.log
 /assets/
+video/
+/video/out/
+/video/in/
+/video/fonts/

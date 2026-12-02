@@ -57,9 +57,12 @@ export interface ReportRow {
   esm: "pass" | "fail";
 }
 
+/** The verdict as the Dashboard shows it. The report keeps `fail` for a stop that needs no patch. */
+export type DisplayVerdict = Verdict | "no-patch";
+
 export interface ReportView {
-  verdictText: "PASS" | "FAIL" | "INCONCLUSIVE";
-  verdictClass: "verdict-pass" | "verdict-fail" | "verdict-inconclusive";
+  verdictText: "PASS" | "FAIL" | "INCONCLUSIVE" | "NO PATCH NEEDED";
+  verdictClass: "verdict-pass" | "verdict-fail" | "verdict-inconclusive" | "verdict-no-patch";
   coverage: string;
   rows: ReportRow[];
   excluded: { functionName: string; reason: string }[];
@@ -69,7 +72,8 @@ export interface ReportView {
   stopNotice: StopNotice | null;
 }
 
-const VERDICT_TEXT = { pass: "PASS", fail: "FAIL", inconclusive: "INCONCLUSIVE" } as const;
+const VERDICT_TEXT = { pass: "PASS", fail: "FAIL", inconclusive: "INCONCLUSIVE", "no-patch": "NO PATCH NEEDED" } as const;
+export const NO_PATCH_RESULT_NOTE = "The JSON report records the verdict as fail, because a stopped run compares nothing.";
 export const RESULT_LABEL = { pass: "Pass", fail: "Fail" } as const;
 export const STATUS_LABEL: Readonly<Record<StepStatus, string>> = {
   pending: "Pending",
@@ -81,7 +85,18 @@ const VERDICT_CLASS = {
   pass: "verdict-pass",
   fail: "verdict-fail",
   inconclusive: "verdict-inconclusive",
+  "no-patch": "verdict-no-patch",
 } as const;
+
+/** A stop because the package already has what the patch would add: both entry points, or ESM only. */
+export function needsNoPatch(stop: Pick<StoppedAt, "step" | "reason" | "code"> | null | undefined): boolean {
+  if (stop === null || stop === undefined) return false;
+  return stopKind(stop) === "no-patch-applied" || isEsmOnlyStop(stop);
+}
+
+export function displayVerdict(report: Pick<EquivalenceReport, "verdict" | "stoppedAt">): DisplayVerdict {
+  return needsNoPatch(report.stoppedAt) ? "no-patch" : report.verdict;
+}
 
 function isFlagged(entry: ScanEntry): boolean {
   return entry.status === "deprecated" || entry.status === "stale";
@@ -157,8 +172,8 @@ function rowFor(p: EquivalenceReport["properties"][number]): ReportRow {
 
 export function reportView(report: EquivalenceReport, jobId = ""): ReportView {
   return {
-    verdictText: VERDICT_TEXT[report.verdict],
-    verdictClass: VERDICT_CLASS[report.verdict],
+    verdictText: VERDICT_TEXT[displayVerdict(report)],
+    verdictClass: VERDICT_CLASS[displayVerdict(report)],
     coverage: `Functions compared: ${report.functionsCompared} of ${report.functionsTotal}`,
     rows: report.properties.map(rowFor),
     excluded: report.excludedFunctions.map((e) => ({ functionName: e.functionName, reason: e.reason })),
@@ -569,7 +584,7 @@ function failMeaning(report: EquivalenceReport): string[] {
   return [which, "The patched package is not verified equivalent. Check the differences under Original vs Patched before you use it."];
 }
 
-function meaningFor(report: EquivalenceReport, verdict: Verdict): string[] {
+function meaningFor(report: EquivalenceReport, verdict: DisplayVerdict): string[] {
   const stop = report.stoppedAt ?? null;
   if (stop !== null) return [stopMeaning(report, stop), BUILD_HELP];
   if (verdict === "pass") {
@@ -590,11 +605,12 @@ function inconclusiveBody(report: EquivalenceReport): string {
   return `no functions were compared: ${ofTotal(excluded, report.functionsTotal, "function")} ${excluded === 1 ? "was" : "were"} excluded because the original did not return the same results on two identical runs.`;
 }
 
-function bannerVerdict(report: EquivalenceReport): Verdict {
+function bannerVerdict(report: EquivalenceReport): DisplayVerdict {
+  if (needsNoPatch(report.stoppedAt)) return "no-patch";
   return report.verdict === "pass" && !(report.functionsCompared >= 1) ? "inconclusive" : report.verdict;
 }
 
-function bannerLines(report: EquivalenceReport, verdict: Verdict): string[] {
+function bannerLines(report: EquivalenceReport, verdict: DisplayVerdict): string[] {
   const stop = report.stoppedAt ?? null;
   if (stop !== null) return [stopSentence(report, stop), "Nothing was compared."];
   if (!(report.functionsCompared >= 1)) return nothingComparedLines(report);
@@ -1030,9 +1046,14 @@ function startTime(summary: JobSummary): number {
   return Number.isNaN(time) ? 0 : time;
 }
 
+function summaryVerdict(summary: JobSummary): DisplayVerdict | null {
+  if (summary.verdict === null) return null;
+  return needsNoPatch(summary.stoppedAt) ? "no-patch" : summary.verdict;
+}
+
 function historyItem(summary: JobSummary): HistoryItemView {
   const id = encodeURIComponent(summary.jobId);
-  const verdict = summary.status === "finished" ? summary.verdict : null;
+  const verdict = summary.status === "finished" ? summaryVerdict(summary) : null;
   return {
     jobId: summary.jobId,
     package: summary.package,
@@ -1054,6 +1075,7 @@ export interface LedgerTotals {
   passes: number;
   failures: number;
   inconclusive: number;
+  noPatch: number;
   errors: number;
   running: number;
   functionsCompared: number;
@@ -1071,8 +1093,8 @@ function sumTotals(summaries: JobSummary[], key: keyof ReportTotals): number {
   return summaries.reduce((sum, s) => sum + (s.status === "finished" ? (s.totals?.[key] ?? 0) : 0), 0);
 }
 
-function finishedWith(verdict: Verdict): (summary: JobSummary) => boolean {
-  return (s) => s.status === "finished" && s.verdict === verdict;
+function finishedWith(verdict: DisplayVerdict): (summary: JobSummary) => boolean {
+  return (s) => s.status === "finished" && summaryVerdict(s) === verdict;
 }
 
 export function ledgerTotals(summaries: JobSummary[]): LedgerTotals {
@@ -1081,6 +1103,7 @@ export function ledgerTotals(summaries: JobSummary[]): LedgerTotals {
     passes: tally(summaries, finishedWith("pass")),
     failures: tally(summaries, finishedWith("fail")),
     inconclusive: tally(summaries, finishedWith("inconclusive")),
+    noPatch: tally(summaries, finishedWith("no-patch")),
     errors: tally(summaries, (s) => s.status === "error"),
     running: tally(summaries, (s) => s.status === "running"),
     functionsCompared: sumTotals(summaries, "functionsCompared"),
@@ -1120,6 +1143,7 @@ export function ledgerSummary(t: LedgerTotals): string {
     [t.passes, "passed"],
     [t.failures, "failed"],
     [t.inconclusive, "inconclusive"],
+    [t.noPatch, "no patch needed"],
     [t.errors, t.errors === 1 ? "error" : "errors"],
     [t.running, "running"],
   ];
@@ -1159,8 +1183,10 @@ export const SHELF_CAP = 24;
 function jarAppearance(summary: JobSummary): Pick<Jar, "state" | "verdictText"> {
   if (summary.status === "running") return { state: "warming", verdictText: "RUNNING" };
   if (summary.status === "error") return { state: "cracked", verdictText: "ERROR" };
-  if (summary.verdict === "pass") return { state: "glow", verdictText: "PASS" };
-  if (summary.verdict === "fail") return { state: "cracked", verdictText: "FAIL" };
+  const verdict = summaryVerdict(summary);
+  if (verdict === "pass") return { state: "glow", verdictText: "PASS" };
+  if (verdict === "no-patch") return { state: "dim", verdictText: VERDICT_TEXT["no-patch"] };
+  if (verdict === "fail") return { state: "cracked", verdictText: "FAIL" };
   return { state: "dim", verdictText: "INCONCLUSIVE" };
 }
 

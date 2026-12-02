@@ -94,7 +94,9 @@ class JobImpl implements Job {
   }
 
   summary(): JobSummary {
-    const totals = this.status === "finished" && this.report !== undefined ? reportTotals(this.report) : null;
+    const report = this.status === "finished" ? this.report : undefined;
+    const totals = report === undefined ? null : reportTotals(report);
+    const stop = report?.stoppedAt ?? null;
     return {
       jobId: this.id,
       package: this.packageSpec,
@@ -102,6 +104,7 @@ class JobImpl implements Job {
       verdict: this.verdict,
       startedAt: this.startedAt,
       totals,
+      stoppedAt: stop === null ? null : { step: stop.step, reason: stop.reason, ...(stop.code === undefined ? {} : { code: stop.code }) },
     };
   }
 

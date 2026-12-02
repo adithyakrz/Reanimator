@@ -27,7 +27,7 @@ flowchart TD
     S --> R2[Report with verdict fail and the stop reason]
 ```
 
-A stopped job still writes `equivalence-report.json` and `.md`. Its verdict is `fail`.
+A stopped job still writes `equivalence-report.json` and `.md`. Its verdict is `fail`. The Dashboard shows a job that stopped because the package already provides both entry points, or is ESM-only, as **NO PATCH NEEDED** instead of FAIL; the report files keep `fail`.
 
 ## Screenshots
 
@@ -197,7 +197,7 @@ Two write-ups are in `docs/`: [benchmark.md](docs/benchmark.md) records resurrec
 
 The Sandbox is not a security boundary. Run Reanimator on untrusted packages only inside a disposable environment such as a container or a virtual machine.
 
-What it does: npm runs with `--ignore-scripts`, so install scripts do not run. Package code runs in a child process, in a throwaway working directory under the system temp folder, with the timeouts above and a 1 MiB output cap. Package code can still read and write your files, use the network and read your credentials. It runs with your user's permissions.
+What it does: npm runs with `--ignore-scripts`, so install scripts do not run. `npm install` has a 120 s limit (`INSTALL_TIMEOUT_MS` in `src/package/package-source.ts`, configurable through `createPackageSource(sandbox, { installTimeoutMs })`); if it runs out, the job ends with "npm install timed out after 120 s". Package code runs in a child process, in a throwaway working directory under the system temp folder, with the timeouts above and a 1 MiB output cap. Package code can still read and write your files, use the network and read your credentials. It runs with your user's permissions.
 
 ## Development
 

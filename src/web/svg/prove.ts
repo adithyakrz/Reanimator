@@ -2,7 +2,8 @@
 import type { SvgNode } from "../components.js";
 import type { StepStatus } from "../../pipeline/events.js";
 import type { EquivalenceReport } from "../../report/report.js";
-import { apparatusCause, fullTimestamp, NO_VERDICT_TEXT, reportView } from "../view-models.js";
+import type { DisplayVerdict, ReportView } from "../view-models.js";
+import { apparatusCause, displayVerdict, fullTimestamp, NO_VERDICT_TEXT, reportView } from "../view-models.js";
 import { path, skull } from "./ornaments.js";
 import { decorative } from "./shared.js";
 
@@ -20,7 +21,7 @@ export const NOT_SEALED = "Not sealed yet";
 export const PENDING = "Pending";
 export const AWAITING_PROVE = "Awaiting Prove";
 
-export type SealTone = "pass" | "fail" | "inconclusive" | "draft";
+export type SealTone = "pass" | "fail" | "inconclusive" | "neutral" | "draft";
 
 export interface CertField {
   key: "package" | "verdict" | "coverage" | "seed" | "cases" | "generated" | "stopped" | "hash";
@@ -35,7 +36,7 @@ export interface CertField {
 
 export interface CertificateView {
   sealed: boolean;
-  verdict: "PASS" | "FAIL" | "INCONCLUSIVE" | null;
+  verdict: ReportView["verdictText"] | null;
   status: string | null;
   fields: CertField[];
   seal: { tone: SealTone; lines: string[] };
@@ -55,7 +56,8 @@ export interface CertificateInput {
   showDisclaimer?: boolean;
 }
 
-const TONE: Record<EquivalenceReport["verdict"], SealTone> = { pass: "pass", fail: "fail", inconclusive: "inconclusive" };
+const TONE: Record<DisplayVerdict, SealTone> = { pass: "pass", fail: "fail", inconclusive: "inconclusive", "no-patch": "neutral" };
+const NO_PATCH_SEAL = ["NO PATCH", "NEEDED"];
 
 export function hashText(hash: HashState): string {
   if (hash.kind === "computing") return HASH_COMPUTING;
@@ -93,7 +95,8 @@ function draft(input: CertificateInput): CertificateView {
 
 function sealed(input: CertificateInput, report: EquivalenceReport): CertificateView {
   const view = reportView(report);
-  const tone = TONE[report.verdict];
+  const shown = displayVerdict(report);
+  const tone = TONE[shown];
   const stopped: CertField[] =
     report.stoppedAt === null || report.stoppedAt === undefined
       ? []
@@ -104,7 +107,7 @@ function sealed(input: CertificateInput, report: EquivalenceReport): Certificate
     status: null,
     fields: [
       { key: "package", label: "Package", value: `${report.package.name}@${report.package.version}`, pending: false, mono: true },
-      { key: "verdict", label: "Verdict", value: view.verdictText, pending: false, tone },
+      { key: "verdict", label: shown === "no-patch" ? "Result" : "Verdict", value: view.verdictText, pending: false, tone },
       { key: "coverage", label: "Functions compared", value: `${report.functionsCompared} of ${report.functionsTotal}`, pending: false },
       { key: "seed", label: "Seed", value: `${report.seed} (${report.seedSource})`, pending: false, mono: true },
       { key: "cases", label: "Cases per property", value: String(report.casesPerProperty), pending: false },
@@ -112,7 +115,7 @@ function sealed(input: CertificateInput, report: EquivalenceReport): Certificate
       ...stopped,
       { key: "hash", label: "Report hash", value: hashText(input.hash), pending: input.hash.kind !== "ready", mono: input.hash.kind === "ready" },
     ],
-    seal: { tone, lines: [view.verdictText] },
+    seal: { tone, lines: shown === "no-patch" ? NO_PATCH_SEAL : [view.verdictText] },
     disclaimer: input.showDisclaimer === false ? null : report.disclaimer,
     hash: input.hash,
   };
@@ -151,8 +154,8 @@ function sealMark(tone: SealTone): SvgNode[] {
 }
 
 function sealWords(tone: SealTone, lines: string[]): SvgNode[] {
-  const long = lines.some((line) => line.length > 8);
-  const top = tone === "draft" ? 57 : 77;
+  const long = tone === "neutral" || lines.some((line) => line.length > 8);
+  const top = tone === "draft" || tone === "neutral" ? 57 : 77;
   return lines.map((text, i): SvgNode => ({
     tag: "text",
     attrs: { x: SEAL_C, y: top + i * 15, class: `seal-word${long ? " seal-word-long" : ""}`, "text-anchor": "middle" },

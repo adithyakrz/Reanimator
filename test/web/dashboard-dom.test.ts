@@ -745,6 +745,16 @@ describe("Dashboard history, job views and logs", () => {
     ]);
   });
 
+  it("shows a neutral NO PATCH NEEDED badge for an already-dual stop and keeps FAIL for other stops", async () => {
+    const dual = { ...summary("ff", "uuid@9.0.1", "finished", "fail"), stoppedAt: { step: "patch", reason: "already dual", code: "already-dual" } };
+    const native = { ...summary("gg", "opencv", "finished", "fail"), stoppedAt: { step: "analyze", reason: "native", code: "native-addon" } };
+    const verdicts = columnOf(await openLedger([dual, native]), 2).map((c) => c.children[0]!);
+    expect(verdicts.map((v) => [v.textContent, v.className]).sort()).toEqual([
+      ["FAIL", "badge fail"],
+      ["NO PATCH NEEDED", "badge plain"],
+    ]);
+  });
+
   it("shows relative start times with the full timestamp in title and datetime", async () => {
     const times = columnOf(await openLedger(), 3).map((c) => c.find((e) => e.tag === "time")[0]!);
     expect(times.map((t) => t.textContent)).toEqual(["1 day ago", "2 days ago", "3 days ago", "4 days ago", "5 days ago"]);
@@ -1868,6 +1878,22 @@ describe("Revived package section", () => {
     expect(details.find((e) => e.tag === "button" && e.textContent === "Copy")).toHaveLength(1);
   });
 
+  it("shows an already-dual stop as a neutral NO PATCH NEEDED stamp and result, not FAIL", async () => {
+    const stoppedAt = { step: "patch", reason: "The package already ships both import and require entry points; there is nothing to patch (already dual).", code: "already-dual" };
+    const view = await openReport({ ...report, verdict: "fail", functionsCompared: 0, stoppedAt }, null);
+    const banner = view.find((e) => e.className === "verdict-banner")[0]!;
+    expect(banner.attributes["data-verdict"]).toBe("no-patch");
+    const word = banner.find((e) => e.className.startsWith("verdict-word"))[0]!;
+    expect([word.textContent, word.className]).toEqual(["NO PATCH NEEDED", "verdict-word verdict-no-patch"]);
+    expect(banner.textContent).not.toContain("FAIL");
+    const block = view.find((e) => e.className === "state-block stop-notice stop-no-patch-applied")[0]!;
+    expect(block.find((e) => e.className.startsWith("stop-verdict")).map((p) => p.textContent)).toEqual([
+      "Result: NO PATCH NEEDED",
+      "The JSON report records the verdict as fail, because a stopped run compares nothing.",
+    ]);
+    expect(view.textContent).not.toContain("Verdict: FAIL");
+  });
+
   it("shows an ESM-only stop with its own message and no technical details", async () => {
     const stoppedAt = { step: "analyze", reason: "The package is already ESM-only.", code: "esm-only" };
     const view = await openReport({ ...report, verdict: "fail", functionsCompared: 0, stoppedAt, disclaimer: "Random testing is evidence of equivalence, not formal proof." }, null);
@@ -2029,13 +2055,23 @@ describe("Prove certificate", () => {
     expect(css).not.toMatch(/\.seal-[\w-]+[^{]*\{[^}]*var\(--accent\)/);
   });
 
-  it("shows the stop as a field and a FAIL seal on a stopped report", async () => {
+  it("shows an already-dual stop as a field and a neutral NO PATCH NEEDED seal", async () => {
     const stopped = { ...fullReport, verdict: "fail", functionsCompared: 0, stoppedAt: { step: "patch", reason: "Package uuid is already dual" } };
     const cert = await open(stopped, "report");
     const rows = fields(cert);
     expect(valueOf(rows.stopped!).textContent).toBe("Stopped at Patch: Package uuid is already dual.");
+    expect(sealOf(cert).attributes["data-tone"]).toBe("neutral");
+    expect(sealOf(cert).find((e) => e.tag === "text").map((t) => t.textContent)).toEqual(["NO PATCH", "NEEDED"]);
+    expect(sealOf(cert).find((e) => String(e.attributes.class ?? "").includes("skull"))).toHaveLength(0);
+    expect(rows.verdict!.find((e) => e.tag === "dt")[0]!.textContent).toBe("Result");
+    expect(valueOf(rows.verdict!).textContent).toBe("NO PATCH NEEDED");
+  });
+
+  it("keeps the FAIL seal for a stop that is not a no-patch case", async () => {
+    const stopped = { ...fullReport, verdict: "fail", functionsCompared: 0, stoppedAt: { step: "analyze", reason: "native", code: "native-addon" } };
+    const cert = await open(stopped, "report");
     expect(sealOf(cert).attributes["data-tone"]).toBe("fail");
-    expect(valueOf(rows.verdict!).textContent).toBe("FAIL");
+    expect(valueOf(fields(cert).verdict!).textContent).toBe("FAIL");
   });
 
   it("leaves the Disclaimer off the report page certificate and keeps it on the progress page", async () => {

@@ -98,4 +98,25 @@ describe("Property 54: Report totals equal the report sums", () => {
       { numRuns: 100 },
     );
   });
+
+  it("JobRunner.list carries the stop step, reason and code of a finished job, and null otherwise", async () => {
+    await fc.assert(
+      fc.asyncProperty(report, async (r) => {
+        const runner = createJobRunner((o: ResurrectOptions) => {
+          o.onEvent?.({ type: "done", verdict: r.verdict, reportPaths: { json: "r.json", markdown: "r.md" } });
+          return Promise.resolve({ report: r, jobDir: "dir" });
+        });
+        const job = runner.start("a@1.0.0", options);
+        await settle(() => job?.finished === true);
+        const stop = r.stoppedAt;
+        const expected = stop === null ? null : { step: stop.step, reason: stop.reason, ...(stop.code === undefined ? {} : { code: stop.code }) };
+        expect(runner.list()[0]?.stoppedAt).toEqual(expected);
+
+        const runningRunner = createJobRunner(() => new Promise(() => undefined));
+        runningRunner.start("a@1.0.0", options);
+        expect(runningRunner.list()[0]?.stoppedAt).toBeNull();
+      }),
+      { numRuns: 100 },
+    );
+  });
 });

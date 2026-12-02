@@ -23,7 +23,7 @@ export interface SvgNode {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-export type BadgeTone = "pass" | "fail" | "warn" | "neutral";
+export type BadgeTone = "pass" | "fail" | "warn" | "neutral" | "plain";
 export type GaugeTone = GaugeColour;
 export type ButtonTone = "primary" | "quiet" | "danger" | "strong";
 
@@ -32,6 +32,7 @@ const BADGE_CLASS: Record<BadgeTone, string | null> = {
   fail: "fail",
   warn: "inconclusive",
   neutral: null,
+  plain: "plain",
 };
 
 const GAUGE_STATE: Record<GaugeTone, string> = {

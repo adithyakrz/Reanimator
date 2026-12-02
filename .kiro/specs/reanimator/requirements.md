@@ -47,7 +47,8 @@ Each requirement carries a priority label directly under its heading. Implementa
 - **Non_Deterministic_Function**: A function whose results differ between two runs of the Original_Version using the same Pinned_Seed inputs.
 - **Sandbox**: The component that runs package code in a child process with the limits defined in Requirement 7.
 - **Per_Call_Timeout**: The maximum time for one function call in the Sandbox, 5 seconds.
-- **Overall_Timeout**: The maximum time for one Sandbox execution, 30 seconds.
+- **Overall_Timeout**: The maximum time for one Sandbox execution, 30 seconds. An npm install uses the Install_Timeout instead.
+- **Install_Timeout**: The maximum time for the npm install of a package, 120 seconds by default and configurable.
 - **Output_Size_Cap**: The maximum number of bytes of output captured from a Sandbox child process, 1 MiB.
 - **Equivalence_Report**: The output of the Prover and report generator containing the verdict, properties, Cases, per-entry-point results, and disclaimer.
 - **Verdict**: The value "pass", "fail", or "inconclusive" in the Equivalence_Report.
@@ -211,7 +212,7 @@ Each requirement carries a priority label directly under its heading. Implementa
 #### Acceptance Criteria
 
 1. THE Sandbox SHALL execute all code from the Original_Version and the Patched_Version in a child process separate from the Reanimator process.
-2. THE Sandbox SHALL terminate a child process that runs longer than the Overall_Timeout of 30 seconds.
+2. THE Sandbox SHALL terminate a child process that runs longer than the Overall_Timeout of 30 seconds, except an npm install, which it SHALL terminate when it runs longer than the Install_Timeout of 120 seconds.
 3. THE Sandbox SHALL terminate a function call that runs longer than the Per_Call_Timeout of 5 seconds and report the call as a Timeout_Case.
 4. THE Sandbox SHALL capture at most the Output_Size_Cap of output from a child process and discard any additional output.
 5. WHEN the Sandbox obtains a package from the npm registry, THE Sandbox SHALL disable install lifecycle scripts.
@@ -366,7 +367,7 @@ Each requirement carries a priority label directly under its heading. Implementa
 33. IF a Resurrection_Job stops at the Analyze step because the package has no testable exports, THEN THE Progress_View and THE Report_View SHALL display a Stop_Notice that states no testable exports were found.
 34. IF a Resurrection_Job stops at the Patch step because the Original_Version is already a Dual_Package, THEN THE Progress_View and THE Report_View SHALL display a Stop_Notice that begins with "No patch applied" and states that the package already provides both entry points.
 35. IF a Resurrection_Job stops for any other reason, THEN THE Report_View SHALL display a Stop_Notice that names the step that stopped and the reason.
-36. WHEN the Equivalence_Report has stoppedAt set, THE Report_View SHALL display the Stop_Notice together with the Verdict and the Disclaimer.
+36. WHEN the Equivalence_Report has stoppedAt set, THE Report_View SHALL display the Stop_Notice together with the Verdict and the Disclaimer. WHEN the stop is because the Original_Version is already a Dual_Package or is ESM-only, THE Dashboard (Progress_View, Report_View, and History_List) SHALL show "NO PATCH NEEDED" in a neutral, non-status color in place of "FAIL", and the Stop_Notice SHALL state that the Equivalence_Report records the Verdict as fail. The Equivalence_Report itself SHALL keep the Verdict `fail`.
 37. THE Report_View SHALL provide a link back to the Graveyard and a link to start a new resurrection that shows the Graveyard with the Resurrect_Form focused.
 38. THE Dashboard SHALL display the Disclaimer on every Report_View, including a Report_View restored from the local web server and a Report_View of a stopped job.
 39. THE Dashboard SHALL display the Verdict "PASS" only for an Equivalence_Report whose Verdict is "pass", which Requirement 8.2 limits to reports with Functions_Compared of at least 1.

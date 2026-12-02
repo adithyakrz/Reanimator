@@ -84,6 +84,7 @@ import {
   ledgerSummary,
   ledgerTotals,
   logLines,
+  NO_PATCH_RESULT_NOTE,
   NO_VERDICT_TEXT,
   relativeTime,
   shelfGauges,
@@ -192,6 +193,7 @@ const VERDICT_TONE: Record<ReportView["verdictClass"], BadgeTone> = {
   "verdict-pass": "pass",
   "verdict-fail": "fail",
   "verdict-inconclusive": "warn",
+  "verdict-no-patch": "plain",
 };
 
 export type Route =
@@ -1136,9 +1138,10 @@ export function startApp(env: AppEnv): void {
 
   const bannerBlock = (banner: VerdictBanner): HTMLElement => {
     const block = el(doc, "div", undefined, "verdict-banner");
-    block.setAttribute("data-verdict", banner.verdictText.toLowerCase());
+    const noPatch = banner.verdictClass === "verdict-no-patch";
+    block.setAttribute("data-verdict", noPatch ? "no-patch" : banner.verdictText.toLowerCase());
     const stamp = el(doc, "p", undefined, "verdict-stamp");
-    stamp.append(el(doc, "span", "Verdict: ", "visually-hidden"), el(doc, "span", banner.verdictText, `verdict-word ${banner.verdictClass}`));
+    stamp.append(el(doc, "span", noPatch ? "Result: " : "Verdict: ", "visually-hidden"), el(doc, "span", banner.verdictText, `verdict-word ${banner.verdictClass}`));
     const seen = new Set<string>();
     const lines = el(doc, "div", undefined, "verdict-lines");
     lines.append(...banner.lines.map((line) => termParagraph(line, "verdict-line", seen)));
@@ -1175,7 +1178,10 @@ export function startApp(env: AppEnv): void {
   const stopNoticeBlock = (report: EquivalenceReport, view: ReportView, page: Page): HTMLElement => {
     const stop = report.stoppedAt as NonNullable<EquivalenceReport["stoppedAt"]>;
     const notice = describeStop(stop, report.package.name);
-    const extra = [el(doc, "p", `Verdict: ${view.verdictText}`, "stop-verdict")];
+    const extra =
+      view.verdictClass === "verdict-no-patch"
+        ? [el(doc, "p", `Result: ${view.verdictText}`, "stop-verdict stop-verdict-no-patch"), el(doc, "p", NO_PATCH_RESULT_NOTE, "stop-verdict-note")]
+        : [el(doc, "p", `Verdict: ${view.verdictText}`, "stop-verdict")];
     if (page === "progress") extra.push(el(doc, "p", view.disclaimer, "disclaimer"));
     return failureState(notice.message, notice.detail, `stop-notice stop-${notice.kind}`, ...extra);
   };

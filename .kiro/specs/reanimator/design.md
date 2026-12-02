@@ -343,6 +343,7 @@ Design details:
 - **Load error.** If the module fails to load, the child sends `load-error` and every case gets that outcome without respawns.
 - **Output cap.** Child stdout and stderr go through `CappedCollector`. Extra bytes are discarded and `outputTruncated` is set. Return values travel over IPC and are separately limited to 64 KiB each by the codec (`oversize` marker).
 - **Install scripts.** `runNpm` is only called by `PackageSource`, which builds arguments with `buildInstallArgs`. The `--ignore-scripts` flag is always present.
+- **Install timeout.** `PackageSource` passes `{ overallTimeoutMs: installTimeoutMs }` to `runNpm`, with `INSTALL_TIMEOUT_MS = 120_000` as the default (`createPackageSource(sandbox, { installTimeoutMs })`). A package with many dependencies can need more than the 30 s Overall_Timeout to install, especially while other processes load the machine. `npm pack` keeps the 30 s default.
 - **Test hooks.** `SandboxLimits` can be lowered by tests (for example 100 ms per call). The defaults in `DEFAULT_LIMITS` are the values from the requirements.
 - **Documentation.** The CLI prints this warning to standard error for every `resurrect`, and the README repeats it: *The Sandbox is not a security boundary. Run Reanimator on untrusted packages only inside a disposable environment such as a container or a virtual machine.*
 
@@ -1742,7 +1743,7 @@ The prework analysis produced more candidate properties than are worth keeping. 
 | Report opened while the job runs | Snapshot has no report and status `running` | "The report is not ready" message with a link to the Progress_View | n/a |
 | Job ended with an error and no report | Snapshot status `error` | Message with the error text and a link to the Graveyard | n/a |
 | History request fails | `GET /api/jobs` fails or returns an error | The History_List shows the `describeApiError` message; the rest of the Graveyard keeps working | n/a |
-| Job stopped: package not found, no testable exports, or already dual | `describeStop` on the stop step and reason | Stop_Notice in the Progress_View and Report_View; the Verdict stays `fail` and the Disclaimer stays visible | 1 (CLI unchanged) |
+| Job stopped: package not found, no testable exports, or already dual | `describeStop` on the stop step and reason | Stop_Notice in the Progress_View and Report_View; the Verdict stays `fail` and the Disclaimer stays visible. For an already-dual or ESM-only stop, `displayVerdict` returns `no-patch`: the banner stamp, the certificate field and seal, the ledger badge and the shelf jar read "NO PATCH NEEDED" in parchment (not crimson), and the Stop_Notice adds that the report records verdict fail. `JobSummary.stoppedAt` carries the stop to the ledger | 1 (CLI unchanged) |
 | Mismatch value is large or contains markup | `formatWire` and `textContent` | Value shortened at 500 characters and shown as text, never as HTML | n/a |
 
 | Asset path escapes the web root, has a bad percent escape, a NUL, or a backslash, or has an unsupported type | `resolveAsset` returns `null` | `404`, never `500` | n/a |

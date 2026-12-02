@@ -65,7 +65,9 @@ describe("report banner for coded stops", () => {
     const load = verdictBanner(stopped("analyze", "The package could not be loaded.", "load-failed", "TypeError: boom"));
     expect(load.lines).toEqual([LOAD_FAILED_MESSAGE, "Nothing was compared."]);
     expect(load.text).not.toContain("TypeError");
-    for (const b of [native, esm, load]) expect(b.verdictText).toBe("FAIL");
+    for (const b of [native, load]) expect(b.verdictText).toBe("FAIL");
+    expect(esm.verdictText).toBe("NO PATCH NEEDED");
+    expect(esm.verdictClass).toBe("verdict-no-patch");
   });
 
   it("explains the native stop under What this means and Revived package", () => {

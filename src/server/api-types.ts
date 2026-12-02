@@ -1,6 +1,6 @@
 import type { PatchSummary } from "../patcher/tree-diff.js";
 import type { StepName, StepStatus } from "../pipeline/events.js";
-import type { EquivalenceReport, StopCode, Verdict } from "../report/report.js";
+import type { EquivalenceReport, StopCode, StoppedAt, Verdict } from "../report/report.js";
 
 export type JobStatus = "running" | "finished" | "error";
 
@@ -19,6 +19,8 @@ export interface JobSummary {
   verdict: Verdict | null;
   startedAt: string;
   totals: ReportTotals | null;
+  /** Where a finished run stopped, so the ledger can tell a run that needs no patch from a failure. */
+  stoppedAt?: Pick<StoppedAt, "step" | "reason" | "code"> | null;
 }
 
 export interface StepSnapshot {
