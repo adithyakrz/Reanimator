@@ -78,7 +78,9 @@ export function buildInstallArgs(name: string, version: string): string[] {
 }
 
 const RUNNER_PATH = path.join(__dirname, "runner.cjs");
+/** Children without an IPC channel (npm) only need their stdio; 'close' normally comes first. */
 const EXIT_GRACE_MS = 200;
+export const IPC_DRAIN_FALLBACK_MS = 5_000;
 const FINISH_GRACE_MS = 1_000;
 /** Extra time for the first call after a spawn, covering child startup and module load. */
 const STARTUP_GRACE_MS = 5_000;
@@ -129,17 +131,56 @@ function newCollectors(limits: SandboxLimits): Collectors {
   return { out: new CappedCollector(limits.outputCapBytes), err: new CappedCollector(limits.outputCapBytes) };
 }
 
-function watchClose(child: ChildProcess): Promise<Exit> {
+/**
+ * Resolves once the child has exited and its IPC channel has disconnected. Node emits 'disconnect' only after every
+ * message read from the channel, so results the child sent before exiting are never lost. The 'exit' event can arrive
+ * well before the host has read the channel; a host that resolved on a short timer after 'exit' recorded unsent
+ * cases as crashes whenever its event loop was busy. The fallback covers a channel kept open by a grandchild process,
+ * and defers to setImmediate so data waiting on the channel is read first.
+ */
+export function watchClose(child: ChildProcess): Promise<Exit> {
   return new Promise((resolve) => {
+    const ipc = child.connected === true;
     let exit: Exit | undefined;
-    const done = () => resolve(exit ?? { code: null, signal: null });
+    let exited = false;
+    let disconnected = false;
+    let activity = 0;
+    let fallback: NodeJS.Timeout | undefined;
+    const done = () => {
+      clearTimeout(fallback);
+      resolve(exit ?? { code: null, signal: null });
+    };
+    // Counts idle time on the channel, not time since exit: a busy host can take many seconds to read results that
+    // are still arriving. The check runs in setImmediate so the poll phase reads any waiting data first.
+    const armFallback = () => {
+      clearTimeout(fallback);
+      fallback = setTimeout(() => {
+        const seen = activity;
+        setImmediate(() => (activity === seen ? done() : armFallback()));
+      }, IPC_DRAIN_FALLBACK_MS);
+      fallback.unref();
+    };
+    child.on("message", () => {
+      activity++;
+      if (exited && !disconnected) armFallback();
+    });
     child.once("error", () => {
       exit ??= { code: null, signal: null };
       done();
     });
+    child.once("disconnect", () => {
+      disconnected = true;
+      if (exited) done();
+    });
     child.once("exit", (code, signal) => {
       exit = { code, signal };
-      setTimeout(done, EXIT_GRACE_MS).unref();
+      exited = true;
+      if (!ipc) {
+        setTimeout(done, EXIT_GRACE_MS).unref();
+        return;
+      }
+      if (disconnected) done();
+      else armFallback();
     });
     child.once("close", done);
   });
