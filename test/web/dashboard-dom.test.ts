@@ -1317,10 +1317,21 @@ describe("Live run section on the Progress_View", () => {
     expect(card("analyze").attributes["aria-current"]).toBe("step");
     expect(card("analyze").find((e) => e.tag === "svg")[0]!.attributes["data-state"]).toBe("running");
     await emit(step("analyze", "succeeded", 3), step("test", "running", 3), step("test", "succeeded", 5), step("patch", "running", 5));
-    await emit(step("patch", "failed", 6, "Package uuid is already dual."));
+    await emit(step("patch", "failed", 6, "The ESM entry point is missing export names: a, b."));
     expect(STEPS.map((s) => textOf(card(s), "stage-state"))).toEqual(["Done", "Done", "Failed", "Waiting"]);
     expect(card("patch").find((e) => e.tag === "svg")[0]!.attributes["data-state"]).toBe("failed");
     expect(card("test").find((e) => e.tag === "svg")[0]!.attributes["data-state"]).toBe("succeeded");
+  });
+
+  it("shows an already-dual Patch stop as a settled stage with an intact gravestone, not a failure", async () => {
+    const { card, emit } = await openRun();
+    await emit(step("analyze", "running", 1), step("analyze", "succeeded", 2), step("patch", "running", 3));
+    await emit(step("patch", "failed", 4, "Package uuid is already dual."));
+    expect(card("patch").attributes["data-state"]).toBe("settled");
+    expect(textOf(card("patch"), "stage-state")).toBe("No patch needed");
+    const stone = card("patch").find((e) => e.tag === "svg")[0]!;
+    expect(stone.attributes["data-state"]).toBe("settled");
+    expect(stone.find((e) => /grave-(crack|skull)/.test(String(e.attributes.class ?? "")))).toHaveLength(0);
   });
 
   it("describes what an active stage does and reveals its summary lines only once it succeeds", async () => {
@@ -1410,7 +1421,7 @@ describe("Live run section on the Progress_View", () => {
     expect(textOf(view, "apparatus-state")).toBe("Test is running.");
   });
 
-  it("names the stage and the reason of a StopJob failure, with links to the report and a new resurrection", async () => {
+  it("shows an already-dual stop as a neutral No patch needed block, with links to the report and a new resurrection", async () => {
     const reason = "The package already provides both CommonJS and ESM entry points (already dual).";
     const stopped = {
       ...report,
@@ -1419,7 +1430,7 @@ describe("Live run section on the Progress_View", () => {
       disclaimer: "Random testing is evidence, not formal proof.",
       stoppedAt: { step: "patch", reason },
     };
-    const { live, emit } = await openRun({ ...runningSnapshot, package: "uuid@9.0.1", report: stopped });
+    const { view, live, emit } = await openRun({ ...runningSnapshot, package: "uuid@9.0.1", report: stopped });
     await emit(
       step("analyze", "running", 1),
       step("analyze", "succeeded", 2),
@@ -1429,18 +1440,36 @@ describe("Live run section on the Progress_View", () => {
       step("patch", "failed", 4, reason),
       done("inconclusive"),
     );
-    const block = live().find((e) => e.className.startsWith("run-failure "))[0]!;
-    expect(block.attributes.role).toBe("alert");
-    expect(textOf(block, "run-failure-text")).toBe(
-      "Failed at Patch: No patch applied: the package already provides both CommonJS and ESM entry points.",
-    );
-    expect(block.find((e) => (e.attributes.class ?? "").includes("state-failed"))).toHaveLength(1);
-    expect(block.find((e) => (e.attributes.class ?? "").includes("state-skull"))).toHaveLength(1);
+    expect(live().find((e) => e.className.startsWith("run-failure "))).toHaveLength(0);
+    const block = live().find((e) => e.className.startsWith("run-stop "))[0]!;
+    expect(block.className).toBe("run-stop run-no-patch stop-no-patch-applied");
+    expect(block.attributes.role).toBe("status");
+    expect(textOf(block, "run-failure-text")).toBe("No patch needed: the package already provides both CommonJS and ESM entry points.");
+    expect(block.textContent).not.toMatch(/Failed/);
+    expect(block.find((e) => (e.attributes.class ?? "").includes("state-settled"))).toHaveLength(1);
+    expect(block.find((e) => /state-(skull|crack|failed)/.test(e.attributes.class ?? ""))).toHaveLength(0);
     expect(block.find((e) => e.tag === "details")).toHaveLength(0);
     expect(linksIn(block)).toEqual([
       ["View report", "#/report/job1"],
       ["Start a new resurrection", "#/resurrect"],
     ]);
+    const apparatus = view.find((e) => e.tag === "svg" && String(e.attributes.class ?? "").includes("instrument-apparatus"))[0]!;
+    expect(apparatus.attributes["data-state"]).toBe("settled");
+    const plate = apparatus.find((e) => String(e.attributes.class ?? "").includes("nameplate-text"))[0]!;
+    expect([plate.textContent, plate.attributes.class]).toEqual(["No patch needed", "nameplate-text nameplate-neutral nameplate-long"]);
+    const patchTube = apparatus.find((e) => e.attributes["data-step"] === "patch")[0]!;
+    expect(patchTube.attributes["data-status"]).toBe("settled");
+    expect(patchTube.find((e) => /tube-(skull|crack)/.test(String(e.attributes.class ?? "")))).toHaveLength(0);
+    expect(apparatus.find((e) => String(e.attributes.class ?? "").includes("apparatus-skull"))).toHaveLength(0);
+  });
+
+  it("keeps a missing-exports Patch stop as a cracked failure with a skull", async () => {
+    const { live, emit } = await openRun();
+    await emit(step("patch", "running", 1), step("patch", "failed", 2, "The ESM entry point is missing export names: a."));
+    const block = live().find((e) => e.className.startsWith("run-failure "))[0]!;
+    expect(block.attributes.role).toBe("alert");
+    expect(textOf(block, "run-failure-text")).toBe("Failed at Patch: The ESM entry point is missing export names: a.");
+    expect(block.find((e) => (e.attributes.class ?? "").includes("state-skull"))).toHaveLength(1);
   });
 
   it("uses the raw reason for a stop kind without a known message", async () => {
@@ -1556,9 +1585,19 @@ describe("Live run section on the Progress_View", () => {
   });
   const techDetails = (root: FakeElement): FakeElement[] => root.find((e) => e.className === "tech-details");
 
+  it("shows an ESM-only stop as a neutral No patch needed block without a skull", async () => {
+    const { live, emit } = await openRun();
+    await emit(step("analyze", "running", 1), coded("esm-only"));
+    const block = live().find((e) => e.className === "run-stop run-no-patch stop-esm-only")[0]!;
+    expect(block.attributes.role).toBe("status");
+    expect(textOf(block, "run-failure-text")).toBe(
+      "No patch needed: the package is already ESM-only; Reanimator only patches CommonJS-only packages.",
+    );
+    expect(block.find((e) => /state-(skull|crack)/.test(e.attributes.class ?? ""))).toHaveLength(0);
+  });
+
   it.each([
     ["native-addon", "Failed at Analyze: This package contains native code and can't be analyzed."],
-    ["esm-only", "Failed at Analyze: Already ESM-only, nothing to patch."],
     ["load-failed", "Failed at Analyze: The package could not be loaded in the sandbox, so its exports could not be read."],
   ])("shows the cracked-experiment failure state for a %s stop", async (code, text) => {
     const { live, emit } = await openRun();
@@ -1797,8 +1836,10 @@ describe("Report page summary, comparison table, labels and gauges", () => {
   it("names the failing stage and reason, or the main cause, in the apparatus sentence", async () => {
     const stopped = await openReport(stoppedReport);
     expect(byClass(stopped, "apparatus-state")[0]!.textContent).toBe(
-      "Stopped at Patch: The package already provides both CommonJS and ESM entry points (already dual).",
+      "No patch needed: the package already provides both CommonJS and ESM entry points.",
     );
+    const native = await openReport({ ...stoppedReport, stoppedAt: { step: "analyze", reason: "Native addon.", code: "native-addon" } });
+    expect(byClass(native, "apparatus-state")[0]!.textContent).toBe("Stopped at Analyze: Native addon.");
     const failed = await openReport(failingReport);
     expect(byClass(failed, "apparatus-state")[0]!.textContent).toBe("Failed: 1 of 2 functions behaved differently.");
     expect(failed.textContent).not.toContain("The verdict is fail");
@@ -1886,12 +1927,23 @@ describe("Revived package section", () => {
     const word = banner.find((e) => e.className.startsWith("verdict-word"))[0]!;
     expect([word.textContent, word.className]).toEqual(["NO PATCH NEEDED", "verdict-word verdict-no-patch"]);
     expect(banner.textContent).not.toContain("FAIL");
-    const block = view.find((e) => e.className === "state-block stop-notice stop-no-patch-applied")[0]!;
+    const block = view.find((e) => e.className === "state-block stop-notice stop-no-patch-applied stop-settled")[0]!;
+    expect(block.attributes.role).toBe("status");
+    expect(block.find((e) => /state-(skull|crack)/.test(e.attributes.class ?? ""))).toHaveLength(0);
     expect(block.find((e) => e.className.startsWith("stop-verdict")).map((p) => p.textContent)).toEqual([
       "Result: NO PATCH NEEDED",
       "The JSON report records the verdict as fail, because a stopped run compares nothing.",
     ]);
     expect(view.textContent).not.toContain("Verdict: FAIL");
+    const compared = view.find((e) => e.className === "gauge" && String(e.attributes["aria-label"]).startsWith("Functions compared"))[0]!;
+    expect(compared.attributes["data-state"]).toBe("settled");
+  });
+
+  it("keeps the Functions compared gauge as a failure on a native-addon stop", async () => {
+    const stoppedAt = { step: "analyze", reason: "native", code: "native-addon" };
+    const view = await openReport({ ...report, verdict: "fail", functionsCompared: 0, functionsTotal: 3, stoppedAt }, null);
+    const compared = view.find((e) => e.className === "gauge" && String(e.attributes["aria-label"]).startsWith("Functions compared"))[0]!;
+    expect(compared.attributes["data-state"]).toBe("fail");
   });
 
   it("shows an ESM-only stop with its own message and no technical details", async () => {
@@ -1901,7 +1953,7 @@ describe("Revived package section", () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^Already ESM.*-only, nothing to patch\.$/);
     expect(lines[1]).toBe("Nothing was compared.");
-    const block = view.find((e) => e.className === "state-block stop-notice stop-esm-only")[0]!;
+    const block = view.find((e) => e.className === "state-block stop-notice stop-esm-only stop-settled")[0]!;
     expect(block.find((e) => e.className === "state-message")[0]!.textContent).toBe("Already ESM-only, nothing to patch.");
     expect(block.find((e) => e.className === "tech-details")).toHaveLength(0);
   });

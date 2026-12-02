@@ -2,7 +2,8 @@
 import type { SvgNode } from "../components.js";
 import type { StepName } from "../../report/report.js";
 
-export type GraveState = "dormant" | "running" | "failed" | "succeeded";
+/** `settled`: the step stopped because nothing was missing; an intact stone with no crack or skull. */
+export type GraveState = "dormant" | "running" | "failed" | "succeeded" | "settled";
 
 export function path(d: string, className: string, extra: Record<string, string | number> = {}): SvgNode {
   return { tag: "path", attrs: { d, class: className, ...extra } };
@@ -76,6 +77,7 @@ const STATE_MARK: Record<GraveState, string> = {
   running: "M30 80 H50 M34 84 H46",
   failed: "",
   succeeded: "M33 80 L38 85 L48 75",
+  settled: "M30 78 H50 M30 84 H50",
 };
 
 /** A gravestone for one pipeline step. Its state drives the stone, glow, crack and mark. */

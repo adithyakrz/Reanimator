@@ -98,6 +98,25 @@ export function displayVerdict(report: Pick<EquivalenceReport, "verdict" | "stop
   return needsNoPatch(report.stoppedAt) ? "no-patch" : report.verdict;
 }
 
+/** A failed step whose stop only means the package needs no patch. */
+export function isNoPatchStep(step: StepName, state: StepState): boolean {
+  if (state.status !== "failed") return false;
+  return needsNoPatch({ step, reason: state.reason ?? "", ...(state.code === undefined ? {} : { code: state.code }) });
+}
+
+export function noPatchStep(progress: ProgressState): StepName | null {
+  if (progress.error !== undefined) return null;
+  return STEP_ORDER.find((step) => isNoPatchStep(step, progress.steps[step])) ?? null;
+}
+
+export const NO_PATCH_LABEL = "No patch needed";
+
+export function noPatchSentence(step: StepName, state: StepState): string {
+  const stop = { step, reason: state.reason ?? "", ...(state.code === undefined ? {} : { code: state.code }) };
+  if (isEsmOnlyStop(stop)) return `${NO_PATCH_LABEL}: the package is already ESM-only; Reanimator only patches CommonJS-only packages.`;
+  return `${NO_PATCH_LABEL}: the package already provides both CommonJS and ESM entry points.`;
+}
+
 function isFlagged(entry: ScanEntry): boolean {
   return entry.status === "deprecated" || entry.status === "stale";
 }
@@ -887,7 +906,7 @@ export interface Station {
 }
 
 export type AliveLamp = "unlit" | "lit" | "cracked" | "sputtering";
-export type ApparatusState = "dormant" | "charging" | "discharging" | "alive" | "failed" | "inconclusive";
+export type ApparatusState = "dormant" | "charging" | "discharging" | "alive" | "failed" | "inconclusive" | "settled";
 
 const STATION_STATE = { pending: "idle", running: "active", succeeded: "done", failed: "failed" } as const;
 export const STEP_LABEL: Readonly<Record<StepName, string>> = { analyze: "Analyze", test: "Test", patch: "Patch", prove: "Prove" };
@@ -898,6 +917,7 @@ const LAMP_FOR_STATE: Record<ApparatusState, AliveLamp> = {
   alive: "lit",
   inconclusive: "sputtering",
   failed: "cracked",
+  settled: "unlit",
 };
 const LAMP_TEXT: Record<AliveLamp, string> = {
   unlit: "Dormant",
@@ -909,6 +929,7 @@ const LAMP_TEXT: Record<AliveLamp, string> = {
 export function apparatusState(progress: ProgressState, hasJob: boolean): ApparatusState {
   if (!hasJob) return "dormant";
   if (progress.error !== undefined) return "failed";
+  if (noPatchStep(progress) !== null) return "settled";
   if (progress.verdict === "pass") return "alive";
   if (progress.verdict === "inconclusive") return "inconclusive";
   if (progress.verdict === "fail") return "failed";
@@ -1325,7 +1346,7 @@ export function describeStop(stop: StopInput, packageSpec: string): StopNotice {
   return { kind, step: stop.step, message: messages[kind], reason: stop.reason, detail };
 }
 
-export type StageCardState = "waiting" | "active" | "done" | "failed";
+export type StageCardState = "waiting" | "active" | "done" | "failed" | "settled";
 
 const CARD_STATE: Record<StepStatus, StageCardState> = {
   pending: "waiting",
@@ -1338,11 +1359,17 @@ export function stageCardState(status: StepStatus): StageCardState {
   return CARD_STATE[status];
 }
 
+/** Like stageCardState, but a stop that only means "no patch needed" is shown as settled, not failed. */
+export function stageCardFor(step: StepName, state: StepState): StageCardState {
+  return isNoPatchStep(step, state) ? "settled" : CARD_STATE[state.status];
+}
+
 export const STAGE_STATE_LABEL: Readonly<Record<StageCardState, string>> = {
   waiting: "Waiting",
   active: "Active",
   done: "Done",
   failed: "Failed",
+  settled: NO_PATCH_LABEL,
 };
 
 export const STAGE_ACTIVITY: Readonly<Record<StepName, string>> = {
@@ -1463,6 +1490,8 @@ export function runTitle(subject: string, ended: boolean): string {
 export interface RunFailure {
   step: StepName | null;
   kind: StopKind | "error";
+  /** `neutral` for a stop that only means the package needs no patch. */
+  tone: "fail" | "neutral";
   text: string;
   /** Raw error text for the collapsed technical details, or null when there is none. */
   detail: string | null;
@@ -1480,17 +1509,21 @@ export function runFailure(progress: ProgressState, packageSpec: string): RunFai
   if (error !== undefined) {
     const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed" && progress.steps[s].reason === error) ?? null;
     const text = step === null ? `The run failed. ${INTERNAL_ERROR_SENTENCE}` : `Failed during ${STEP_LABEL[step]}. ${INTERNAL_ERROR_SENTENCE}`;
-    return { step, kind: "error", text, detail: internalErrorDetail(error, progress.errorDetail) };
+    return { step, kind: "error", tone: "fail", text, detail: internalErrorDetail(error, progress.errorDetail) };
   }
   const step = STEP_ORDER.find((s) => progress.steps[s].status === "failed");
   if (step === undefined) return null;
   const state = progress.steps[step];
   const reason = state.reason ?? "";
   const notice = describeStop({ ...state, step, reason }, packageSpec);
+  if (isNoPatchStep(step, state)) {
+    return { step, kind: notice.kind, tone: "neutral", text: noPatchSentence(step, state), detail: null };
+  }
   const text = notice.kind === "step-failed" ? plainTerms(reason) : notice.message;
   return {
     step,
     kind: notice.kind,
+    tone: "fail",
     text: text === "" ? `Failed at ${STEP_LABEL[step]}` : `Failed at ${STEP_LABEL[step]}: ${text}`,
     detail: notice.detail,
   };

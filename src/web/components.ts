@@ -128,10 +128,11 @@ function dialArt(angle: number): SvgNode[] {
 
 export function gauge(
   doc: Document,
-  opts: { label: string; value: number; max: number; counts: GaugeCounts; unit?: string; valueText?: string },
+  opts: { label: string; value: number; max: number; counts: GaugeCounts; unit?: string; valueText?: string; settled?: boolean },
 ): HTMLElement {
   const root = make(doc, "div", "gauge");
-  root.setAttribute("data-state", GAUGE_STATE[gaugeColour(opts.value, opts.max, opts.counts)]);
+  // `settled`: the run stopped because no patch was needed, so a zero count is not a failure.
+  root.setAttribute("data-state", opts.settled === true ? "settled" : GAUGE_STATE[gaugeColour(opts.value, opts.max, opts.counts)]);
   const valueText = opts.valueText ?? `${opts.value}${opts.unit ? ` ${opts.unit}` : ""} of ${opts.max}`;
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", `${opts.label}: ${valueText}`);

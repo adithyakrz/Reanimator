@@ -13,6 +13,8 @@ import {
   progressFromSnapshot,
   progressReducer,
   runFailure,
+  STAGE_STATE_LABEL,
+  stageCardFor,
   stageCardState,
   stageDurationMs,
   stageSummary,
@@ -156,12 +158,14 @@ describe("runFailure", () => {
     expect(runFailure(progressReducer(running, { type: "error", message: "boom", detail: "Error: boom\n    at x (y.js:1:1)" }), "x")).toEqual({
       step: "prove",
       kind: "error",
+      tone: "fail",
       text: `Failed during Prove. ${INTERNAL_ERROR_SENTENCE}`,
       detail: "Error: boom\n    at x (y.js:1:1)",
     });
     expect(runFailure(progressReducer(initialProgress(), { type: "error", message: "boom" }), "x")).toEqual({
       step: null,
       kind: "error",
+      tone: "fail",
       text: `The run failed. ${INTERNAL_ERROR_SENTENCE}`,
       detail: "boom",
     });
@@ -176,10 +180,18 @@ describe("runFailure", () => {
     expect(failed("native-addon", "Error: Could not locate the bindings file.")).toEqual({
       step: "analyze",
       kind: "native-addon",
+      tone: "fail",
       text: "Failed at Analyze: This package contains native code and can't be analyzed.",
       detail: "Error: Could not locate the bindings file.",
     });
-    expect(failed("esm-only")).toMatchObject({ kind: "esm-only", text: "Failed at Analyze: Already ESM-only, nothing to patch.", detail: null });
+    expect(failed("esm-only")).toMatchObject({
+      kind: "esm-only",
+      tone: "neutral",
+      text: "No patch needed: the package is already ESM-only; Reanimator only patches CommonJS-only packages.",
+      detail: null,
+    });
+    expect(failed("already-dual")).toMatchObject({ tone: "neutral", text: "No patch needed: the package already provides both CommonJS and ESM entry points." });
+    expect(failed("not-found")).toMatchObject({ tone: "fail" });
     expect(failed("load-failed", "TypeError: x is not a function")).toMatchObject({
       kind: "load-failed",
       text: "Failed at Analyze: The package could not be loaded in the sandbox, so its exports could not be read.",
@@ -208,6 +220,9 @@ describe("runFailure", () => {
 describe("stage card text and apparatus wording", () => {
   it("maps step status to the card state label", () => {
     expect((["pending", "running", "succeeded", "failed"] as const).map(stageCardState)).toEqual(["waiting", "active", "done", "failed"]);
+    expect(stageCardFor("patch", { status: "failed", reason: "r", code: "already-dual" })).toBe("settled");
+    expect(stageCardFor("patch", { status: "failed", reason: "r", code: "missing-exports" })).toBe("failed");
+    expect(STAGE_STATE_LABEL.settled).toBe("No patch needed");
   });
 
   it("capitalizes stage names in the apparatus sentences", () => {

@@ -461,7 +461,10 @@ svg.instrument {
 .gauge[data-state="neutral"] {
   color: var(--muted);
 }
-.gauge[data-state]:not([data-state="neutral"]) .dial {
+.gauge[data-state="settled"] {
+  color: var(--parchment);
+}
+.gauge[data-state]:not([data-state="neutral"]):not([data-state="settled"]) .dial {
   filter: drop-shadow(0 0 3px currentColor);
 }
 .dial-line {
@@ -819,8 +822,14 @@ legend {
 .step.failed {
   border-top-color: var(--fail);
 }
+.step.settled {
+  border-top-color: var(--parchment-muted);
+}
 .step-reason {
   color: var(--fail);
+}
+.step-note {
+  color: var(--parchment);
 }
 #view-progress > .live-run {
   grid-column: 1 / -1;
@@ -903,6 +912,13 @@ legend {
 .stage-card[data-state="failed"] .stage-state {
   color: var(--fail);
 }
+.stage-card[data-state="settled"] {
+  border-color: var(--parchment-muted);
+  border-top-color: var(--parchment);
+}
+.stage-card[data-state="settled"] .stage-state {
+  color: var(--parchment);
+}
 .stage-time {
   flex-basis: 100%;
   color: var(--muted);
@@ -953,7 +969,19 @@ legend {
   border: 2px solid var(--crimson);
   color: var(--fail);
 }
-.run-failure .state-figure {
+.run-stop {
+  display: grid;
+  grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  background: var(--panel);
+  border: 2px solid var(--parchment-muted);
+  color: var(--parchment);
+}
+.run-failure .state-figure,
+.run-stop .state-figure {
   width: 100%;
 }
 .run-failure-body {
@@ -975,10 +1003,12 @@ legend {
   margin: 0;
 }
 @media (max-width: 640px) {
-  .run-failure {
+  .run-failure,
+  .run-stop {
     grid-template-columns: minmax(0, 1fr);
   }
-  .run-failure .state-figure {
+  .run-failure .state-figure,
+  .run-stop .state-figure {
     max-width: 14rem;
   }
 }
@@ -1453,6 +1483,18 @@ svg[data-arcs="off"] .arc-glow {
 }
 .state-block[role="status"][aria-busy="true"] {
   border-color: var(--amber);
+}
+.state-block.stop-settled {
+  border-color: var(--parchment-muted);
+  color: var(--parchment);
+}
+.state-settled .state-flask,
+.state-settled .state-flask-neck,
+.state-cork,
+.state-level {
+  fill: none;
+  stroke: var(--parchment-muted);
+  stroke-width: 2;
 }
 .state-message {
   margin: 0.5rem 0 0;
@@ -2161,6 +2203,13 @@ svg text {
   fill: var(--phosphor);
   opacity: 0.85;
 }
+.stage-tube-settled .tube-glass {
+  stroke: var(--parchment-muted);
+}
+.stage-tube-settled .tube-fill {
+  fill: var(--parchment-muted);
+  opacity: 0.3;
+}
 .stage-tube-failed .tube-fill {
   fill: var(--crimson);
   opacity: 1;
@@ -2251,6 +2300,13 @@ svg text {
 .nameplate-fail {
   fill: var(--fail);
 }
+.nameplate-neutral {
+  fill: var(--parchment);
+}
+.nameplate-text.nameplate-long {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
 .skull-plate {
   fill: var(--panel);
   stroke: var(--green-dim);
@@ -2273,6 +2329,11 @@ svg text {
 }
 .grave-failed .grave-stone {
   stroke: var(--fail);
+}
+.grave-settled .grave-stone,
+.grave-settled .grave-glyph,
+.grave-settled .grave-mark {
+  stroke: var(--parchment-muted);
 }
 .grave-inner,
 .grave-ground {

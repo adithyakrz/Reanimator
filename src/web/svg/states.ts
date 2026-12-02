@@ -60,6 +60,21 @@ export function warmingMachine(opts: StateFigureOptions): SvgNode {
   ]);
 }
 
+/** An intact, stoppered flask on the table: the run stopped because the package already had what the patch adds. */
+export function settledExperiment(opts: StateFigureOptions): SvgNode {
+  return figure(opts, "Experiment not needed", "settled", [
+    rect(113, 24, 14, 8, "state-cork"),
+    rect(112, 32, 16, 12, "state-flask-neck"),
+    {
+      tag: "path",
+      attrs: { class: "state-flask", d: "M112 44 L88 90 L88 98 L152 98 L152 90 L128 44 Z" },
+    },
+    path("M96 82 H144", "state-level"),
+    ...tableTop(),
+    path("M60 90 H84 M64 94 H80", "eng-dim"),
+  ]);
+}
+
 export function failedExperiment(opts: StateFigureOptions): SvgNode {
   return figure(opts, "Failed experiment", "failed", [
     rect(112, 30, 16, 14, "state-flask-neck"),

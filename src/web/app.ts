@@ -37,7 +37,7 @@ import {
   type CertField,
   type HashState,
 } from "./svg/prove.js";
-import { emptyTable, failedExperiment, warmingMachine } from "./svg/states.js";
+import { emptyTable, failedExperiment, settledExperiment, warmingMachine } from "./svg/states.js";
 import { testInstrument } from "./svg/test.js";
 import {
   anatomyFrom,
@@ -71,7 +71,7 @@ import {
   requestReducer,
   runFailure,
   STAGE_ACTIVITY,
-  stageCardState,
+  stageCardFor,
   stageDurationMs,
   stageSummary,
   stageTimings,
@@ -84,7 +84,11 @@ import {
   ledgerSummary,
   ledgerTotals,
   logLines,
+  isNoPatchStep,
+  needsNoPatch,
+  NO_PATCH_LABEL,
   NO_PATCH_RESULT_NOTE,
+  noPatchSentence,
   NO_VERDICT_TEXT,
   relativeTime,
   shelfGauges,
@@ -160,6 +164,10 @@ const GRAVE_STATE: Record<ProgressState["steps"][StepName]["status"], GraveState
   succeeded: "succeeded",
   failed: "failed",
 };
+
+function graveFor(step: StepName, state: ProgressState["steps"][StepName]): GraveState {
+  return isNoPatchStep(step, state) ? "settled" : GRAVE_STATE[state.status];
+}
 
 function progressFromReport(report: EquivalenceReport): ProgressState {
   const stopped = report.stoppedAt ?? null;
@@ -862,11 +870,14 @@ export function startApp(env: AppEnv): void {
     state: ProgressState["steps"][keyof ProgressState["steps"]],
     packageSpec: string,
   ): HTMLElement => {
-    const item = el(doc, "li", undefined, `step ${state.status}`);
+    const settled = isNoPatchStep(name, state);
+    const item = el(doc, "li", undefined, `step ${settled ? "settled" : state.status}`);
     const status = el(doc, "p");
-    status.append(badge(doc, STATUS_LABEL[state.status], STEP_TONE[state.status]));
-    item.append(svgEl(doc, gravestone(name, GRAVE_STATE[state.status])), el(doc, "strong", STEP_LABEL[name]), status);
-    if (state.status === "failed" && state.reason !== undefined) {
+    status.append(settled ? badge(doc, NO_PATCH_LABEL, "plain") : badge(doc, STATUS_LABEL[state.status], STEP_TONE[state.status]));
+    item.append(svgEl(doc, gravestone(name, graveFor(name, state))), el(doc, "strong", STEP_LABEL[name]), status);
+    if (settled) {
+      item.append(el(doc, "p", noPatchSentence(name, state), "step-note stop-notice stop-settled"));
+    } else if (state.status === "failed" && state.reason !== undefined) {
       const notice = describeStop({ ...state, step: name, reason: state.reason }, packageSpec);
       item.append(el(doc, "p", notice.message, `step-reason stop-notice stop-${notice.kind}`));
     }
@@ -891,8 +902,8 @@ export function startApp(env: AppEnv): void {
       "muted pending-note",
     );
 
-  const proportionGauge = (label: string, value: number, max: number, noun: string, counts: GaugeCounts): HTMLElement =>
-    gauge(doc, { label, value, max, counts, valueText: `${value} of ${max} ${noun}` });
+  const proportionGauge = (label: string, value: number, max: number, noun: string, counts: GaugeCounts, settled = false): HTMLElement =>
+    gauge(doc, { label, value, max, counts, valueText: `${value} of ${max} ${noun}`, settled });
 
   const gaugeRow = (nodes: HTMLElement[]): HTMLElement => {
     const row = el(doc, "div", undefined, "gauge-row");
@@ -966,14 +977,14 @@ export function startApp(env: AppEnv): void {
 
   const stageCard = (m: RunModel, step: StepName, timing: ReturnType<typeof stageTimings>[StepName]): HTMLElement => {
     const status = m.progress.steps[step].status;
-    const state = stageCardState(status);
+    const state = stageCardFor(step, m.progress.steps[step]);
     const card = el(doc, "li", undefined, "stage-card");
     card.setAttribute("data-state", state);
     if (state === "active") card.setAttribute("aria-current", "step");
     const head = el(doc, "div", undefined, "stage-head");
     const names = el(doc, "p", undefined, "stage-names");
     names.append(el(doc, "strong", STEP_LABEL[step], "stage-name"), el(doc, "span", STAGE_STATE_LABEL[state], "stage-state"));
-    head.append(svgEl(doc, gravestone(step, GRAVE_STATE[status])), names);
+    head.append(svgEl(doc, gravestone(step, graveFor(step, m.progress.steps[step]))), names);
     const duration = (): string => {
       const ms = stageDurationMs(m.progress.steps[step].status, timing, Date.now());
       return ms === null ? "" : formatDuration(ms);
@@ -986,15 +997,17 @@ export function startApp(env: AppEnv): void {
   const failureBlock = (m: RunModel): HTMLElement[] => {
     const failure = runFailure(m.progress, m.packageSpec);
     if (failure === null) return [];
-    const block = el(doc, "div", undefined, `run-failure failure-${failure.kind}`);
-    block.setAttribute("role", "alert");
+    const neutral = failure.tone === "neutral";
+    const block = el(doc, "div", undefined, neutral ? `run-stop run-no-patch stop-${failure.kind}` : `run-failure failure-${failure.kind}`);
+    block.setAttribute("role", neutral ? "status" : "alert");
     const links = el(doc, "p", undefined, "run-failure-links");
     if (m.report !== null || m.progress.verdict !== undefined) {
       links.append(button(doc, { label: "View report", href: `#/report/${encodeURIComponent(m.jobId)}`, tone: "quiet" }));
     }
     links.append(button(doc, { label: "Start a new resurrection", href: "#/resurrect" }));
     figureCount += 1;
-    const figure = svgEl(doc, failedExperiment({ id: `run-failure-figure-${figureCount}`, message: failure.text }));
+    const drawFigure = neutral ? settledExperiment : failedExperiment;
+    const figure = svgEl(doc, drawFigure({ id: `run-failure-figure-${figureCount}`, message: failure.text }));
     const body = el(doc, "div", undefined, "run-failure-body");
     body.append(el(doc, "p", failure.text, "run-failure-text"));
     if (failure.detail !== null) body.append(technicalDetails(failure.detail));
@@ -1048,6 +1061,7 @@ export function startApp(env: AppEnv): void {
         m.report.functionsTotal,
         m.report.functionsTotal === 1 ? "function" : "functions",
         "good",
+        needsNoPatch(m.report.stoppedAt),
       ),
     ];
     return region(
@@ -1178,12 +1192,16 @@ export function startApp(env: AppEnv): void {
   const stopNoticeBlock = (report: EquivalenceReport, view: ReportView, page: Page): HTMLElement => {
     const stop = report.stoppedAt as NonNullable<EquivalenceReport["stoppedAt"]>;
     const notice = describeStop(stop, report.package.name);
-    const extra =
-      view.verdictClass === "verdict-no-patch"
-        ? [el(doc, "p", `Result: ${view.verdictText}`, "stop-verdict stop-verdict-no-patch"), el(doc, "p", NO_PATCH_RESULT_NOTE, "stop-verdict-note")]
-        : [el(doc, "p", `Verdict: ${view.verdictText}`, "stop-verdict")];
+    const noPatch = view.verdictClass === "verdict-no-patch";
+    const extra = noPatch
+      ? [el(doc, "p", `Result: ${view.verdictText}`, "stop-verdict stop-verdict-no-patch"), el(doc, "p", NO_PATCH_RESULT_NOTE, "stop-verdict-note")]
+      : [el(doc, "p", `Verdict: ${view.verdictText}`, "stop-verdict")];
     if (page === "progress") extra.push(el(doc, "p", view.disclaimer, "disclaimer"));
-    return failureState(notice.message, notice.detail, `stop-notice stop-${notice.kind}`, ...extra);
+    if (!noPatch) return failureState(notice.message, notice.detail, `stop-notice stop-${notice.kind}`, ...extra);
+    const block = stateBlock("status", (id, text) => svgEl(doc, settledExperiment({ id, message: text })), notice.message);
+    block.classList.add("stop-notice", `stop-${notice.kind}`, "stop-settled");
+    block.append(...extra);
+    return block;
   };
 
   const selectText = (node: HTMLElement): void => {

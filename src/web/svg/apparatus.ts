@@ -3,7 +3,17 @@ import type { SvgNode } from "../components.js";
 import type { StepStatus } from "../../pipeline/events.js";
 import type { StepName } from "../../report/report.js";
 import type { ApparatusState, ProgressState } from "../view-models.js";
-import { arcsOn, plainTerms, STAGE_STATE_LABEL, stageCardState, STEP_LABEL, STEP_ORDER } from "../view-models.js";
+import {
+  arcsOn,
+  NO_PATCH_LABEL,
+  noPatchSentence,
+  noPatchStep,
+  plainTerms,
+  STAGE_STATE_LABEL,
+  stageCardFor,
+  STEP_LABEL,
+  STEP_ORDER,
+} from "../view-models.js";
 import { hatchPattern, path, ring, skull } from "./ornaments.js";
 import { decorative, instrumentSvg, rect, textNode } from "./shared.js";
 
@@ -25,6 +35,7 @@ const ARC_COUNT: Record<ApparatusState, number> = {
   alive: 0,
   failed: 0,
   inconclusive: 0,
+  settled: 0,
 };
 
 const STATE_LABEL: Readonly<Record<ApparatusState, string>> = {
@@ -34,6 +45,7 @@ const STATE_LABEL: Readonly<Record<ApparatusState, string>> = {
   alive: "Alive",
   failed: "Failed",
   inconclusive: "Inconclusive",
+  settled: NO_PATCH_LABEL,
 };
 
 const NAMEPLATE_TONE: Record<ApparatusState, string> = {
@@ -43,7 +55,9 @@ const NAMEPLATE_TONE: Record<ApparatusState, string> = {
   alive: "pass",
   failed: "fail",
   inconclusive: "amber",
+  settled: "neutral",
 };
+const NAMEPLATE_SHORT = 12;
 
 const TUBE_MARK: Readonly<Record<StepStatus, TubeMark>> = {
   pending: "none",
@@ -94,11 +108,15 @@ export function apparatusText(opts: ApparatusOptions): string {
       return progress.error === undefined && opts.cause !== undefined ? opts.cause : failureText(progress);
     case "inconclusive":
       return opts.cause ?? (opts.functionsCompared === 0 ? "Inconclusive. No functions were compared." : "Inconclusive.");
+    case "settled": {
+      const step = noPatchStep(progress);
+      return step === null ? `${NO_PATCH_LABEL}.` : noPatchSentence(step, progress.steps[step]);
+    }
   }
 }
 
 export function stagesText(progress: ProgressState): string {
-  const parts = STEP_ORDER.map((step) => `${STEP_LABEL[step]} ${STAGE_STATE_LABEL[stageCardState(progress.steps[step].status)].toLowerCase()}`);
+  const parts = STEP_ORDER.map((step) => `${STEP_LABEL[step]} ${STAGE_STATE_LABEL[stageCardFor(step, progress.steps[step])].toLowerCase()}`);
   return `Stages: ${parts.join(", ")}.`;
 }
 
@@ -170,9 +188,9 @@ function tubeCrack(cx: number): SvgNode {
   );
 }
 
-function tube(step: StepName, status: StepStatus): SvgNode {
+function tube(step: StepName, status: StepStatus, settled: boolean): SvgNode {
   const cx = TUBE_CX[step];
-  const mark = TUBE_MARK[status];
+  const mark = settled ? "none" : TUBE_MARK[status];
   const lit = status !== "pending";
   const children: SvgNode[] = [
     ...(status === "succeeded" ? [path(tubeShape(cx, TUBE_HALF + 6, TUBE_TOP - 6, TUBE_BOTTOM), "tube-halo")] : []),
@@ -186,11 +204,12 @@ function tube(step: StepName, status: StepStatus): SvgNode {
       path(`M${cx - TUBE_HALF + 5} ${TUBE_TOP + 26} V${TUBE_BOTTOM - 26}`, "tube-shine"),
     ),
     ...tubeMark(cx, mark),
-    ...(status === "failed" ? [tubeCrack(cx)] : []),
+    ...(status === "failed" && !settled ? [tubeCrack(cx)] : []),
   ];
+  const shown = settled ? "settled" : status;
   return {
     tag: "g",
-    attrs: { class: `stage-tube stage-tube-${status}`, "data-step": step, "data-status": status, "data-mark": mark },
+    attrs: { class: `stage-tube stage-tube-${shown}`, "data-step": step, "data-status": shown, "data-mark": mark },
     children,
   };
 }
@@ -220,7 +239,7 @@ function nameplate(state: ApparatusState): SvgNode[] {
       rect(128, 284, 144, 22, "nameplate-inner"),
       path("M132 295 h.1 M268 295 h.1", "plate-rivet"),
     ),
-    textNode(STATE_LABEL[state], COIL_X, 301, `nameplate-text nameplate-${NAMEPLATE_TONE[state]}`, {
+    textNode(STATE_LABEL[state], COIL_X, 301, `nameplate-text nameplate-${NAMEPLATE_TONE[state]}${STATE_LABEL[state].length > NAMEPLATE_SHORT ? " nameplate-long" : ""}`, {
       "text-anchor": "middle",
       "data-state": state,
     }),
@@ -272,7 +291,7 @@ export function apparatusInstrument(opts: ApparatusOptions): SvgNode {
       decorative(...cabinet(`${id}-hatch`), ...coil(), ...STEP_ORDER.flatMap((step) => socket(TUBE_CX[step]))),
       { tag: "circle", attrs: { cx: COIL_X, cy: ELECTRODE_Y, r: 12, class: `electrode electrode-${state}` } },
       ...(state === "failed" ? [failurePlate()] : []),
-      ...STEP_ORDER.map((step) => tube(step, progress.steps[step].status)),
+      ...STEP_ORDER.map((step) => tube(step, progress.steps[step].status, state === "settled" && noPatchStep(progress) === step)),
       ...arcs(state, progress),
       ...STEP_ORDER.flatMap(labelPlate),
       ...nameplate(state),
