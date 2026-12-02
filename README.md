@@ -1,8 +1,55 @@
 # Reanimator
 
-Reanimator adds an ES module entry point to abandoned CommonJS-only npm packages and compares the patched package with the original on seeded random inputs.
-
+Reanimator adds an ES module entry point to abandoned CommonJS-only npm packages and compares the patched package with the original on seeded random inputs.Developed as part of Kiroween'26
 <img src="docs/images/landing.webp" alt="Reanimator landing page with the title, a short description, and buttons to resurrect a package or scan a manifest" width="900">
+
+## Try it out
+
+You need Node 20 or newer, npm, git and an internet connection (packages are downloaded from `registry.npmjs.org`). The commands are the same on Windows, macOS and Linux.
+
+### 1. Install and build
+
+```
+git clone https://github.com/adithyakrz/Reanimator.git
+cd Reanimator
+npm install
+npm run build
+```
+
+`npm run build` compiles to `dist/` and copies the Dashboard assets.
+
+### 2. Open the Dashboard
+
+```
+node dist/cli/main.js serve
+```
+
+It prints `Dashboard listening on http://127.0.0.1:7777`. Open that address in a browser. If port 7777 is taken, add `--port 0` and use the address it prints.
+
+1. Click **Resurrect a package**.
+2. Click the **is-odd** example (or type `is-odd@3.0.1`), optionally enter a seed such as `42`, and click **Resurrect**.
+3. Watch Analyze, Test, Patch and Prove run. The run ends on the report page with a **PASS** verdict and a download button for the patched package.
+
+To see the scanner, go back to the landing page, click **Scan a manifest** and upload `demo/package.json` from this repository.
+
+Stop the server with Ctrl+C.
+
+### 3. Or use the command line
+
+```
+node dist/cli/main.js resurrect is-odd@3.0.1 --seed 42 --out ./out
+node dist/cli/main.js scan demo/package.json
+```
+
+The first command prints `Verdict: pass` and writes the reports and the patched `.tgz` to `out/is-odd-3.0.1/`. The second flags the deprecated dependencies in the demo manifest. [Usage](#usage) lists all commands and flags.
+
+### 4. Run the tests (optional)
+
+```
+npm test
+```
+
+Other packages to try: `left-pad`, `mkdirp`, and `uuid@9.0.1`, which stops with **NO PATCH NEEDED** because it already supports both `require` and `import`. Reanimator runs package code with your user's permissions, so try unfamiliar packages only in a container or VM (see [Security](#security)).
 
 ## What it does
 
@@ -39,19 +86,6 @@ The Dashboard, captured from real runs.
 | <img src="docs/images/report-stopped.webp" alt="Report for uuid 9.0.1 with a neutral NO PATCH NEEDED stamp because the package already supports both require and import" width="440"><br>A stopped job that needs no patch (uuid 9.0.1 is already dual). | <img src="docs/images/ledger.webp" alt="The ledger page listing earlier runs" width="440"><br>The ledger of earlier runs. |
 
 <img src="docs/images/report-mobile.webp" alt="The PASS report at 390 pixels wide" width="195">
-
-## Requirements and install
-
-Node 20 or newer and npm. Chrome or Edge is only needed to take screenshots.
-
-```
-git clone <repository-url>
-cd Reanimator
-npm install
-npm run build
-```
-
-`npm run build` compiles to `dist/` and copies the Dashboard assets. The `reanimator` bin in `package.json` points at `dist/cli/main.js`; the examples below call that file directly.
 
 ## Usage
 
